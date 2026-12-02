@@ -23,9 +23,7 @@ function setBadge(count) {
 }
 
 function getStorePath() {
-  const storePath = path.join(app.getPath('userData'), 'store.json');
-  console.log('[Electron] Store path:', storePath);
-  return storePath;
+  return path.join(app.getPath('userData'), 'store.json');
 }
 
 /**
@@ -35,12 +33,14 @@ function loadState() {
   const storePath = getStorePath();
   try {
     if (!fs.existsSync(storePath)) {
-      console.log('[Electron] No store file found');
+      console.log(`[Electron] load: no store at ${storePath}`);
       return null;
     }
-    const data = fs.readFileSync(storePath, 'utf8');
-    console.log('[Electron] Loaded state from disk');
-    return JSON.parse(data);
+    const data = JSON.parse(fs.readFileSync(storePath, 'utf8'));
+    console.log(
+      `[Electron] load: ${data.threads.length} threads, ${data.messages.length} messages from ${storePath}`
+    );
+    return data;
   } catch (err) {
     console.error('[Electron] Failed to load state:', err);
     return null;
@@ -48,7 +48,7 @@ function loadState() {
 }
 
 /**
- * @param {object} data
+ * @param {{ threads: unknown[], messages: unknown[] }} data
  */
 function saveState(data) {
   const storePath = getStorePath();
@@ -60,7 +60,9 @@ function saveState(data) {
     }
     fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf8');
     fs.renameSync(tempPath, storePath);
-    console.log('[Electron] Saved state to disk');
+    console.log(
+      `[Electron] save: ${data.threads.length} threads, ${data.messages.length} messages to ${storePath}`
+    );
   } catch (err) {
     console.error('[Electron] Failed to save state:', err);
     throw err;

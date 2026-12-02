@@ -19,45 +19,39 @@ declare global {
 export function App() {
   const [state, setState] = useState<AppState>(() => createInitialState());
   const saveTimeoutRef = useRef<number | null>(null);
+  const loadedRef = useRef(false);
 
   const totalDecisions = getTotalOpenDecisions(state);
 
-  // Load state on startup
   useEffect(() => {
-    if (window.grok?.loadState) {
-      console.log('[Renderer] Loading saved state...');
-      window.grok.loadState().then((saved) => {
-        if (saved) {
-          console.log('[Renderer] Loaded saved state with', saved.threads.length, 'threads and', saved.messages.length, 'messages');
-          setState((prev) => ({
-            ...prev,
-            threads: saved.threads,
-            messages: saved.messages,
-          }));
-        } else {
-          console.log('[Renderer] No saved state found, using initial data');
-        }
-      }).catch((err) => {
-        console.error('[Renderer] Failed to load state:', err);
-      });
-    } else {
-      console.log('[Renderer] window.grok.loadState not available (browser mode)');
+    if (!window.grok?.loadState) {
+      loadedRef.current = true;
+      return;
     }
+    window.grok
+      .loadState()
+      .then((saved) => {
+        if (saved) {
+          setState((prev) => ({ ...prev, threads: saved.threads, messages: saved.messages }));
+        }
+      })
+      .catch((err) => console.error('[Renderer] Failed to load state:', err))
+      .finally(() => {
+        loadedRef.current = true;
+      });
   }, []);
 
-  // Save state whenever threads or messages change (debounced)
+  // Skip saves until the initial load settles, so sample data can't overwrite store.json.
   useEffect(() => {
-    if (window.grok?.saveState) {
-      if (saveTimeoutRef.current !== null) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-      saveTimeoutRef.current = window.setTimeout(() => {
-        console.log('[Renderer] Saving state:', state.threads.length, 'threads,', state.messages.length, 'messages');
-        window.grok?.saveState({ threads: state.threads, messages: state.messages }).catch((err) => {
-          console.error('[Renderer] Failed to save state:', err);
-        });
-      }, 300);
+    if (!loadedRef.current || !window.grok?.saveState) return;
+    if (saveTimeoutRef.current !== null) {
+      clearTimeout(saveTimeoutRef.current);
     }
+    saveTimeoutRef.current = window.setTimeout(() => {
+      window.grok?.saveState({ threads: state.threads, messages: state.messages }).catch((err) => {
+        console.error('[Renderer] Failed to save state:', err);
+      });
+    }, 300);
   }, [state.threads, state.messages]);
 
   // Update badge whenever decision count changes
