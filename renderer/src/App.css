@@ -200,6 +200,48 @@ body {
   padding: 40px;
 }
 
+.messages-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.jump-latest-btn {
+  position: absolute;
+  right: 20px;
+  bottom: 14px;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--option-border);
+  border-radius: 50%;
+  background: var(--option-bg);
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.jump-latest-btn:hover {
+  background: var(--option-hover-bg);
+  border-color: var(--option-hover-border);
+}
+
+.jump-latest-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg-primary);
+}
+
 .messages {
   flex: 1;
   overflow-y: auto;
@@ -419,6 +461,34 @@ body {
 
 .option-btn.option-chosen .option-letter {
   background: rgba(255, 255, 255, 0.25);
+}
+
+.option-btn.option-chosen:not(:disabled) {
+  cursor: pointer;
+}
+
+.option-btn.option-chosen:hover:not(:disabled) {
+  background: var(--option-chosen-bg);
+  border-color: var(--option-chosen-border);
+}
+
+.options-send-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 7px 18px;
+  border: none;
+  border-radius: 8px;
+  background: var(--option-chosen-bg);
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.options-send-btn:disabled {
+  background: var(--option-disabled-bg);
+  color: var(--option-disabled-text);
+  cursor: not-allowed;
 }
 
 .option-btn.option-disabled {

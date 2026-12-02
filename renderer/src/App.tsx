@@ -4,6 +4,7 @@ import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { createInitialState, getThreadMessages, getOpenDecisionCount, getTotalOpenDecisions } from './data/store';
 import type { AppState, Message, Thread, ThreadActivity } from './data/types';
+import { formatMultiAnswer } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import './App.css';
 
@@ -169,18 +170,18 @@ export function App() {
     void deliver(newMessage);
   };
 
-  const handleAnswerDecision = (messageId: string, answer: string) => {
+  const handleAnswerDecision = (messageId: string, picks: string[]) => {
+    const decision = state.messages.find((m) => m.id === messageId);
+    if (!decision || !picks.length) return;
+    const answer = decision.multi ? formatMultiAnswer(decision.options ?? [], picks) : picks[0];
+    const status = decision.multi
+      ? { type: 'decision' as const, answered: true, choices: picks }
+      : { type: 'decision' as const, answered: true, choice: picks[0] };
     setState((prev) => ({
       ...prev,
-      messages: prev.messages.map((m) => {
-        if (m.id === messageId && m.kind === 'decision' && m.status.type === 'decision') {
-          return {
-            ...m,
-            status: { type: 'decision' as const, answered: true, choice: answer },
-          };
-        }
-        return m;
-      }),
+      messages: prev.messages.map((m) =>
+        m.id === messageId && m.kind === 'decision' && m.status.type === 'decision' ? { ...m, status } : m,
+      ),
     }));
 
     if (state.selectedThreadId) {

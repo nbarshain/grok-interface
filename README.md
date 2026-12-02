@@ -127,6 +127,7 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 
 - `kind`: `fyi` is unread until you open the thread, `decision` stays open until answered, `chat` is a plain reply
 - `options`: decisions only, array of strings
+- `multi`: optional, decisions only. `true` lets you toggle several options (each shows ✓) and send them together with a Send button under the options; the reply reads like `A, C: Option one; Option three`, in option order. Anything other than `true` is ignored, and the decision is a normal single pick.
 - `from`: optional sender name shown on the message
 - `status`: optional, `building` or `researching`. While the thread's last message is a bot message with a status, its sidebar row shows crossed tools, a wrench and screwdriver ("Building"), or an open book with a magnifier ("Researching"); the next bot message without a status clears it. Unknown values are ignored, not rejected. If your own message is last, the row shows the waiting hourglass instead.
 - `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title. If it matches a thread that still has a default name ("New discussion" or "New thread"), that thread is renamed to `title`. Threads with any other name, and threads you renamed yourself (even back to "New discussion"), are never renamed.
@@ -135,7 +136,7 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 
 **Thread**: id, title, createdAt, named? (true once you rename it; inbox titles then leave it alone)
 
-**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field)
+**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field)
 
 **Status**:
 - FYI: `{type: 'fyi', read: boolean}`

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Message, Thread } from '../data/types';
 import { MessageText } from './MessageText';
 import { formatClock } from '../data/formatThreadTime';
+import { optionLetter } from '../data/decisions';
 
 const NEAR_BOTTOM_PX = 80;
 
@@ -13,7 +14,7 @@ interface ThreadViewProps {
   onSendMessage: (text: string) => void;
   draft: string;
   onDraftChange: (text: string) => void;
-  onAnswerDecision: (messageId: string, answer: string) => void;
+  onAnswerDecision: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
 }
 
@@ -33,6 +34,9 @@ export function ThreadView({
   const nearBottomRef = useRef(true);
   const forceScrollRef = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [showJump, setShowJump] = useState(false);
+  const [unseen, setUnseen] = useState(false);
+  const seenCountRef = useRef(messages.length);
 
   const scrollToBottom = () => {
     const list = listRef.current;
@@ -43,6 +47,10 @@ export function ThreadView({
   // and the clicked sidebar button would keep focus.
   useLayoutEffect(() => {
     scrollToBottom();
+    nearBottomRef.current = true;
+    setShowJump(false);
+    setUnseen(false);
+    seenCountRef.current = messages.length;
     const el = inputRef.current;
     if (!el) return;
     el.focus();
@@ -52,14 +60,21 @@ export function ThreadView({
   // Sending always scrolls; incoming messages only follow if he was already at the bottom.
   useLayoutEffect(() => {
     if (forceScrollRef.current || nearBottomRef.current) scrollToBottom();
+    else if (messages.length > seenCountRef.current) setUnseen(true);
+    seenCountRef.current = messages.length;
     forceScrollRef.current = false;
   }, [messages]);
 
   const handleScroll = () => {
     const list = listRef.current;
     if (!list) return;
-    nearBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX;
+    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight <= NEAR_BOTTOM_PX;
+    nearBottomRef.current = nearBottom;
+    setShowJump(!nearBottom);
+    if (nearBottom) setUnseen(false);
   };
+
+  const jumpToLatest = () => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
 
   useLayoutEffect(() => {
     const el = inputRef.current;
@@ -87,9 +102,9 @@ export function ThreadView({
     }
   };
 
-  const handleAnswer = (messageId: string, answer: string) => {
+  const handleAnswer = (messageId: string, picks: string[]) => {
     forceScrollRef.current = true;
-    onAnswerDecision(messageId, answer);
+    onAnswerDecision(messageId, picks);
   };
 
   const hasMessages = messages.length > 0;
@@ -107,21 +122,31 @@ export function ThreadView({
           )}
         </div>
       )}
-      <div className="messages" ref={listRef} onScroll={handleScroll}>
-        {hasMessages ? (
-          messages.map((msg) => (
-            <MessageItem
-              key={msg.id}
-              message={msg}
-              showDelivered={msg.id === latestDeliveredId}
-              onAnswer={handleAnswer}
-              onRetry={onRetry}
-            />
-          ))
-        ) : (
-          <div className="empty-state">
-            <p>Start a new conversation by typing a message below</p>
-          </div>
+      <div className="messages-wrap">
+        <div className="messages" ref={listRef} onScroll={handleScroll}>
+          {hasMessages ? (
+            messages.map((msg) => (
+              <MessageItem
+                key={msg.id}
+                message={msg}
+                showDelivered={msg.id === latestDeliveredId}
+                onAnswer={handleAnswer}
+                onRetry={onRetry}
+              />
+            ))
+          ) : (
+            <div className="empty-state">
+              <p>Start a new conversation by typing a message below</p>
+            </div>
+          )}
+        </div>
+        {showJump && (
+          <button className="jump-latest-btn" onClick={jumpToLatest} title="Jump to latest" aria-label="Jump to latest">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M7 2.5v9M3 7.5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {unseen && <span className="jump-latest-dot" aria-label="New messages" />}
+          </button>
         )}
       </div>
       <form className="composer" onSubmit={handleSubmit}>
@@ -196,7 +221,7 @@ function ThreadTitle({ thread, onRename }: ThreadTitleProps) {
 
 interface MessageItemProps {
   message: Message;
-  onAnswer: (messageId: string, answer: string) => void;
+  onAnswer: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
   showDelivered: boolean;
 }
@@ -209,6 +234,14 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry }: MessageItemP
     message.status.type === 'decision' && message.status.answered;
   const isRead = message.status.type === 'fyi' && message.status.read;
   const choice = message.status.type === 'decision' ? message.status.choice : undefined;
+  const choices = message.status.type === 'decision' ? message.status.choices : undefined;
+  const [picked, setPicked] = useState<string[]>([]);
+  const isChosen = (option: string) => (isAnswered ? choice === option || !!choices?.includes(option) : picked.includes(option));
+  const handleOption = (option: string) => {
+    if (isAnswered) return;
+    if (!message.multi) return onAnswer(message.id, [option]);
+    setPicked((prev) => (prev.includes(option) ? prev.filter((p) => p !== option) : [...prev, option]));
+  };
 
   return (
     <div className={`message ${isBot ? 'bot' : 'me'}`}>
@@ -234,26 +267,30 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry }: MessageItemP
           {message.options.map((option, i) => (
             <button
               key={i}
-              className={`option-btn ${
-                isAnswered
-                  ? choice === option
-                    ? 'option-chosen'
-                    : 'option-disabled'
-                  : ''
-              }`}
-              onClick={() => !isAnswered && onAnswer(message.id, option)}
+              className={`option-btn ${isChosen(option) ? 'option-chosen' : isAnswered ? 'option-disabled' : ''}`}
+              onClick={() => handleOption(option)}
               disabled={isAnswered}
+              aria-pressed={message.multi && !isAnswered ? isChosen(option) : undefined}
             >
               <span className="option-letter" aria-hidden="true">
-                {String.fromCharCode(65 + i)}
+                {optionLetter(i)}
               </span>
               <span>
-                {choice === option && '✓ '}
+                {isChosen(option) && '✓ '}
                 {option}
               </span>
             </button>
           ))}
-          {isAnswered && !choice && (
+          {message.multi && !isAnswered && (
+            <button
+              className="options-send-btn"
+              disabled={picked.length === 0}
+              onClick={() => onAnswer(message.id, picked)}
+            >
+              Send{picked.length > 0 ? ` (${picked.length})` : ''}
+            </button>
+          )}
+          {isAnswered && !choice && !choices && (
             <div className="answered-in-reply">Answered in reply</div>
           )}
         </div>

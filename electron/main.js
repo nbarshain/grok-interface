@@ -164,6 +164,8 @@ function replyToMessage(r) {
     createdAt: Date.parse(r.created_at),
     status,
     ...(r.kind === 'decision' && r.options ? { options: r.options } : {}),
+    // Non-boolean multi values are ignored rather than rejecting the reply.
+    ...(r.kind === 'decision' && r.options && r.multi === true ? { multi: true } : {}),
     ...(r.from ? { from: r.from } : {}),
     // Unknown status values are dropped rather than rejecting the reply.
     ...(BOT_STATUSES.includes(r.status) ? { botStatus: r.status } : {}),

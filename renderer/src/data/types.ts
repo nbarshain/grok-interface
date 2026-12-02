@@ -15,6 +15,8 @@ export interface Message {
   createdAt: number;
   status: MessageStatus;
   options?: string[];
+  /** Decision allows several options, sent together with one Send. */
+  multi?: boolean;
   from?: string;
   delivery?: 'sending' | 'sent' | 'failed';
   botStatus?: BotStatus;
@@ -27,7 +29,7 @@ export type ThreadActivity = 'waiting' | BotStatus;
 
 export type MessageStatus = 
   | { type: 'fyi'; read: boolean }
-  | { type: 'decision'; answered: boolean; choice?: string }
+  | { type: 'decision'; answered: boolean; choice?: string; choices?: string[] }
   | { type: 'chat' };
 
 export interface AppState {
