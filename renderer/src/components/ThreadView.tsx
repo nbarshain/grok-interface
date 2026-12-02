@@ -62,6 +62,7 @@ function MessageItem({ message, onAnswer }: MessageItemProps) {
   const isAnswered =
     message.status.type === 'decision' && message.status.answered;
   const isRead = message.status.type === 'fyi' && message.status.read;
+  const choice = message.status.type === 'decision' ? message.status.choice : undefined;
 
   return (
     <div className={`message ${isBot ? 'bot' : 'me'}`}>
@@ -72,21 +73,29 @@ function MessageItem({ message, onAnswer }: MessageItemProps) {
         <span className="message-time">{formatTime(message.createdAt)}</span>
       </div>
       <div className="message-text">{message.text}</div>
-      {isDecision && !isAnswered && message.options && (
+      {isDecision && message.options && (
         <div className="message-options">
           {message.options.map((option, i) => (
             <button
               key={i}
-              className="option-btn"
-              onClick={() => onAnswer(message.id, option)}
+              className={`option-btn ${
+                isAnswered
+                  ? choice === option
+                    ? 'option-chosen'
+                    : 'option-disabled'
+                  : ''
+              }`}
+              onClick={() => !isAnswered && onAnswer(message.id, option)}
+              disabled={isAnswered}
             >
+              {choice === option && '✓ '}
               {option}
             </button>
           ))}
+          {isAnswered && !choice && (
+            <div className="answered-in-reply">Answered in reply</div>
+          )}
         </div>
-      )}
-      {isDecision && isAnswered && (
-        <div className="message-answered">✓ Answered</div>
       )}
     </div>
   );

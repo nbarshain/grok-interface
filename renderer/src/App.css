@@ -270,16 +270,31 @@ body {
   text-align: left;
 }
 
-.option-btn:hover {
+.option-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--accent);
 }
 
-.message-answered {
+.option-btn.option-chosen {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+  cursor: default;
+}
+
+.option-btn.option-disabled {
+  background: var(--bg-tertiary);
+  border-color: var(--border);
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.answered-in-reply {
   margin-top: 8px;
-  color: var(--success);
+  color: var(--text-secondary);
   font-size: 12px;
-  font-weight: 600;
+  font-style: italic;
 }
 
 .composer {

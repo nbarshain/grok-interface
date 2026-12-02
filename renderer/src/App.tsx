@@ -74,7 +74,21 @@ export function App() {
 
     setState((prev) => ({
       ...prev,
-      messages: [...prev.messages, newMessage],
+      messages: [
+        ...prev.messages.map((m) => {
+          // Mark all open decisions in this thread as answered (no specific choice)
+          if (
+            m.threadId === state.selectedThreadId &&
+            m.kind === 'decision' &&
+            m.status.type === 'decision' &&
+            !m.status.answered
+          ) {
+            return { ...m, status: { type: 'decision' as const, answered: true, choice: undefined } };
+          }
+          return m;
+        }),
+        newMessage,
+      ],
     }));
   };
 
@@ -85,7 +99,7 @@ export function App() {
         if (m.id === messageId && m.kind === 'decision' && m.status.type === 'decision') {
           return {
             ...m,
-            status: { type: 'decision' as const, answered: true },
+            status: { type: 'decision' as const, answered: true, choice: answer },
           };
         }
         return m;

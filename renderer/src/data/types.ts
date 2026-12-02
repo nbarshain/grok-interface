@@ -17,7 +17,7 @@ export interface Message {
 
 export type MessageStatus = 
   | { type: 'fyi'; read: boolean }
-  | { type: 'decision'; answered: boolean }
+  | { type: 'decision'; answered: boolean; choice?: string }
   | { type: 'chat' };
 
 export interface AppState {
