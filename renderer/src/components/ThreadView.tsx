@@ -11,6 +11,8 @@ interface ThreadViewProps {
   onRenameThread: (threadId: string, title: string) => void;
   onDeleteThread: (threadId: string) => void;
   onSendMessage: (text: string) => void;
+  draft: string;
+  onDraftChange: (text: string) => void;
   onAnswerDecision: (messageId: string, answer: string) => void;
   onRetry: (messageId: string) => void;
 }
@@ -21,11 +23,12 @@ export function ThreadView({
   onRenameThread,
   onDeleteThread,
   onSendMessage,
+  draft: input,
+  onDraftChange: setInput,
   onAnswerDecision,
   onRetry,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
-  const [input, setInput] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const forceScrollRef = useRef(false);
@@ -40,7 +43,10 @@ export function ThreadView({
   // and the clicked sidebar button would keep focus.
   useLayoutEffect(() => {
     scrollToBottom();
-    inputRef.current?.focus();
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
   }, [threadId]);
 
   // Sending always scrolls; incoming messages only follow if he was already at the bottom.
@@ -66,7 +72,6 @@ export function ThreadView({
     if (input.trim()) {
       forceScrollRef.current = true;
       onSendMessage(input);
-      setInput('');
     }
   };
 

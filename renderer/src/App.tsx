@@ -4,6 +4,7 @@ import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { createInitialState, getThreadMessages, getOpenDecisionCount, getTotalOpenDecisions } from './data/store';
 import type { AppState, Message, Thread } from './data/types';
+import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import './App.css';
 
 const RECENT_CONTEXT = 10;
@@ -24,6 +25,11 @@ export function App() {
   const saveTimeoutRef = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Drafts>(loadDrafts);
+
+  useEffect(() => saveDrafts(drafts), [drafts]);
+
+  const setDraft = (threadId: string, text: string) => setDrafts((prev) => withDraft(prev, threadId, text));
 
   const totalDecisions = getTotalOpenDecisions(state);
 
@@ -130,6 +136,7 @@ export function App() {
 
   const handleSendMessage = (text: string) => {
     if (!state.selectedThreadId || !text.trim()) return;
+    setDraft(state.selectedThreadId, '');
 
     const newMessage: Message = {
       id: `m${Date.now()}`,
@@ -233,6 +240,7 @@ export function App() {
       selectedThreadId:
         prev.selectedThreadId === threadId ? neighbour?.id ?? null : prev.selectedThreadId,
     }));
+    setDraft(threadId, '');
     window.grok?.deleteThread(threadId).catch((err) => console.error('[Renderer] Failed to delete thread:', err));
   };
 
@@ -256,6 +264,7 @@ export function App() {
         isEmpty={isThreadEmpty}
         getLastMessageAt={lastMessageAt}
         isWaiting={isWaitingForReply}
+        hasDraft={(threadId) => !!drafts[threadId]?.trim()}
         totalDecisions={totalDecisions}
       />
       <ThreadView
@@ -264,6 +273,8 @@ export function App() {
         onRenameThread={handleRenameThread}
         onDeleteThread={handleDeleteThread}
         onSendMessage={handleSendMessage}
+        draft={state.selectedThreadId ? drafts[state.selectedThreadId] ?? '' : ''}
+        onDraftChange={(text) => state.selectedThreadId && setDraft(state.selectedThreadId, text)}
         onAnswerDecision={handleAnswerDecision}
         onRetry={handleRetry}
       />

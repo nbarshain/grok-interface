@@ -15,6 +15,7 @@ interface ThreadListProps {
   isEmpty: (threadId: string) => boolean;
   getLastMessageAt: (threadId: string) => number | undefined;
   isWaiting: (threadId: string) => boolean;
+  hasDraft: (threadId: string) => boolean;
   totalDecisions: number;
 }
 
@@ -43,6 +44,7 @@ export function ThreadList({
   isEmpty,
   getLastMessageAt,
   isWaiting,
+  hasDraft,
   totalDecisions,
 }: ThreadListProps) {
   // The timer only forces a re-render; reading the clock per render keeps labels exact when data changes.
@@ -67,6 +69,7 @@ export function ThreadList({
       decisionCount={getDecisionCount(thread.id)}
       lastMessageAt={getLastMessageAt(thread.id)}
       waiting={isWaiting(thread.id)}
+      draft={hasDraft(thread.id)}
       now={now}
     />
   );
@@ -114,10 +117,11 @@ interface ThreadItemProps {
   decisionCount: number;
   lastMessageAt?: number;
   waiting: boolean;
+  draft: boolean;
   now: number;
 }
 
-function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, lastMessageAt, waiting, now }: ThreadItemProps) {
+function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, lastMessageAt, waiting, draft, now }: ThreadItemProps) {
   return (
     <div className="thread-row">
       <button
@@ -125,6 +129,7 @@ function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, las
         onClick={() => onSelect(thread.id)}
       >
         <div className="thread-item-title">{thread.title}</div>
+        {draft && <span className="thread-item-draft">Draft</span>}
         {waiting && (
           <span className="thread-item-waiting" title="Waiting for reply" aria-label="Waiting for reply">
             <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true">
