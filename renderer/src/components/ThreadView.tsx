@@ -81,6 +81,7 @@ export function ThreadView({
   };
 
   const hasMessages = messages.length > 0;
+  const latestDeliveredId = messages.filter((m) => m.author === 'me' && m.delivery === 'sent').pop()?.id;
 
   return (
     <div className="thread-view">
@@ -92,7 +93,13 @@ export function ThreadView({
       <div className="messages" ref={listRef} onScroll={handleScroll}>
         {hasMessages ? (
           messages.map((msg) => (
-            <MessageItem key={msg.id} message={msg} onAnswer={handleAnswer} onRetry={onRetry} />
+            <MessageItem
+              key={msg.id}
+              message={msg}
+              showDelivered={msg.id === latestDeliveredId}
+              onAnswer={handleAnswer}
+              onRetry={onRetry}
+            />
           ))
         ) : (
           <div className="empty-state">
@@ -175,9 +182,10 @@ interface MessageItemProps {
   message: Message;
   onAnswer: (messageId: string, answer: string) => void;
   onRetry: (messageId: string) => void;
+  showDelivered: boolean;
 }
 
-function MessageItem({ message, onAnswer, onRetry }: MessageItemProps) {
+function MessageItem({ message, showDelivered, onAnswer, onRetry }: MessageItemProps) {
   const isBot = message.author === 'bot';
   const isDecision = message.kind === 'decision';
   const isFyi = message.kind === 'fyi';
@@ -196,6 +204,7 @@ function MessageItem({ message, onAnswer, onRetry }: MessageItemProps) {
       </div>
       <div className="message-text">{message.text}</div>
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
+      {showDelivered && <div className="delivery">Delivered</div>}
       {message.delivery === 'failed' && (
         <div className="delivery failed">
           Not sent ·{' '}
