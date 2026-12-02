@@ -18,22 +18,20 @@ export function ThreadView({ messages, onSendMessage, onAnswerDecision }: Thread
     }
   };
 
-  if (messages.length === 0) {
-    return (
-      <div className="thread-view">
-        <div className="empty-state">
-          <p>Select a thread or create a new discussion to get started</p>
-        </div>
-      </div>
-    );
-  }
+  const hasMessages = messages.length > 0;
 
   return (
     <div className="thread-view">
       <div className="messages">
-        {messages.map((msg) => (
-          <MessageItem key={msg.id} message={msg} onAnswer={onAnswerDecision} />
-        ))}
+        {hasMessages ? (
+          messages.map((msg) => (
+            <MessageItem key={msg.id} message={msg} onAnswer={onAnswerDecision} />
+          ))
+        ) : (
+          <div className="empty-state">
+            <p>Start a new conversation by typing a message below</p>
+          </div>
+        )}
       </div>
       <form className="composer" onSubmit={handleSubmit}>
         <input
@@ -42,6 +40,7 @@ export function ThreadView({ messages, onSendMessage, onAnswerDecision }: Thread
           placeholder="Type a message..."
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          autoFocus
         />
         <button type="submit" className="composer-send">
           Send
