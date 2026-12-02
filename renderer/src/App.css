@@ -4,6 +4,15 @@
   --bg-tertiary: #25252f;
   --bg-hover: #2f2f3c;
   --bg-bot-bubble: #42454d;
+  --option-bg: #52555e;
+  --option-border: #6c6f78;
+  --option-hover-bg: #5d6069;
+  --option-hover-border: #8a8d96;
+  --option-chosen-bg: #3a63d8;
+  --option-chosen-border: #7b9bff;
+  --option-disabled-bg: #383a41;
+  --option-disabled-border: #464951;
+  --option-disabled-text: #a8abb5;
   --text-primary: #e8e8f0;
   --text-secondary: #9a9ab0;
   --text-muted: #6a6a7c;
@@ -262,35 +271,58 @@ body {
 }
 
 .option-btn {
-  padding: 10px 16px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  background: var(--option-bg);
+  border: 1px solid var(--option-border);
   border-radius: 8px;
   color: var(--text-primary);
   font-size: 14px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background 0.15s, border-color 0.15s;
   text-align: left;
 }
 
 .option-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--accent);
+  background: var(--option-hover-bg);
+  border-color: var(--option-hover-border);
+}
+
+.option-letter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .option-btn.option-chosen {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--option-chosen-bg);
+  border-color: var(--option-chosen-border);
   color: white;
   cursor: default;
 }
 
+.option-btn.option-chosen .option-letter {
+  background: rgba(255, 255, 255, 0.25);
+}
+
 .option-btn.option-disabled {
-  background: var(--bg-tertiary);
-  border-color: var(--border);
-  color: var(--text-muted);
-  opacity: 0.6;
+  background: var(--option-disabled-bg);
+  border-color: var(--option-disabled-border);
+  color: var(--option-disabled-text);
   cursor: not-allowed;
+}
+
+.option-btn.option-disabled .option-letter {
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .answered-in-reply {

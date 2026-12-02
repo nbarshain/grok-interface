@@ -237,8 +237,13 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry }: MessageItemP
               onClick={() => !isAnswered && onAnswer(message.id, option)}
               disabled={isAnswered}
             >
-              {choice === option && '✓ '}
-              {option}
+              <span className="option-letter" aria-hidden="true">
+                {String.fromCharCode(65 + i)}
+              </span>
+              <span>
+                {choice === option && '✓ '}
+                {option}
+              </span>
             </button>
           ))}
           {isAnswered && !choice && (
