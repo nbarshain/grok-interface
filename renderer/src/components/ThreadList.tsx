@@ -11,9 +11,10 @@ const ACTIVITY_ICONS: Record<ThreadActivity, { label: string; path: string }> = 
     label: 'Building',
     path: 'M7.35 3.15a.5.5 0 0 0 0 .7l.8.8a.5.5 0 0 0 .7 0l1.885-1.885a3 3 0 0 1-3.97 3.97l-3.455 3.455a1.06 1.06 0 0 1-1.5-1.5l3.455-3.455a3 3 0 0 1 3.97-3.97l-1.88 1.88zM1.2 2.6l1.4-1.4 1.9 1.9-1.4 1.4zM3.8 3.8L10.6 10.6',
   },
+  // Open book with a magnifier over its lower right; book lines stop short of the lens so it stays legible.
   researching: {
     label: 'Researching',
-    path: 'M6 3.2C4.6 2.2 3 2 1.2 2.2v7.2c1.8-.2 3.4 0 4.8 1 1.4-1 3-1.2 4.8-1V2.2C9 2 7.4 2.2 6 3.2zM6 3.2v7.2',
+    path: 'M5.2 2.4C4 1.6 2.6 1.4.8 1.6v6.2c1.6-.2 3.1 0 4.4.8M5.2 2.4v4M5.2 2.4C6.4 1.6 7.8 1.4 9.6 1.6v2.6M10.2 7.4a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0zM9.6 9.2l1.8 1.8',
   },
 };
 
