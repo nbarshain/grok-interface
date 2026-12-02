@@ -1,0 +1,19 @@
+{
+  "name": "grok-interface",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop app for managing Grok Bot conversations",
+  "scripts": {
+    "setup": "npm install && npm install --prefix electron && npm install --prefix renderer && npm run build:renderer",
+    "dev": "npm run dev:electron",
+    "dev:electron": "npm run --prefix electron dev",
+    "dev:renderer": "npm run --prefix renderer dev",
+    "build:renderer": "npm run --prefix renderer build",
+    "typecheck": "npm run --prefix electron typecheck && npm run --prefix renderer typecheck",
+    "test": "npm test --prefix electron && npm test --prefix renderer"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "playwright": "^1.65.2"
+  }
+}
