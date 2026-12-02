@@ -148,6 +148,14 @@ body {
   white-space: nowrap;
 }
 
+.thread-item-time {
+  flex: none;
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .thread-item-badge {
   background: var(--decision);
   color: white;

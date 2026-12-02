@@ -1,4 +1,8 @@
+import { useEffect, useState } from 'react';
 import type { Thread } from '../data/types';
+import { formatThreadTime } from '../data/formatThreadTime';
+
+const TIME_REFRESH_MS = 30_000;
 
 interface ThreadListProps {
   threads: Thread[];
@@ -9,6 +13,7 @@ interface ThreadListProps {
   onOpenSettings?: () => void;
   getDecisionCount: (threadId: string) => number;
   isEmpty: (threadId: string) => boolean;
+  getLastMessageAt: (threadId: string) => number | undefined;
   totalDecisions: number;
 }
 
@@ -35,8 +40,17 @@ export function ThreadList({
   onOpenSettings,
   getDecisionCount,
   isEmpty,
+  getLastMessageAt,
   totalDecisions,
 }: ThreadListProps) {
+  // The timer only forces a re-render; reading the clock per render keeps labels exact when data changes.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((t) => t + 1), TIME_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, []);
+  const now = Date.now();
+
   const ordered = orderThreads(threads, getDecisionCount);
   const threadsWithDecisions = ordered.filter((t) => getDecisionCount(t.id) > 0);
   const threadsWithoutDecisions = ordered.filter((t) => getDecisionCount(t.id) === 0);
@@ -49,6 +63,8 @@ export function ThreadList({
       onSelect={onSelectThread}
       onDelete={isEmpty(thread.id) ? onDeleteThread : undefined}
       decisionCount={getDecisionCount(thread.id)}
+      lastMessageAt={getLastMessageAt(thread.id)}
+      now={now}
     />
   );
 
@@ -93,9 +109,11 @@ interface ThreadItemProps {
   onSelect: (id: string) => void;
   onDelete?: (id: string) => void;
   decisionCount: number;
+  lastMessageAt?: number;
+  now: number;
 }
 
-function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount }: ThreadItemProps) {
+function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, lastMessageAt, now }: ThreadItemProps) {
   return (
     <div className="thread-row">
       <button
@@ -103,6 +121,11 @@ function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount }: T
         onClick={() => onSelect(thread.id)}
       >
         <div className="thread-item-title">{thread.title}</div>
+        {lastMessageAt !== undefined && (
+          <time className="thread-item-time" dateTime={new Date(lastMessageAt).toISOString()}>
+            {formatThreadTime(lastMessageAt, now)}
+          </time>
+        )}
         {decisionCount > 0 && <div className="thread-item-badge">{decisionCount}</div>}
       </button>
       {onDelete && (

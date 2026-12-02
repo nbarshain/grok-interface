@@ -209,6 +209,11 @@ export function App() {
 
   const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
   const decisionCount = (threadId: string) => getOpenDecisionCount(state, threadId);
+  const lastMessageAt = (threadId: string) =>
+    state.messages.reduce<number | undefined>(
+      (latest, m) => (m.threadId === threadId && (latest === undefined || m.createdAt > latest) ? m.createdAt : latest),
+      undefined,
+    );
 
   const handleDeleteThread = (threadId: string) => {
     if (!isThreadEmpty(threadId)) return;
@@ -242,6 +247,7 @@ export function App() {
         onOpenSettings={window.grok ? () => setSettingsOpen(true) : undefined}
         getDecisionCount={decisionCount}
         isEmpty={isThreadEmpty}
+        getLastMessageAt={lastMessageAt}
         totalDecisions={totalDecisions}
       />
       <ThreadView
