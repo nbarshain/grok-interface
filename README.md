@@ -11,6 +11,8 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Create new discussions with the "New discussion" button
 - Messages you send (typed, or a clicked decision option) are POSTed to Switchboard; failed sends show "Not sent · Retry"
 - Bot replies arrive through a local inbox folder and show up live
+- An hourglass on a thread row means your last message was sent and the bot hasn't replied yet
+- Message text is rendered as Markdown (links, bold, italics, code, lists); raw HTML is dropped. Only http, https and mailto links are clickable, and they open in your default browser, never inside the app
 - FYI messages automatically mark as read when you open their thread
 - Dock/taskbar badge shows total open decisions
 

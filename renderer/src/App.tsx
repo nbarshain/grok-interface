@@ -209,6 +209,13 @@ export function App() {
 
   const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
   const decisionCount = (threadId: string) => getOpenDecisionCount(state, threadId);
+  const isWaitingForReply = (threadId: string) => {
+    const last = getThreadMessages(state, threadId).reduce<Message | undefined>(
+      (latest, m) => (latest === undefined || m.createdAt >= latest.createdAt ? m : latest),
+      undefined,
+    );
+    return last?.author === 'me' && (last.delivery === 'sending' || last.delivery === 'sent');
+  };
   const lastMessageAt = (threadId: string) =>
     state.messages.reduce<number | undefined>(
       (latest, m) => (m.threadId === threadId && (latest === undefined || m.createdAt > latest) ? m.createdAt : latest),
@@ -248,6 +255,7 @@ export function App() {
         getDecisionCount={decisionCount}
         isEmpty={isThreadEmpty}
         getLastMessageAt={lastMessageAt}
+        isWaiting={isWaitingForReply}
         totalDecisions={totalDecisions}
       />
       <ThreadView

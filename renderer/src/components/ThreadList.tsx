@@ -14,6 +14,7 @@ interface ThreadListProps {
   getDecisionCount: (threadId: string) => number;
   isEmpty: (threadId: string) => boolean;
   getLastMessageAt: (threadId: string) => number | undefined;
+  isWaiting: (threadId: string) => boolean;
   totalDecisions: number;
 }
 
@@ -41,6 +42,7 @@ export function ThreadList({
   getDecisionCount,
   isEmpty,
   getLastMessageAt,
+  isWaiting,
   totalDecisions,
 }: ThreadListProps) {
   // The timer only forces a re-render; reading the clock per render keeps labels exact when data changes.
@@ -64,6 +66,7 @@ export function ThreadList({
       onDelete={isEmpty(thread.id) ? onDeleteThread : undefined}
       decisionCount={getDecisionCount(thread.id)}
       lastMessageAt={getLastMessageAt(thread.id)}
+      waiting={isWaiting(thread.id)}
       now={now}
     />
   );
@@ -110,10 +113,11 @@ interface ThreadItemProps {
   onDelete?: (id: string) => void;
   decisionCount: number;
   lastMessageAt?: number;
+  waiting: boolean;
   now: number;
 }
 
-function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, lastMessageAt, now }: ThreadItemProps) {
+function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, lastMessageAt, waiting, now }: ThreadItemProps) {
   return (
     <div className="thread-row">
       <button
@@ -121,6 +125,19 @@ function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, las
         onClick={() => onSelect(thread.id)}
       >
         <div className="thread-item-title">{thread.title}</div>
+        {waiting && (
+          <span className="thread-item-waiting" title="Waiting for reply" aria-label="Waiting for reply">
+            <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true">
+              <path
+                d="M1 1h8M1 11h8M2 1c0 3 3 3.5 3 5S2 8 2 11M8 1c0 3-3 3.5-3 5s3 2 3 5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
+        )}
         {lastMessageAt !== undefined && (
           <time className="thread-item-time" dateTime={new Date(lastMessageAt).toISOString()}>
             {formatThreadTime(lastMessageAt, now)}

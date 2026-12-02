@@ -4,6 +4,8 @@
   --bg-tertiary: #25252f;
   --bg-hover: #2f2f3c;
   --bg-bot-bubble: #42454d;
+  --bg-user-bubble: #3a63d8;
+  --link-on-bot: #a8c7ff;
   --option-bg: #52555e;
   --option-border: #6c6f78;
   --option-hover-bg: #5d6069;
@@ -148,6 +150,13 @@ body {
   white-space: nowrap;
 }
 
+.thread-item-waiting {
+  flex: none;
+  display: inline-flex;
+  margin-left: 8px;
+  color: var(--text-muted);
+}
+
 .thread-item-time {
   flex: none;
   margin-left: 8px;
@@ -262,12 +271,94 @@ body {
   border-radius: 12px;
   color: var(--text-primary);
   line-height: 1.5;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+/* pre-wrap only on text blocks: react-markdown puts "\n" text nodes between blocks. */
+.message-text p,
+.message-text li,
+.message-text h1,
+.message-text h2,
+.message-text h3,
+.message-text h4,
+.message-text td,
+.message-text th {
+  white-space: pre-wrap;
+}
+
+.message-text > :first-child {
+  margin-top: 0;
+}
+
+.message-text > :last-child {
+  margin-bottom: 0;
+}
+
+.message-text p,
+.message-text ul,
+.message-text ol,
+.message-text pre,
+.message-text blockquote,
+.message-text table {
+  margin: 0.5em 0;
+}
+
+.message-text h1,
+.message-text h2,
+.message-text h3,
+.message-text h4 {
+  margin: 0.6em 0 0.3em;
+  font-size: 1em;
+  font-weight: 700;
+}
+
+.message-text ul,
+.message-text ol {
+  padding-left: 1.4em;
+}
+
+.message-text li + li {
+  margin-top: 0.2em;
+}
+
+.message-text a {
+  color: var(--link-on-bot);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.message-text code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.25);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.message-text pre {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  overflow-x: auto;
+}
+
+.message-text pre code {
+  padding: 0;
+  background: none;
+  white-space: pre;
+}
+
+.message-text blockquote {
+  padding-left: 10px;
+  border-left: 3px solid rgba(255, 255, 255, 0.25);
+}
+
 .message.me .message-text {
-  background: var(--accent);
+  background: var(--bg-user-bubble);
+  color: white;
+}
+
+.message.me .message-text a {
   color: white;
 }
 

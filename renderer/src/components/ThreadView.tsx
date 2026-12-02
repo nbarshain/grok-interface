@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Message, Thread } from '../data/types';
+import { MessageText } from './MessageText';
 
 const NEAR_BOTTOM_PX = 80;
 
@@ -211,7 +212,7 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry }: MessageItemP
         {isFyi && !isRead && <span className="message-kind-badge fyi">FYI</span>}
         <span className="message-time">{formatTime(message.createdAt)}</span>
       </div>
-      <div className="message-text">{message.text}</div>
+      <MessageText text={message.text} />
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
       {showDelivered && <div className="delivery">Delivered</div>}
       {message.delivery === 'failed' && (

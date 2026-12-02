@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -251,6 +251,24 @@ function watchInbox() {
   setInterval(safeProcessInbox, INBOX_POLL_MS);
 }
 
+const EXTERNAL_PROTOCOLS = ['http:', 'https:', 'mailto:'];
+
+/** @param {string} url */
+function openExternalLink(url) {
+  let protocol;
+  try {
+    protocol = new URL(url).protocol;
+  } catch {
+    return;
+  }
+  if (!EXTERNAL_PROTOCOLS.includes(protocol)) {
+    console.log(`[Electron] link blocked (${protocol})`);
+    return;
+  }
+  console.log(`[Electron] openExternal: ${url}`);
+  shell.openExternal(url).catch((err) => console.error('[Electron] openExternal failed:', err.message));
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280,
@@ -265,6 +283,17 @@ function createWindow() {
   });
 
   win.on('page-title-updated', (e) => e.preventDefault());
+
+  // The app window never navigates away or opens child windows; links go to the system browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    openExternalLink(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url === BASE_URL || url.startsWith(`${BASE_URL}/`) || url.startsWith(`${BASE_URL}#`)) return;
+    event.preventDefault();
+    openExternalLink(url);
+  });
 
   if (isDev) {
     win.loadURL(BASE_URL);
