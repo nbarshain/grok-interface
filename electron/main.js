@@ -288,6 +288,19 @@ function start() {
     persistStore();
   });
 
+  // Only empty threads can be deleted, so this never removes messages.
+  ipcMain.handle('delete-thread', (_event, threadId) => {
+    if (!store) return { ok: false };
+    if (store.messages.some((m) => m.threadId === threadId)) {
+      console.log(`[Electron] delete: thread ${threadId} refused (has messages)`);
+      return { ok: false };
+    }
+    store = { ...store, threads: store.threads.filter((t) => t.id !== threadId) };
+    persistStore();
+    console.log(`[Electron] delete: thread ${threadId} removed`);
+    return { ok: true };
+  });
+
   ipcMain.handle('get-config', () => {
     const { webhookUrl, webhookKey } = readConfig();
     return { webhookUrl, hasKey: webhookKey !== '' };

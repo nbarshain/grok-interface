@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {object} data */
   saveState: (data) => ipcRenderer.invoke('save-state', data),
 
+  /** @param {string} threadId */
+  deleteThread: (threadId) => ipcRenderer.invoke('delete-thread', threadId),
+
   getConfig: () => ipcRenderer.invoke('get-config'),
 
   /** @param {{ webhookUrl: string, webhookKey?: string }} config */

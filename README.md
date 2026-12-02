@@ -7,6 +7,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Two-pane layout: thread queue on the left, conversation on the right
 - Open decisions appear first in the queue with a count badge
 - Click a thread to view its messages; click the title at the top of the thread to rename it
+- Delete a discussion that has no messages with the × on its sidebar row or the Delete button in its header; threads with messages can't be deleted
 - Create new discussions with the "New discussion" button
 - Messages you send (typed, or a clicked decision option) are POSTed to Switchboard; failed sends show "Not sent · Retry"
 - Bot replies arrive through a local inbox folder and show up live

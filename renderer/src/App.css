@@ -541,3 +541,56 @@ body {
   border-radius: 6px;
   outline: none;
 }
+
+.thread-row {
+  position: relative;
+}
+
+.thread-row-delete {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.thread-row:hover .thread-row-delete,
+.thread-row-delete:focus-visible {
+  opacity: 1;
+}
+
+.thread-row-delete:hover {
+  color: var(--danger);
+  background: var(--bg-hover);
+}
+
+.thread-header {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.thread-delete-btn {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.thread-delete-btn:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}

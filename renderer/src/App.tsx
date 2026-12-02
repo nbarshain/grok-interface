@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { ThreadList } from './components/ThreadList';
+import { ThreadList, orderThreads } from './components/ThreadList';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { createInitialState, getThreadMessages, getOpenDecisionCount, getTotalOpenDecisions } from './data/store';
@@ -207,6 +207,23 @@ export function App() {
     }));
   };
 
+  const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
+  const decisionCount = (threadId: string) => getOpenDecisionCount(state, threadId);
+
+  const handleDeleteThread = (threadId: string) => {
+    if (!isThreadEmpty(threadId)) return;
+    const ordered = orderThreads(state.threads, decisionCount);
+    const index = ordered.findIndex((t) => t.id === threadId);
+    const neighbour = ordered[index + 1] ?? ordered[index - 1] ?? null;
+    setState((prev) => ({
+      ...prev,
+      threads: prev.threads.filter((t) => t.id !== threadId),
+      selectedThreadId:
+        prev.selectedThreadId === threadId ? neighbour?.id ?? null : prev.selectedThreadId,
+    }));
+    window.grok?.deleteThread(threadId).catch((err) => console.error('[Renderer] Failed to delete thread:', err));
+  };
+
   const selectedThread = state.threads.find((t) => t.id === state.selectedThreadId) ?? null;
   const selectedMessages = state.selectedThreadId
     ? getThreadMessages(state, state.selectedThreadId)
@@ -221,14 +238,17 @@ export function App() {
         selectedThreadId={state.selectedThreadId}
         onSelectThread={handleSelectThread}
         onNewThread={handleNewThread}
+        onDeleteThread={handleDeleteThread}
         onOpenSettings={window.grok ? () => setSettingsOpen(true) : undefined}
-        getDecisionCount={(threadId) => getOpenDecisionCount(state, threadId)}
+        getDecisionCount={decisionCount}
+        isEmpty={isThreadEmpty}
         totalDecisions={totalDecisions}
       />
       <ThreadView
         thread={selectedThread}
         messages={selectedMessages}
         onRenameThread={handleRenameThread}
+        onDeleteThread={handleDeleteThread}
         onSendMessage={handleSendMessage}
         onAnswerDecision={handleAnswerDecision}
         onRetry={handleRetry}

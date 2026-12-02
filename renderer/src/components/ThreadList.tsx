@@ -5,9 +5,25 @@ interface ThreadListProps {
   selectedThreadId: string | null;
   onSelectThread: (id: string) => void;
   onNewThread: () => void;
+  onDeleteThread: (id: string) => void;
   onOpenSettings?: () => void;
   getDecisionCount: (threadId: string) => number;
+  isEmpty: (threadId: string) => boolean;
   totalDecisions: number;
+}
+
+/** Sidebar order: threads with open decisions first, then newest first. */
+export function orderThreads(threads: Thread[], getDecisionCount: (threadId: string) => number): Thread[] {
+  const sorted = [...threads].sort((a, b) => {
+    const aCount = getDecisionCount(a.id);
+    const bCount = getDecisionCount(b.id);
+    if (aCount !== bCount) return bCount - aCount;
+    return b.createdAt - a.createdAt;
+  });
+  return [
+    ...sorted.filter((t) => getDecisionCount(t.id) > 0),
+    ...sorted.filter((t) => getDecisionCount(t.id) === 0),
+  ];
 }
 
 export function ThreadList({
@@ -15,19 +31,26 @@ export function ThreadList({
   selectedThreadId,
   onSelectThread,
   onNewThread,
+  onDeleteThread,
   onOpenSettings,
   getDecisionCount,
+  isEmpty,
   totalDecisions,
 }: ThreadListProps) {
-  const sortedThreads = [...threads].sort((a, b) => {
-    const aCount = getDecisionCount(a.id);
-    const bCount = getDecisionCount(b.id);
-    if (aCount !== bCount) return bCount - aCount;
-    return b.createdAt - a.createdAt;
-  });
+  const ordered = orderThreads(threads, getDecisionCount);
+  const threadsWithDecisions = ordered.filter((t) => getDecisionCount(t.id) > 0);
+  const threadsWithoutDecisions = ordered.filter((t) => getDecisionCount(t.id) === 0);
 
-  const threadsWithDecisions = sortedThreads.filter((t) => getDecisionCount(t.id) > 0);
-  const threadsWithoutDecisions = sortedThreads.filter((t) => getDecisionCount(t.id) === 0);
+  const renderItem = (thread: Thread) => (
+    <ThreadItem
+      key={thread.id}
+      thread={thread}
+      isSelected={thread.id === selectedThreadId}
+      onSelect={onSelectThread}
+      onDelete={isEmpty(thread.id) ? onDeleteThread : undefined}
+      decisionCount={getDecisionCount(thread.id)}
+    />
+  );
 
   return (
     <div className="thread-list">
@@ -49,41 +72,16 @@ export function ThreadList({
         {threadsWithDecisions.length > 0 && (
           <div className="thread-group">
             <div className="thread-group-title">Open decisions</div>
-            {threadsWithDecisions.map((thread) => (
-              <ThreadItem
-                key={thread.id}
-                thread={thread}
-                isSelected={thread.id === selectedThreadId}
-                onSelect={onSelectThread}
-                decisionCount={getDecisionCount(thread.id)}
-              />
-            ))}
+            {threadsWithDecisions.map(renderItem)}
           </div>
         )}
         {threadsWithoutDecisions.length > 0 && threadsWithDecisions.length > 0 && (
           <div className="thread-group">
             <div className="thread-group-title">Other threads</div>
-            {threadsWithoutDecisions.map((thread) => (
-              <ThreadItem
-                key={thread.id}
-                thread={thread}
-                isSelected={thread.id === selectedThreadId}
-                onSelect={onSelectThread}
-                decisionCount={0}
-              />
-            ))}
+            {threadsWithoutDecisions.map(renderItem)}
           </div>
         )}
-        {threadsWithDecisions.length === 0 &&
-          threadsWithoutDecisions.map((thread) => (
-            <ThreadItem
-              key={thread.id}
-              thread={thread}
-              isSelected={thread.id === selectedThreadId}
-              onSelect={onSelectThread}
-              decisionCount={0}
-            />
-          ))}
+        {threadsWithDecisions.length === 0 && threadsWithoutDecisions.map(renderItem)}
       </div>
     </div>
   );
@@ -93,17 +91,30 @@ interface ThreadItemProps {
   thread: Thread;
   isSelected: boolean;
   onSelect: (id: string) => void;
+  onDelete?: (id: string) => void;
   decisionCount: number;
 }
 
-function ThreadItem({ thread, isSelected, onSelect, decisionCount }: ThreadItemProps) {
+function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount }: ThreadItemProps) {
   return (
-    <button
-      className={`thread-item ${isSelected ? 'selected' : ''}`}
-      onClick={() => onSelect(thread.id)}
-    >
-      <div className="thread-item-title">{thread.title}</div>
-      {decisionCount > 0 && <div className="thread-item-badge">{decisionCount}</div>}
-    </button>
+    <div className="thread-row">
+      <button
+        className={`thread-item ${isSelected ? 'selected' : ''}`}
+        onClick={() => onSelect(thread.id)}
+      >
+        <div className="thread-item-title">{thread.title}</div>
+        {decisionCount > 0 && <div className="thread-item-badge">{decisionCount}</div>}
+      </button>
+      {onDelete && (
+        <button
+          className="thread-row-delete"
+          title="Delete empty discussion"
+          aria-label={`Delete ${thread.title}`}
+          onClick={() => onDelete(thread.id)}
+        >
+          ×
+        </button>
+      )}
+    </div>
   );
 }

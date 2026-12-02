@@ -45,6 +45,7 @@ export interface GrokApi {
   setBadge: (count: number) => void;
   loadState: () => Promise<StoredState | null>;
   saveState: (data: StoredState) => Promise<void>;
+  deleteThread: (threadId: string) => Promise<{ ok: boolean }>;
   getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;

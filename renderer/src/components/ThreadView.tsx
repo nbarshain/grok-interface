@@ -7,6 +7,7 @@ interface ThreadViewProps {
   thread: Thread | null;
   messages: Message[];
   onRenameThread: (threadId: string, title: string) => void;
+  onDeleteThread: (threadId: string) => void;
   onSendMessage: (text: string) => void;
   onAnswerDecision: (messageId: string, answer: string) => void;
   onRetry: (messageId: string) => void;
@@ -16,6 +17,7 @@ export function ThreadView({
   thread,
   messages,
   onRenameThread,
+  onDeleteThread,
   onSendMessage,
   onAnswerDecision,
   onRetry,
@@ -32,8 +34,11 @@ export function ThreadView({
     if (list) list.scrollTop = list.scrollHeight;
   };
 
+  // ThreadView stays mounted across thread switches, so autoFocus alone would only fire once,
+  // and the clicked sidebar button would keep focus.
   useLayoutEffect(() => {
     scrollToBottom();
+    inputRef.current?.focus();
   }, [threadId]);
 
   // Sending always scrolls; incoming messages only follow if he was already at the bottom.
@@ -88,6 +93,11 @@ export function ThreadView({
       {thread && (
         <div className="thread-header">
           <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
+          {!hasMessages && (
+            <button className="thread-delete-btn" onClick={() => onDeleteThread(thread.id)}>
+              Delete
+            </button>
+          )}
         </div>
       )}
       <div className="messages" ref={listRef} onScroll={handleScroll}>
@@ -116,7 +126,6 @@ export function ThreadView({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          autoFocus
         />
         <button type="submit" className="composer-send">
           Send
