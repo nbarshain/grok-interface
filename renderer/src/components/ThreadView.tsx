@@ -16,6 +16,7 @@ export function ThreadView({ threadId, messages, onSendMessage, onAnswerDecision
   const listRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const forceScrollRef = useRef(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const scrollToBottom = () => {
     const list = listRef.current;
@@ -38,12 +39,30 @@ export function ThreadView({ threadId, messages, onSendMessage, onAnswerDecision
     nearBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [input]);
+
+  const send = () => {
     if (input.trim()) {
       forceScrollRef.current = true;
       onSendMessage(input);
       setInput('');
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    send();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send();
     }
   };
 
@@ -68,12 +87,14 @@ export function ThreadView({ threadId, messages, onSendMessage, onAnswerDecision
         )}
       </div>
       <form className="composer" onSubmit={handleSubmit}>
-        <input
-          type="text"
+        <textarea
+          ref={inputRef}
           className="composer-input"
-          placeholder="Type a message..."
+          rows={1}
+          placeholder="Type a message... (Shift+Enter for a new line)"
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
           autoFocus
         />
         <button type="submit" className="composer-send">

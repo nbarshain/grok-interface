@@ -12,6 +12,7 @@ const DEFAULT_WEBHOOK_URL =
   'https://api2.cursor.sh/automations/webhook/8467dbb6-dd38-596b-ab3c-7f95dea2364f';
 const INBOX_POLL_MS = 5000;
 const KINDS = ['fyi', 'decision', 'chat'];
+const DEFAULT_THREAD_TITLES = ['New discussion', 'New thread'];
 
 /** @type {BrowserWindow | null} */
 let win = null;
@@ -181,8 +182,9 @@ function processInbox() {
   if (files.length === 0) return;
 
   const current = store ?? { threads: [], messages: [] };
-  /** @type {any[]} */
-  const newThreads = [];
+  const threads = [...current.threads];
+  /** @type {Map<string, any>} new or renamed threads, sent to the renderer */
+  const changedThreads = new Map();
   /** @type {any[]} */
   const newMessages = [];
   /** @type {string[]} */
@@ -201,24 +203,28 @@ function processInbox() {
       console.log(`[Electron] inbox: duplicate ${reply.id}, skipped`);
       continue;
     }
-    if (!known(current.threads, reply.thread_id) && !known(newThreads, reply.thread_id)) {
-      newThreads.push({
+    const index = threads.findIndex((t) => t.id === reply.thread_id);
+    if (index === -1) {
+      const thread = {
         id: reply.thread_id,
         title: reply.title || 'New thread',
         createdAt: Date.parse(reply.created_at),
-      });
+      };
+      threads.push(thread);
+      changedThreads.set(thread.id, thread);
+    } else if (reply.title && DEFAULT_THREAD_TITLES.includes(threads[index].title)) {
+      threads[index] = { ...threads[index], title: reply.title };
+      changedThreads.set(reply.thread_id, threads[index]);
+      console.log(`[Electron] inbox: renamed thread ${reply.thread_id} to ${JSON.stringify(reply.title)}`);
     }
     newMessages.push(replyToMessage(reply));
     console.log(`[Electron] inbox: accepted ${reply.kind} ${reply.id} into thread ${reply.thread_id}`);
   }
 
   if (newMessages.length > 0) {
-    store = {
-      threads: [...current.threads, ...newThreads],
-      messages: [...current.messages, ...newMessages],
-    };
+    store = { threads, messages: [...current.messages, ...newMessages] };
     persistStore();
-    win?.webContents.send('inbox-update', { threads: newThreads, messages: newMessages });
+    win?.webContents.send('inbox-update', { threads: [...changedThreads.values()], messages: newMessages });
   }
   for (const file of consumed) {
     fs.rmSync(path.join(inboxDir(), file), { force: true });

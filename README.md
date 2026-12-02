@@ -121,7 +121,7 @@ Switchboard writes one file per reply into `inbox/`, as `<id>.json.tmp` renamed 
 - `kind`: `fyi` is unread until you open the thread, `decision` stays open until answered, `chat` is a plain reply
 - `options`: decisions only, array of strings
 - `from`: optional sender name shown on the message
-- `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title
+- `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title. If it matches a thread that still has a default name ("New discussion" or "New thread"), that thread is renamed to `title`. Threads with any other name are never renamed.
 
 ## Data model
 

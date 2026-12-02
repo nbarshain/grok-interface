@@ -244,6 +244,8 @@ body {
   border-radius: 12px;
   color: var(--text-primary);
   line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .message.me .message-text {
@@ -301,6 +303,7 @@ body {
   padding: 20px;
   border-top: 1px solid var(--border);
   display: flex;
+  align-items: flex-end;
   gap: 12px;
   background: var(--bg-secondary);
 }
@@ -313,6 +316,12 @@ body {
   border-radius: 8px;
   color: var(--text-primary);
   font-size: 14px;
+  font-family: inherit;
+  line-height: 21px;
+  /* 6 lines of text plus vertical padding and border; beyond that it scrolls */
+  max-height: calc(6 * 21px + 24px + 2px);
+  overflow-y: auto;
+  resize: none;
   outline: none;
   transition: border-color 0.2s;
 }

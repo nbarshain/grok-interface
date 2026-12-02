@@ -13,6 +13,11 @@ function appendNew<T extends { id: string }>(existing: T[], incoming: T[]): T[] 
   return [...existing, ...incoming.filter((x) => !ids.has(x.id))];
 }
 
+function upsert<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
+  const byId = new Map(incoming.map((x) => [x.id, x]));
+  return appendNew(existing.map((x) => byId.get(x.id) ?? x), incoming);
+}
+
 export function App() {
   const [state, setState] = useState<AppState>(() => createInitialState());
   const saveTimeoutRef = useRef<number | null>(null);
@@ -42,7 +47,7 @@ export function App() {
     return window.grok?.onInboxUpdate((update) => {
       setState((prev) => ({
         ...prev,
-        threads: appendNew(prev.threads, update.threads),
+        threads: upsert(prev.threads, update.threads),
         messages: appendNew(prev.messages, update.messages),
       }));
     });
