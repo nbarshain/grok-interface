@@ -3,6 +3,7 @@
   --bg-secondary: #1a1a22;
   --bg-tertiary: #25252f;
   --bg-hover: #2f2f3c;
+  --bg-bot-bubble: #42454d;
   --text-primary: #e8e8f0;
   --text-secondary: #9a9ab0;
   --text-muted: #6a6a7c;
@@ -239,7 +240,7 @@ body {
 }
 
 .message-text {
-  background: var(--bg-secondary);
+  background: var(--bg-bot-bubble);
   padding: 12px 16px;
   border-radius: 12px;
   color: var(--text-primary);
