@@ -212,7 +212,7 @@ function processInbox() {
       };
       threads.push(thread);
       changedThreads.set(thread.id, thread);
-    } else if (reply.title && DEFAULT_THREAD_TITLES.includes(threads[index].title)) {
+    } else if (reply.title && !threads[index].named && DEFAULT_THREAD_TITLES.includes(threads[index].title)) {
       threads[index] = { ...threads[index], title: reply.title };
       changedThreads.set(reply.thread_id, threads[index]);
       console.log(`[Electron] inbox: renamed thread ${reply.thread_id} to ${JSON.stringify(reply.title)}`);

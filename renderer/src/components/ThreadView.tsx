@@ -1,17 +1,26 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import type { Message } from '../data/types';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Message, Thread } from '../data/types';
 
 const NEAR_BOTTOM_PX = 80;
 
 interface ThreadViewProps {
-  threadId: string | null;
+  thread: Thread | null;
   messages: Message[];
+  onRenameThread: (threadId: string, title: string) => void;
   onSendMessage: (text: string) => void;
   onAnswerDecision: (messageId: string, answer: string) => void;
   onRetry: (messageId: string) => void;
 }
 
-export function ThreadView({ threadId, messages, onSendMessage, onAnswerDecision, onRetry }: ThreadViewProps) {
+export function ThreadView({
+  thread,
+  messages,
+  onRenameThread,
+  onSendMessage,
+  onAnswerDecision,
+  onRetry,
+}: ThreadViewProps) {
+  const threadId = thread?.id ?? null;
   const [input, setInput] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -75,6 +84,11 @@ export function ThreadView({ threadId, messages, onSendMessage, onAnswerDecision
 
   return (
     <div className="thread-view">
+      {thread && (
+        <div className="thread-header">
+          <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
+        </div>
+      )}
       <div className="messages" ref={listRef} onScroll={handleScroll}>
         {hasMessages ? (
           messages.map((msg) => (
@@ -102,6 +116,58 @@ export function ThreadView({ threadId, messages, onSendMessage, onAnswerDecision
         </button>
       </form>
     </div>
+  );
+}
+
+interface ThreadTitleProps {
+  thread: Thread;
+  onRename: (threadId: string, title: string) => void;
+}
+
+function ThreadTitle({ thread, onRename }: ThreadTitleProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cancelRef = useRef(false);
+  const editing = draft !== null;
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  if (draft === null) {
+    return (
+      <h2 className="thread-title" title="Click to rename" onClick={() => setDraft(thread.title)}>
+        {thread.title}
+        <span className="thread-title-pencil" aria-hidden="true">
+          ✎
+        </span>
+      </h2>
+    );
+  }
+
+  const finish = () => {
+    const next = draft.trim();
+    if (!cancelRef.current && next && next !== thread.title) onRename(thread.id, next);
+    cancelRef.current = false;
+    setDraft(null);
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      className="thread-title-input"
+      value={draft}
+      aria-label="Thread name"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={finish}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur();
+        if (e.key === 'Escape') {
+          cancelRef.current = true;
+          e.currentTarget.blur();
+        }
+      }}
+    />
   );
 }
 

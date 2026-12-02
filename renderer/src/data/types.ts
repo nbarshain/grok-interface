@@ -2,6 +2,8 @@ export interface Thread {
   id: string;
   title: string;
   createdAt: number;
+  /** Set when Noah renames the thread; inbox titles never overwrite it. */
+  named?: boolean;
 }
 
 export interface Message {

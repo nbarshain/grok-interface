@@ -6,7 +6,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 
 - Two-pane layout: thread queue on the left, conversation on the right
 - Open decisions appear first in the queue with a count badge
-- Click a thread to view its messages
+- Click a thread to view its messages; click the title at the top of the thread to rename it
 - Create new discussions with the "New discussion" button
 - Messages you send (typed, or a clicked decision option) are POSTed to Switchboard; failed sends show "Not sent · Retry"
 - Bot replies arrive through a local inbox folder and show up live
@@ -121,11 +121,11 @@ Switchboard writes one file per reply into `inbox/`, as `<id>.json.tmp` renamed 
 - `kind`: `fyi` is unread until you open the thread, `decision` stays open until answered, `chat` is a plain reply
 - `options`: decisions only, array of strings
 - `from`: optional sender name shown on the message
-- `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title. If it matches a thread that still has a default name ("New discussion" or "New thread"), that thread is renamed to `title`. Threads with any other name are never renamed.
+- `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title. If it matches a thread that still has a default name ("New discussion" or "New thread"), that thread is renamed to `title`. Threads with any other name, and threads you renamed yourself (even back to "New discussion"), are never renamed.
 
 ## Data model
 
-**Thread**: id, title, createdAt
+**Thread**: id, title, createdAt, named? (true once you rename it; inbox titles then leave it alone)
 
 **Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, from?, delivery? ('sending' | 'sent' | 'failed')
 

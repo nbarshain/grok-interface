@@ -3,7 +3,7 @@ import { ThreadList } from './components/ThreadList';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { createInitialState, getThreadMessages, getOpenDecisionCount, getTotalOpenDecisions } from './data/store';
-import type { AppState, Message } from './data/types';
+import type { AppState, Message, Thread } from './data/types';
 import './App.css';
 
 const RECENT_CONTEXT = 10;
@@ -13,9 +13,10 @@ function appendNew<T extends { id: string }>(existing: T[], incoming: T[]): T[] 
   return [...existing, ...incoming.filter((x) => !ids.has(x.id))];
 }
 
-function upsert<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
-  const byId = new Map(incoming.map((x) => [x.id, x]));
-  return appendNew(existing.map((x) => byId.get(x.id) ?? x), incoming);
+// A manual rename may not have reached the main process yet, so named threads keep the local copy.
+function upsertThreads(existing: Thread[], incoming: Thread[]): Thread[] {
+  const byId = new Map(incoming.map((t) => [t.id, t]));
+  return appendNew(existing.map((t) => (t.named ? t : byId.get(t.id) ?? t)), incoming);
 }
 
 export function App() {
@@ -47,7 +48,7 @@ export function App() {
     return window.grok?.onInboxUpdate((update) => {
       setState((prev) => ({
         ...prev,
-        threads: upsert(prev.threads, update.threads),
+        threads: upsertThreads(prev.threads, update.threads),
         messages: appendNew(prev.messages, update.messages),
       }));
     });
@@ -199,6 +200,14 @@ export function App() {
     if (message) void deliver(message);
   };
 
+  const handleRenameThread = (threadId: string, title: string) => {
+    setState((prev) => ({
+      ...prev,
+      threads: prev.threads.map((t) => (t.id === threadId ? { ...t, title, named: true } : t)),
+    }));
+  };
+
+  const selectedThread = state.threads.find((t) => t.id === state.selectedThreadId) ?? null;
   const selectedMessages = state.selectedThreadId
     ? getThreadMessages(state, state.selectedThreadId)
     : [];
@@ -217,8 +226,9 @@ export function App() {
         totalDecisions={totalDecisions}
       />
       <ThreadView
-        threadId={state.selectedThreadId}
+        thread={selectedThread}
         messages={selectedMessages}
+        onRenameThread={handleRenameThread}
         onSendMessage={handleSendMessage}
         onAnswerDecision={handleAnswerDecision}
         onRetry={handleRetry}

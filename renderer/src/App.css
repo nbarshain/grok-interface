@@ -490,3 +490,53 @@ body {
   text-decoration: underline;
   cursor: pointer;
 }
+
+.thread-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+}
+
+.thread-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: text;
+  border-bottom: 1px dashed transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.thread-title:hover {
+  border-bottom-color: var(--text-muted);
+}
+
+.thread-title-pencil {
+  color: var(--text-muted);
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.thread-title:hover .thread-title-pencil {
+  opacity: 1;
+}
+
+.thread-title-input {
+  width: 100%;
+  max-width: 560px;
+  margin: -4px -8px;
+  padding: 3px 8px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  outline: none;
+}
