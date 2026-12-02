@@ -9,7 +9,7 @@ const BASE_URL = isDev
   : `file://${path.join(__dirname, '../renderer/dist/index.html')}`;
 
 const DEFAULT_WEBHOOK_URL =
-  'https://api2.cursor.sh/automations/webhook/8467dbb6-dd38-596b-ab3c-7f95dea2364f';
+  'https://api2.cursor.sh/automations/webhook/96d26888-31ba-5683-8d64-c05ee709975a';
 const INBOX_POLL_MS = 5000;
 const KINDS = ['fyi', 'decision', 'chat'];
 const DEFAULT_THREAD_TITLES = ['New discussion', 'New thread'];

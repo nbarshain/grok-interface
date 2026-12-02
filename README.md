@@ -1,6 +1,6 @@
 # grok-interface
 
-Desktop app for managing Grok Bot conversations. A front end that organizes conversation threads into a queue with open decisions at the top, talking to the Grok Bot router (Switchboard).
+Desktop app for managing Grok Bot conversations. A front end that organizes conversation threads into a queue with open decisions at the top, talking to Chief of Staff (routine `grok-interface-inbox`).
 
 ## What it does
 
@@ -9,9 +9,9 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Click a thread to view its messages; click the title at the top of the thread to rename it
 - Delete a discussion that has no messages with the × on its sidebar row or the Delete button in its header; threads with messages can't be deleted
 - Create new discussions with the "New discussion" button
-- Messages you send (typed, or a clicked decision option) are POSTed to Switchboard; failed sends show "Not sent · Retry"
+- Messages you send (typed, or a clicked decision option) are POSTed to Chief of Staff; failed sends show "Not sent · Retry"
 - Bot replies arrive through a local inbox folder and show up live
-- Each thread keeps its own unsent composer text (shown as "Draft" in the sidebar); drafts survive restarts and clear when sent. They're kept in the app's localStorage, not `store.json`, and are never sent to Switchboard
+- Each thread keeps its own unsent composer text (shown as "Draft" in the sidebar); drafts survive restarts and clear when sent. They're kept in the app's localStorage, not `store.json`, and are never sent to Chief of Staff
 - An hourglass on a thread row means your last message was sent and the bot hasn't replied yet
 - Message text is rendered as Markdown (links, bold, italics, code, lists); raw HTML is dropped. Only http, https and mailto links are clickable, and they open in your default browser, never inside the app
 - FYI messages automatically mark as read when you open their thread
@@ -88,7 +88,9 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 
 To reset threads and messages, quit the app and delete `store.json`; on first launch without it the app shows sample data. The webhook key is only stored in `config.json` (file mode 600). It is never logged or sent to the renderer.
 
-## Sending to Switchboard
+## Sending to Chief of Staff
+
+With no `webhookUrl` saved, the app uses the built-in default, `https://api2.cursor.sh/automations/webhook/96d26888-31ba-5683-8d64-c05ee709975a`. A URL saved in `config.json` always wins.
 
 When you send a message, the main process POSTs to `webhookUrl` with `Authorization: Bearer <webhookKey>` and `Content-Type: application/json`:
 
@@ -107,7 +109,7 @@ When you send a message, the main process POSTs to `webhookUrl` with `Authorizat
 
 ## Receiving replies (inbox)
 
-Switchboard writes one file per reply into `inbox/`, as `<id>.json.tmp` renamed to `<id>.json`. The app watches the folder, also scans it at startup and every 5 seconds, and ignores `*.tmp`. Each valid file is merged into `store.json` (duplicates by `id` are skipped) and then deleted. Invalid files move to `inbox/rejected/`.
+Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `inbox/`, as `<id>.json.tmp` renamed to `<id>.json`. The app watches the folder, also scans it at startup and every 5 seconds, and ignores `*.tmp`. Each valid file is merged into `store.json` (duplicates by `id` are skipped) and then deleted. Invalid files move to `inbox/rejected/`.
 
 ```json
 {
@@ -116,7 +118,7 @@ Switchboard writes one file per reply into `inbox/`, as `<id>.json.tmp` renamed 
   "kind": "decision",
   "text": "Ship it Friday?",
   "options": ["Yes", "No"],
-  "from": "Grok Bot",
+  "from": "Chief of Staff",
   "title": "Only used when thread_id is unknown",
   "status": "building",
   "created_at": "2026-12-02T21:30:00Z"
