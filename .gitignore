@@ -3,6 +3,7 @@ dist/
 .DS_Store
 *.log
 npm-debug.log*
+*.tsbuildinfo
 
 electron/.userdata
 renderer/dist
