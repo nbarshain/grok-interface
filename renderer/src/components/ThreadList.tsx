@@ -6,8 +6,15 @@ const TIME_REFRESH_MS = 30_000;
 
 const ACTIVITY_ICONS: Record<ThreadActivity, { label: string; path: string }> = {
   waiting: { label: 'Waiting for reply', path: 'M2 1h8M2 11h8M3 1c0 3 3 3.5 3 5S3 8 3 11M9 1c0 3-3 3.5-3 5s3 2 3 5' },
-  building: { label: 'Building', path: 'M5.2 3.6l2.6-2.6 3.2 3.2-2.6 2.6zM6.5 4.9L1.5 9.9l.6.6 5-5' },
-  researching: { label: 'Researching', path: 'M8.5 5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM7.5 7.5L11 11' },
+  // Wrench (head top-right) crossed with a screwdriver (square handle top-left).
+  building: {
+    label: 'Building',
+    path: 'M7.35 3.15a.5.5 0 0 0 0 .7l.8.8a.5.5 0 0 0 .7 0l1.885-1.885a3 3 0 0 1-3.97 3.97l-3.455 3.455a1.06 1.06 0 0 1-1.5-1.5l3.455-3.455a3 3 0 0 1 3.97-3.97l-1.88 1.88zM1.2 2.6l1.4-1.4 1.9 1.9-1.4 1.4zM3.8 3.8L10.6 10.6',
+  },
+  researching: {
+    label: 'Researching',
+    path: 'M6 3.2C4.6 2.2 3 2 1.2 2.2v7.2c1.8-.2 3.4 0 4.8 1 1.4-1 3-1.2 4.8-1V2.2C9 2 7.4 2.2 6 3.2zM6 3.2v7.2',
+  },
 };
 
 interface ThreadListProps {
