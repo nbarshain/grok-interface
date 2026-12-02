@@ -17,7 +17,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 
 This is the first PR: a minimal working app with fake data in memory only. No backend or Grok Bot integration yet. The data model has a clear seam where a backend will plug in later.
 
-## Running the app
+## Run it locally
 
 Install dependencies:
 
@@ -25,19 +25,28 @@ Install dependencies:
 npm run setup
 ```
 
-Start the app (Electron + built renderer):
+Start the app (starts Vite dev server + Electron):
 
 ```bash
 npm run dev
 ```
 
-Or run just the renderer in a browser for screenshots:
+The Vite dev server will start on port 5173, then Electron will launch once the server is ready.
+
+**Troubleshooting:** If you see "Port 5173 is already in use", another process is holding that port. Find and stop it:
+
+```bash
+lsof -i :5173
+# Kill the process using that port, then try npm run dev again
+```
+
+Or run just the renderer in a browser:
 
 ```bash
 npm run dev:renderer
 ```
 
-Then open http://localhost:5173
+Then open http://127.0.0.1:5173
 
 ## Development
 

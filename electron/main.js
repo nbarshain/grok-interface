@@ -5,7 +5,7 @@ const fs = require('fs');
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
 const BASE_URL = isDev
-  ? `http://localhost:${RENDERER_PORT}`
+  ? `http://127.0.0.1:${RENDERER_PORT}`
   : `file://${path.join(__dirname, '../renderer/dist/index.html')}`;
 
 let win = null;
