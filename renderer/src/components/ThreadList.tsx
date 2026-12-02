@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { Thread } from '../data/types';
+import type { Thread, ThreadActivity } from '../data/types';
 import { formatThreadTime } from '../data/formatThreadTime';
 
 const TIME_REFRESH_MS = 30_000;
+
+const ACTIVITY_ICONS: Record<ThreadActivity, { label: string; path: string }> = {
+  waiting: { label: 'Waiting for reply', path: 'M2 1h8M2 11h8M3 1c0 3 3 3.5 3 5S3 8 3 11M9 1c0 3-3 3.5-3 5s3 2 3 5' },
+  building: { label: 'Building', path: 'M5.2 3.6l2.6-2.6 3.2 3.2-2.6 2.6zM6.5 4.9L1.5 9.9l.6.6 5-5' },
+  researching: { label: 'Researching', path: 'M8.5 5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM7.5 7.5L11 11' },
+};
 
 interface ThreadListProps {
   threads: Thread[];
@@ -14,7 +20,7 @@ interface ThreadListProps {
   getDecisionCount: (threadId: string) => number;
   isEmpty: (threadId: string) => boolean;
   getLastMessageAt: (threadId: string) => number | undefined;
-  isWaiting: (threadId: string) => boolean;
+  getActivity: (threadId: string) => ThreadActivity | undefined;
   hasDraft: (threadId: string) => boolean;
   totalDecisions: number;
 }
@@ -43,7 +49,7 @@ export function ThreadList({
   getDecisionCount,
   isEmpty,
   getLastMessageAt,
-  isWaiting,
+  getActivity,
   hasDraft,
   totalDecisions,
 }: ThreadListProps) {
@@ -68,7 +74,7 @@ export function ThreadList({
       onDelete={isEmpty(thread.id) ? onDeleteThread : undefined}
       decisionCount={getDecisionCount(thread.id)}
       lastMessageAt={getLastMessageAt(thread.id)}
-      waiting={isWaiting(thread.id)}
+      activity={getActivity(thread.id)}
       draft={hasDraft(thread.id)}
       now={now}
     />
@@ -116,12 +122,12 @@ interface ThreadItemProps {
   onDelete?: (id: string) => void;
   decisionCount: number;
   lastMessageAt?: number;
-  waiting: boolean;
+  activity?: ThreadActivity;
   draft: boolean;
   now: number;
 }
 
-function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, lastMessageAt, waiting, draft, now }: ThreadItemProps) {
+function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, lastMessageAt, activity, draft, now }: ThreadItemProps) {
   return (
     <div className="thread-row">
       <button
@@ -130,15 +136,21 @@ function ThreadItem({ thread, isSelected, onSelect, onDelete, decisionCount, las
       >
         <div className="thread-item-title">{thread.title}</div>
         {draft && <span className="thread-item-draft">Draft</span>}
-        {waiting && (
-          <span className="thread-item-waiting" title="Waiting for reply" aria-label="Waiting for reply">
-            <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true">
+        {activity && (
+          <span
+            className="thread-item-activity"
+            data-activity={activity}
+            title={ACTIVITY_ICONS[activity].label}
+            aria-label={ACTIVITY_ICONS[activity].label}
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
               <path
-                d="M1 1h8M1 11h8M2 1c0 3 3 3.5 3 5S2 8 2 11M8 1c0 3-3 3.5-3 5s3 2 3 5"
+                d={ACTIVITY_ICONS[activity].path}
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.2"
                 strokeLinecap="round"
+                strokeLinejoin="round"
               />
             </svg>
           </span>

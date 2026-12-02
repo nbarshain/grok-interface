@@ -3,7 +3,7 @@ import { ThreadList, orderThreads } from './components/ThreadList';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { createInitialState, getThreadMessages, getOpenDecisionCount, getTotalOpenDecisions } from './data/store';
-import type { AppState, Message, Thread } from './data/types';
+import type { AppState, Message, Thread, ThreadActivity } from './data/types';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import './App.css';
 
@@ -216,12 +216,13 @@ export function App() {
 
   const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
   const decisionCount = (threadId: string) => getOpenDecisionCount(state, threadId);
-  const isWaitingForReply = (threadId: string) => {
+  const threadActivity = (threadId: string): ThreadActivity | undefined => {
     const last = getThreadMessages(state, threadId).reduce<Message | undefined>(
       (latest, m) => (latest === undefined || m.createdAt >= latest.createdAt ? m : latest),
       undefined,
     );
-    return last?.author === 'me' && (last.delivery === 'sending' || last.delivery === 'sent');
+    if (last?.author === 'me') return last.delivery === 'sending' || last.delivery === 'sent' ? 'waiting' : undefined;
+    return last?.botStatus;
   };
   const lastMessageAt = (threadId: string) =>
     state.messages.reduce<number | undefined>(
@@ -263,7 +264,7 @@ export function App() {
         getDecisionCount={decisionCount}
         isEmpty={isThreadEmpty}
         getLastMessageAt={lastMessageAt}
-        isWaiting={isWaitingForReply}
+        getActivity={threadActivity}
         hasDraft={(threadId) => !!drafts[threadId]?.trim()}
         totalDecisions={totalDecisions}
       />

@@ -123,6 +123,8 @@ async function sendToBot(payload) {
   }
 }
 
+const BOT_STATUSES = ['building', 'researching'];
+
 /**
  * @param {any} r
  * @returns {string | null} reason the reply is invalid, or null if valid
@@ -163,6 +165,8 @@ function replyToMessage(r) {
     status,
     ...(r.kind === 'decision' && r.options ? { options: r.options } : {}),
     ...(r.from ? { from: r.from } : {}),
+    // Unknown status values are dropped rather than rejecting the reply.
+    ...(BOT_STATUSES.includes(r.status) ? { botStatus: r.status } : {}),
   };
 }
 

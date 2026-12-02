@@ -17,7 +17,13 @@ export interface Message {
   options?: string[];
   from?: string;
   delivery?: 'sending' | 'sent' | 'failed';
+  botStatus?: BotStatus;
 }
+
+export type BotStatus = 'building' | 'researching';
+
+/** At most one status icon per sidebar row. */
+export type ThreadActivity = 'waiting' | BotStatus;
 
 export type MessageStatus = 
   | { type: 'fyi'; read: boolean }
