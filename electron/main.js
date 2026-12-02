@@ -8,7 +8,21 @@ const BASE_URL = isDev
   ? `http://127.0.0.1:${RENDERER_PORT}`
   : `file://${path.join(__dirname, '../renderer/dist/index.html')}`;
 
+const DEFAULT_WEBHOOK_URL =
+  'https://api2.cursor.sh/automations/webhook/8467dbb6-dd38-596b-ab3c-7f95dea2364f';
+const INBOX_POLL_MS = 5000;
+const KINDS = ['fyi', 'decision', 'chat'];
+
+/** @type {BrowserWindow | null} */
 let win = null;
+
+/** @type {{ threads: any[], messages: any[] } | null} */
+let store = null;
+
+const storePath = () => path.join(app.getPath('userData'), 'store.json');
+const configPath = () => path.join(app.getPath('userData'), 'config.json');
+const inboxDir = () => path.join(app.getPath('userData'), 'inbox');
+const rejectedDir = () => path.join(inboxDir(), 'rejected');
 
 /**
  * @param {number} count
@@ -22,51 +36,213 @@ function setBadge(count) {
   }
 }
 
-function getStorePath() {
-  return path.join(app.getPath('userData'), 'store.json');
-}
-
 /**
- * @returns {object|null}
+ * @param {string} file
+ * @returns {any}
  */
-function loadState() {
-  const storePath = getStorePath();
+function readJson(file) {
   try {
-    if (!fs.existsSync(storePath)) {
-      console.log(`[Electron] load: no store at ${storePath}`);
-      return null;
-    }
-    const data = JSON.parse(fs.readFileSync(storePath, 'utf8'));
-    console.log(
-      `[Electron] load: ${data.threads.length} threads, ${data.messages.length} messages from ${storePath}`
-    );
-    return data;
-  } catch (err) {
-    console.error('[Electron] Failed to load state:', err);
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
     return null;
   }
 }
 
 /**
- * @param {{ threads: unknown[], messages: unknown[] }} data
+ * @param {string} file
+ * @param {unknown} data
+ * @param {number} [mode]
  */
-function saveState(data) {
-  const storePath = getStorePath();
-  const tempPath = storePath + '.tmp';
-  try {
-    const dir = path.dirname(storePath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf8');
-    fs.renameSync(tempPath, storePath);
-    console.log(
-      `[Electron] save: ${data.threads.length} threads, ${data.messages.length} messages to ${storePath}`
-    );
-  } catch (err) {
-    console.error('[Electron] Failed to save state:', err);
-    throw err;
+function writeJsonAtomic(file, data, mode) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tempPath = file + '.tmp';
+  fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode });
+  fs.renameSync(tempPath, file);
+}
+
+function loadStore() {
+  const data = readJson(storePath());
+  if (data && Array.isArray(data.threads) && Array.isArray(data.messages)) {
+    store = data;
+    console.log(`[Electron] load: ${data.threads.length} threads, ${data.messages.length} messages`);
+  } else {
+    store = null;
+    console.log(`[Electron] load: no usable store at ${storePath()}`);
   }
+}
+
+function persistStore() {
+  if (!store) return;
+  writeJsonAtomic(storePath(), store);
+  console.log(`[Electron] save: ${store.threads.length} threads, ${store.messages.length} messages`);
+}
+
+/**
+ * Incoming items replace existing ones with the same id; existing items absent
+ * from `incoming` are kept, so a stale renderer save can't drop inbox replies.
+ * @param {any[]} existing
+ * @param {any[]} incoming
+ */
+function mergeById(existing, incoming) {
+  const byId = new Map(existing.map((x) => [x.id, x]));
+  for (const x of incoming) byId.set(x.id, x);
+  return [...byId.values()];
+}
+
+function readConfig() {
+  const c = readJson(configPath()) || {};
+  return {
+    webhookUrl: typeof c.webhookUrl === 'string' && c.webhookUrl ? c.webhookUrl : DEFAULT_WEBHOOK_URL,
+    webhookKey: typeof c.webhookKey === 'string' ? c.webhookKey : '',
+  };
+}
+
+/**
+ * @param {{ thread_id: string, message: string, context: unknown }} payload
+ */
+async function sendToBot(payload) {
+  const { webhookUrl, webhookKey } = readConfig();
+  if (!webhookKey) {
+    console.log(`[Electron] send: thread ${payload.thread_id} not sent (no webhook key)`);
+    return { ok: false, error: 'No webhook key configured' };
+  }
+  try {
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${webhookKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+    });
+    console.log(`[Electron] send: thread ${payload.thread_id} -> HTTP ${res.status}`);
+    return res.ok ? { ok: true } : { ok: false, error: `HTTP ${res.status}` };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    console.log(`[Electron] send: thread ${payload.thread_id} failed: ${error}`);
+    return { ok: false, error };
+  }
+}
+
+/**
+ * @param {any} r
+ * @returns {string | null} reason the reply is invalid, or null if valid
+ */
+function validateReply(r) {
+  const nonEmpty = (/** @type {unknown} */ v) => typeof v === 'string' && v.trim() !== '';
+  if (!r || typeof r !== 'object') return 'not an object';
+  if (!nonEmpty(r.id)) return 'missing id';
+  if (!nonEmpty(r.thread_id)) return 'missing thread_id';
+  if (!KINDS.includes(r.kind)) return `invalid kind ${JSON.stringify(r.kind)}`;
+  if (!nonEmpty(r.text)) return 'missing text';
+  if (!nonEmpty(r.created_at) || Number.isNaN(Date.parse(r.created_at))) return 'invalid created_at';
+  if (r.options !== undefined && (!Array.isArray(r.options) || !r.options.every(nonEmpty))) {
+    return 'options must be an array of strings';
+  }
+  if (r.from !== undefined && typeof r.from !== 'string') return 'from must be a string';
+  if (r.title !== undefined && typeof r.title !== 'string') return 'title must be a string';
+  return null;
+}
+
+/**
+ * @param {any} r
+ */
+function replyToMessage(r) {
+  const status =
+    r.kind === 'fyi'
+      ? { type: 'fyi', read: false }
+      : r.kind === 'decision'
+        ? { type: 'decision', answered: false }
+        : { type: 'chat' };
+  return {
+    id: r.id,
+    threadId: r.thread_id,
+    author: 'bot',
+    kind: r.kind,
+    text: r.text,
+    createdAt: Date.parse(r.created_at),
+    status,
+    ...(r.kind === 'decision' && r.options ? { options: r.options } : {}),
+    ...(r.from ? { from: r.from } : {}),
+  };
+}
+
+/**
+ * @param {string} file
+ * @param {string} reason
+ */
+function rejectInboxFile(file, reason) {
+  fs.mkdirSync(rejectedDir(), { recursive: true });
+  fs.renameSync(path.join(inboxDir(), file), path.join(rejectedDir(), file));
+  console.log(`[Electron] inbox: rejected ${file} (${reason})`);
+}
+
+function processInbox() {
+  fs.mkdirSync(inboxDir(), { recursive: true });
+  const files = fs.readdirSync(inboxDir()).filter((f) => f.endsWith('.json'));
+  if (files.length === 0) return;
+
+  const current = store ?? { threads: [], messages: [] };
+  /** @type {any[]} */
+  const newThreads = [];
+  /** @type {any[]} */
+  const newMessages = [];
+  /** @type {string[]} */
+  const consumed = [];
+
+  for (const file of files) {
+    const reply = readJson(path.join(inboxDir(), file));
+    const reason = reply === null ? 'invalid JSON' : validateReply(reply);
+    if (reason) {
+      rejectInboxFile(file, reason);
+      continue;
+    }
+    consumed.push(file);
+    const known = (/** @type {any[]} */ list, /** @type {string} */ id) => list.some((x) => x.id === id);
+    if (known(current.messages, reply.id) || known(newMessages, reply.id)) {
+      console.log(`[Electron] inbox: duplicate ${reply.id}, skipped`);
+      continue;
+    }
+    if (!known(current.threads, reply.thread_id) && !known(newThreads, reply.thread_id)) {
+      newThreads.push({
+        id: reply.thread_id,
+        title: reply.title || 'New thread',
+        createdAt: Date.parse(reply.created_at),
+      });
+    }
+    newMessages.push(replyToMessage(reply));
+    console.log(`[Electron] inbox: accepted ${reply.kind} ${reply.id} into thread ${reply.thread_id}`);
+  }
+
+  if (newMessages.length > 0) {
+    store = {
+      threads: [...current.threads, ...newThreads],
+      messages: [...current.messages, ...newMessages],
+    };
+    persistStore();
+    win?.webContents.send('inbox-update', { threads: newThreads, messages: newMessages });
+  }
+  for (const file of consumed) {
+    fs.rmSync(path.join(inboxDir(), file), { force: true });
+    console.log(`[Electron] inbox: deleted ${file}`);
+  }
+}
+
+function safeProcessInbox() {
+  try {
+    processInbox();
+  } catch (err) {
+    console.error('[Electron] inbox: processing failed:', err);
+  }
+}
+
+function watchInbox() {
+  fs.mkdirSync(inboxDir(), { recursive: true });
+  /** @type {NodeJS.Timeout | undefined} */
+  let pending;
+  fs.watch(inboxDir(), () => {
+    clearTimeout(pending);
+    pending = setTimeout(safeProcessInbox, 100);
+  });
+  setInterval(safeProcessInbox, INBOX_POLL_MS);
 }
 
 function createWindow() {
@@ -94,19 +270,44 @@ function createWindow() {
 function start() {
   app.setName('Grok Interface');
 
-  ipcMain.on('set-badge', (event, count) => {
-    setBadge(count);
+  ipcMain.on('set-badge', (_event, count) => setBadge(count));
+
+  ipcMain.handle('load-state', () => store);
+
+  ipcMain.handle('save-state', (_event, data) => {
+    store = {
+      threads: mergeById(store?.threads ?? [], data.threads),
+      messages: mergeById(store?.messages ?? [], data.messages),
+    };
+    persistStore();
   });
 
-  ipcMain.handle('load-state', () => {
-    return loadState();
+  ipcMain.handle('get-config', () => {
+    const { webhookUrl, webhookKey } = readConfig();
+    return { webhookUrl, hasKey: webhookKey !== '' };
   });
 
-  ipcMain.handle('save-state', (event, data) => {
-    saveState(data);
+  ipcMain.handle('save-config', (_event, input) => {
+    const current = readConfig();
+    const next = {
+      webhookUrl: typeof input?.webhookUrl === 'string' && input.webhookUrl.trim()
+        ? input.webhookUrl.trim()
+        : DEFAULT_WEBHOOK_URL,
+      webhookKey: typeof input?.webhookKey === 'string' && input.webhookKey
+        ? input.webhookKey
+        : current.webhookKey,
+    };
+    writeJsonAtomic(configPath(), next, 0o600);
+    console.log(`[Electron] config: saved webhookUrl=${next.webhookUrl} hasKey=${next.webhookKey !== ''}`);
+    return { webhookUrl: next.webhookUrl, hasKey: next.webhookKey !== '' };
   });
+
+  ipcMain.handle('send-to-bot', (_event, payload) => sendToBot(payload));
 
   app.whenReady().then(() => {
+    loadStore();
+    safeProcessInbox();
+    watchInbox();
     createWindow();
 
     app.on('activate', () => {

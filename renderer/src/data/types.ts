@@ -13,6 +13,8 @@ export interface Message {
   createdAt: number;
   status: MessageStatus;
   options?: string[];
+  from?: string;
+  delivery?: 'sending' | 'sent' | 'failed';
 }
 
 export type MessageStatus = 
@@ -24,4 +26,31 @@ export interface AppState {
   threads: Thread[];
   messages: Message[];
   selectedThreadId: string | null;
+}
+
+export interface StoredState {
+  threads: Thread[];
+  messages: Message[];
+}
+
+export interface BotPayload {
+  thread_id: string;
+  message: string;
+  context: { thread_title: string; recent: { role: 'user' | 'assistant'; text: string }[] };
+}
+
+export interface GrokApi {
+  setBadge: (count: number) => void;
+  loadState: () => Promise<StoredState | null>;
+  saveState: (data: StoredState) => Promise<void>;
+  getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
+  saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;
+  sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
+  onInboxUpdate: (callback: (update: StoredState) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    grok?: GrokApi;
+  }
 }

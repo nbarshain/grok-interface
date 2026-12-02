@@ -1,6 +1,6 @@
 # grok-interface
 
-Desktop app for managing Grok Bot conversations. A front end that organizes conversation threads into a queue with open decisions at the top.
+Desktop app for managing Grok Bot conversations. A front end that organizes conversation threads into a queue with open decisions at the top, talking to the Grok Bot router (Switchboard).
 
 ## What it does
 
@@ -8,14 +8,10 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Open decisions appear first in the queue with a count badge
 - Click a thread to view its messages
 - Create new discussions with the "New discussion" button
-- Send messages in the composer at the bottom
-- Answer decision messages by clicking option buttons
+- Messages you send (typed, or a clicked decision option) are POSTed to Switchboard; failed sends show "Not sent · Retry"
+- Bot replies arrive through a local inbox folder and show up live
 - FYI messages automatically mark as read when you open their thread
 - Dock/taskbar badge shows total open decisions
-
-## Current state
-
-This is the first PR: a minimal working app with fake data in memory only. No backend or Grok Bot integration yet. The data model has a clear seam where a backend will plug in later.
 
 ## Run it locally
 
@@ -40,7 +36,7 @@ lsof -i :5173
 # Kill the process using that port, then try npm run dev again
 ```
 
-Or run just the renderer in a browser:
+Or run just the renderer in a browser (sample data in memory, no saving, sending or inbox):
 
 ```bash
 npm run dev:renderer
@@ -66,51 +62,74 @@ npm run build:renderer
 
 ```
 electron/           Electron main process
-  main.js           Window setup, dock badge
-  package.json
-  tsconfig.json
-
+  main.js           Window, dock badge, store, config, webhook POST, inbox watcher
+  preload.js        window.grok bridge
 renderer/           React + Vite renderer
   src/
-    data/           Data model and state
-      types.ts      Thread, Message, AppState types
-      store.ts      Initial data and helpers
-    components/     React components
-      ThreadList.tsx
-      ThreadView.tsx
+    data/           types.ts (data model), store.ts (sample data and helpers)
+    components/     ThreadList, ThreadView, SettingsPanel
     App.tsx         Main app component
-    App.css         Styles
-    main.tsx        Entry point
-  index.html
-  package.json
-  vite.config.ts
-  tsconfig.json
 ```
+
+## Where data lives
+
+Everything lives in the app's userData folder. On macOS that is `~/Library/Application Support/Grok Interface/`. Nothing here is in the repo.
+
+| File | Purpose |
+| --- | --- |
+| `store.json` | Threads and messages |
+| `config.json` | `{ "webhookUrl": "...", "webhookKey": "..." }`, edited with the gear button |
+| `inbox/` | Incoming bot replies, one JSON file each |
+| `inbox/rejected/` | Inbox files that failed validation |
+
+To reset threads and messages, quit the app and delete `store.json`; on first launch without it the app shows sample data. The webhook key is only stored in `config.json` (file mode 600). It is never logged or sent to the renderer.
+
+## Sending to Switchboard
+
+When you send a message, the main process POSTs to `webhookUrl` with `Authorization: Bearer <webhookKey>` and `Content-Type: application/json`:
+
+```json
+{
+  "thread_id": "t1796245573077",
+  "message": "Text you sent",
+  "context": {
+    "thread_title": "New discussion",
+    "recent": [{ "role": "assistant", "text": "..." }, { "role": "user", "text": "..." }]
+  }
+}
+```
+
+`recent` holds up to the last 10 earlier messages in the thread. `role` is `user` for your messages and `assistant` for bot messages. With no key configured, or on a network error or non-2xx response, the message is marked "Not sent" with a Retry link.
+
+## Receiving replies (inbox)
+
+Switchboard writes one file per reply into `inbox/`, as `<id>.json.tmp` renamed to `<id>.json`. The app watches the folder, also scans it at startup and every 5 seconds, and ignores `*.tmp`. Each valid file is merged into `store.json` (duplicates by `id` are skipped) and then deleted. Invalid files move to `inbox/rejected/`.
+
+```json
+{
+  "id": "uuid",
+  "thread_id": "t1796245573077",
+  "kind": "decision",
+  "text": "Ship it Friday?",
+  "options": ["Yes", "No"],
+  "from": "Grok Bot",
+  "title": "Only used when thread_id is unknown",
+  "created_at": "2026-12-02T21:30:00Z"
+}
+```
+
+- `kind`: `fyi` is unread until you open the thread, `decision` stays open until answered, `chat` is a plain reply
+- `options`: decisions only, array of strings
+- `from`: optional sender name shown on the message
+- `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title
 
 ## Data model
 
 **Thread**: id, title, createdAt
 
-**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status
+**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, from?, delivery? ('sending' | 'sent' | 'failed')
 
 **Status**:
 - FYI: `{type: 'fyi', read: boolean}`
-- Decision: `{type: 'decision', answered: boolean}`
+- Decision: `{type: 'decision', answered: boolean, choice?: string}`
 - Chat: `{type: 'chat'}`
-
-State lives in memory only. The store module provides `createInitialState()` with example data.
-
-## Where data lives
-
-**macOS:** `~/Library/Application Support/Grok Interface/store.json`
-
-Your threads and messages are saved to this JSON file. To reset the app to its initial state, quit the app and delete this file.
-
-## What's next
-
-- Backend service to persist threads and messages
-- Grok Bot webhook integration to receive decisions and FYI notices
-- Send answers back to Grok Bot
-- Real notifications for new messages
-- Multi-select decision options
-- Better dock badge logic based on actual state changes

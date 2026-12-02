@@ -5,9 +5,10 @@ interface ThreadViewProps {
   messages: Message[];
   onSendMessage: (text: string) => void;
   onAnswerDecision: (messageId: string, answer: string) => void;
+  onRetry: (messageId: string) => void;
 }
 
-export function ThreadView({ messages, onSendMessage, onAnswerDecision }: ThreadViewProps) {
+export function ThreadView({ messages, onSendMessage, onAnswerDecision, onRetry }: ThreadViewProps) {
   const [input, setInput] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -25,7 +26,7 @@ export function ThreadView({ messages, onSendMessage, onAnswerDecision }: Thread
       <div className="messages">
         {hasMessages ? (
           messages.map((msg) => (
-            <MessageItem key={msg.id} message={msg} onAnswer={onAnswerDecision} />
+            <MessageItem key={msg.id} message={msg} onAnswer={onAnswerDecision} onRetry={onRetry} />
           ))
         ) : (
           <div className="empty-state">
@@ -53,9 +54,10 @@ export function ThreadView({ messages, onSendMessage, onAnswerDecision }: Thread
 interface MessageItemProps {
   message: Message;
   onAnswer: (messageId: string, answer: string) => void;
+  onRetry: (messageId: string) => void;
 }
 
-function MessageItem({ message, onAnswer }: MessageItemProps) {
+function MessageItem({ message, onAnswer, onRetry }: MessageItemProps) {
   const isBot = message.author === 'bot';
   const isDecision = message.kind === 'decision';
   const isFyi = message.kind === 'fyi';
@@ -67,12 +69,21 @@ function MessageItem({ message, onAnswer }: MessageItemProps) {
   return (
     <div className={`message ${isBot ? 'bot' : 'me'}`}>
       <div className="message-header">
-        <span className="message-author">{isBot ? 'Bot' : 'Me'}</span>
+        <span className="message-author">{isBot ? message.from || 'Bot' : 'Me'}</span>
         {isDecision && !isAnswered && <span className="message-kind-badge decision">Decision</span>}
         {isFyi && !isRead && <span className="message-kind-badge fyi">FYI</span>}
         <span className="message-time">{formatTime(message.createdAt)}</span>
       </div>
       <div className="message-text">{message.text}</div>
+      {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
+      {message.delivery === 'failed' && (
+        <div className="delivery failed">
+          Not sent ·{' '}
+          <button className="retry-btn" onClick={() => onRetry(message.id)}>
+            Retry
+          </button>
+        </div>
+      )}
       {isDecision && message.options && (
         <div className="message-options">
           {message.options.map((option, i) => (

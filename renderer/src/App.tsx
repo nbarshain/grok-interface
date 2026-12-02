@@ -1,25 +1,23 @@
 import { useState, useEffect, useRef } from 'react';
 import { ThreadList } from './components/ThreadList';
 import { ThreadView } from './components/ThreadView';
+import { SettingsPanel } from './components/SettingsPanel';
 import { createInitialState, getThreadMessages, getOpenDecisionCount, getTotalOpenDecisions } from './data/store';
 import type { AppState, Message } from './data/types';
 import './App.css';
 
-// Type for the Electron API exposed via preload
-declare global {
-  interface Window {
-    grok?: {
-      setBadge: (count: number) => void;
-      loadState: () => Promise<{ threads: AppState['threads']; messages: AppState['messages'] } | null>;
-      saveState: (data: { threads: AppState['threads']; messages: AppState['messages'] }) => Promise<void>;
-    };
-  }
+const RECENT_CONTEXT = 10;
+
+function appendNew<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
+  const ids = new Set(existing.map((x) => x.id));
+  return [...existing, ...incoming.filter((x) => !ids.has(x.id))];
 }
 
 export function App() {
   const [state, setState] = useState<AppState>(() => createInitialState());
   const saveTimeoutRef = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const totalDecisions = getTotalOpenDecisions(state);
 
@@ -29,11 +27,25 @@ export function App() {
       .loadState()
       .then((saved) => {
         if (saved) {
-          setState((prev) => ({ ...prev, threads: saved.threads, messages: saved.messages }));
+          // A send interrupted by quitting never finished, so offer a retry.
+          const messages = saved.messages.map((m) =>
+            m.delivery === 'sending' ? { ...m, delivery: 'failed' as const } : m
+          );
+          setState((prev) => ({ ...prev, threads: saved.threads, messages }));
         }
       })
       .catch((err) => console.error('[Renderer] Failed to load state:', err))
       .finally(() => setLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    return window.grok?.onInboxUpdate((update) => {
+      setState((prev) => ({
+        ...prev,
+        threads: appendNew(prev.threads, update.threads),
+        messages: appendNew(prev.messages, update.messages),
+      }));
+    });
   }, []);
 
   // Skip saves until the initial load settles, so sample data can't overwrite store.json.
@@ -54,6 +66,31 @@ export function App() {
       window.grok.setBadge(totalDecisions);
     }
   }, [loaded, totalDecisions]);
+
+  const setDelivery = (messageId: string, delivery: Message['delivery']) => {
+    setState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) => (m.id === messageId ? { ...m, delivery } : m)),
+    }));
+  };
+
+  const deliver = async (message: Message) => {
+    if (!window.grok?.sendToBot) return;
+    setDelivery(message.id, 'sending');
+    const thread = state.threads.find((t) => t.id === message.threadId);
+    const recent = getThreadMessages(state, message.threadId)
+      .filter((m) => m.id !== message.id && m.createdAt <= message.createdAt)
+      .slice(-RECENT_CONTEXT)
+      .map((m) => ({ role: m.author === 'me' ? ('user' as const) : ('assistant' as const), text: m.text }));
+    const result = await window.grok
+      .sendToBot({
+        thread_id: message.threadId,
+        message: message.text,
+        context: { thread_title: thread?.title ?? '', recent },
+      })
+      .catch(() => ({ ok: false }));
+    setDelivery(message.id, result.ok ? 'sent' : 'failed');
+  };
 
   const handleSelectThread = (threadId: string) => {
     setState((prev) => {
@@ -116,6 +153,7 @@ export function App() {
         newMessage,
       ],
     }));
+    void deliver(newMessage);
   };
 
   const handleAnswerDecision = (messageId: string, answer: string) => {
@@ -147,7 +185,13 @@ export function App() {
         ...prev,
         messages: [...prev.messages, responseMessage],
       }));
+      void deliver(responseMessage);
     }
+  };
+
+  const handleRetry = (messageId: string) => {
+    const message = state.messages.find((m) => m.id === messageId);
+    if (message) void deliver(message);
   };
 
   const selectedMessages = state.selectedThreadId
@@ -163,6 +207,7 @@ export function App() {
         selectedThreadId={state.selectedThreadId}
         onSelectThread={handleSelectThread}
         onNewThread={handleNewThread}
+        onOpenSettings={window.grok ? () => setSettingsOpen(true) : undefined}
         getDecisionCount={(threadId) => getOpenDecisionCount(state, threadId)}
         totalDecisions={totalDecisions}
       />
@@ -170,7 +215,9 @@ export function App() {
         messages={selectedMessages}
         onSendMessage={handleSendMessage}
         onAnswerDecision={handleAnswerDecision}
+        onRetry={handleRetry}
       />
+      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }

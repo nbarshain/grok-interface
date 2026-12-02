@@ -5,6 +5,7 @@ interface ThreadListProps {
   selectedThreadId: string | null;
   onSelectThread: (id: string) => void;
   onNewThread: () => void;
+  onOpenSettings?: () => void;
   getDecisionCount: (threadId: string) => number;
   totalDecisions: number;
 }
@@ -14,6 +15,7 @@ export function ThreadList({
   selectedThreadId,
   onSelectThread,
   onNewThread,
+  onOpenSettings,
   getDecisionCount,
   totalDecisions,
 }: ThreadListProps) {
@@ -31,7 +33,14 @@ export function ThreadList({
     <div className="thread-list">
       <div className="thread-list-header">
         <h2>Conversations</h2>
-        <div className="decision-badge">{totalDecisions} open</div>
+        <div className="thread-list-header-right">
+          <div className="decision-badge">{totalDecisions} open</div>
+          {onOpenSettings && (
+            <button className="settings-btn" onClick={onOpenSettings} title="Settings" aria-label="Settings">
+              ⚙
+            </button>
+          )}
+        </div>
       </div>
       <button className="new-thread-btn" onClick={onNewThread}>
         + New discussion
