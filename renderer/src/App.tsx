@@ -19,15 +19,12 @@ declare global {
 export function App() {
   const [state, setState] = useState<AppState>(() => createInitialState());
   const saveTimeoutRef = useRef<number | null>(null);
-  const loadedRef = useRef(false);
+  const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
 
   const totalDecisions = getTotalOpenDecisions(state);
 
   useEffect(() => {
-    if (!window.grok?.loadState) {
-      loadedRef.current = true;
-      return;
-    }
+    if (!window.grok?.loadState) return;
     window.grok
       .loadState()
       .then((saved) => {
@@ -36,14 +33,12 @@ export function App() {
         }
       })
       .catch((err) => console.error('[Renderer] Failed to load state:', err))
-      .finally(() => {
-        loadedRef.current = true;
-      });
+      .finally(() => setLoaded(true));
   }, []);
 
   // Skip saves until the initial load settles, so sample data can't overwrite store.json.
   useEffect(() => {
-    if (!loadedRef.current || !window.grok?.saveState) return;
+    if (!loaded || !window.grok?.saveState) return;
     if (saveTimeoutRef.current !== null) {
       clearTimeout(saveTimeoutRef.current);
     }
@@ -54,12 +49,11 @@ export function App() {
     }, 300);
   }, [state.threads, state.messages]);
 
-  // Update badge whenever decision count changes
   useEffect(() => {
-    if (window.grok?.setBadge) {
+    if (loaded && window.grok?.setBadge) {
       window.grok.setBadge(totalDecisions);
     }
-  }, [totalDecisions]);
+  }, [loaded, totalDecisions]);
 
   const handleSelectThread = (threadId: string) => {
     setState((prev) => {
@@ -159,6 +153,8 @@ export function App() {
   const selectedMessages = state.selectedThreadId
     ? getThreadMessages(state, state.selectedThreadId)
     : [];
+
+  if (!loaded) return <div className="app" />;
 
   return (
     <div className="app">
