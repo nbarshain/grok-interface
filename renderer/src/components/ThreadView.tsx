@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Message, Thread } from '../data/types';
 import { MessageText } from './MessageText';
+import { formatClock } from '../data/formatThreadTime';
 
 const NEAR_BOTTOM_PX = 80;
 
@@ -258,22 +259,6 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry }: MessageItemP
 
 function formatTime(timestamp: number): string {
   const date = new Date(timestamp);
-  const now = new Date();
-  const isToday = date.toDateString() === now.toDateString();
-
-  if (isToday) {
-    return date.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
-  }
-
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  if (date.toDateString() === new Date().toDateString()) return formatClock(date);
+  return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${formatClock(date)}`;
 }
