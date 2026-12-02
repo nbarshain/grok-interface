@@ -1,6 +1,5 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
-const fs = require('fs');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -10,12 +9,11 @@ const BASE_URL = isDev
 
 let win = null;
 
-function getOpenDecisions() {
-  return 2;
-}
-
-function updateBadge() {
-  const count = getOpenDecisions();
+/**
+ * @param {number} count
+ */
+function setBadge(count) {
+  console.log(`[Electron] Setting badge count to: ${count}`);
   if (app.dock) {
     app.dock.setBadge(count > 0 ? String(count) : '');
   } else {
@@ -32,6 +30,7 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      preload: path.join(__dirname, 'preload.js'),
     },
   });
 
@@ -47,9 +46,12 @@ function createWindow() {
 function start() {
   app.setName('Grok Interface');
 
+  ipcMain.on('set-badge', (event, count) => {
+    setBadge(count);
+  });
+
   app.whenReady().then(() => {
     createWindow();
-    updateBadge();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {

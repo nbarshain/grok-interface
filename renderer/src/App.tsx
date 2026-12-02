@@ -1,12 +1,33 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ThreadList } from './components/ThreadList';
 import { ThreadView } from './components/ThreadView';
 import { createInitialState, getThreadMessages, getOpenDecisionCount, getTotalOpenDecisions } from './data/store';
 import type { AppState, Message } from './data/types';
 import './App.css';
 
+// Type for the Electron API exposed via preload
+declare global {
+  interface Window {
+    grok?: {
+      setBadge: (count: number) => void;
+    };
+  }
+}
+
 export function App() {
   const [state, setState] = useState<AppState>(() => createInitialState());
+
+  const totalDecisions = getTotalOpenDecisions(state);
+
+  // Update badge whenever decision count changes
+  useEffect(() => {
+    console.log(`[Renderer] Badge update triggered, count: ${totalDecisions}`);
+    if (window.grok?.setBadge) {
+      window.grok.setBadge(totalDecisions);
+    } else {
+      console.log('[Renderer] window.grok.setBadge not available (browser mode)');
+    }
+  }, [totalDecisions]);
 
   const handleSelectThread = (threadId: string) => {
     setState((prev) => {
@@ -92,8 +113,6 @@ export function App() {
   const selectedMessages = state.selectedThreadId
     ? getThreadMessages(state, state.selectedThreadId)
     : [];
-
-  const totalDecisions = getTotalOpenDecisions(state);
 
   return (
     <div className="app">
