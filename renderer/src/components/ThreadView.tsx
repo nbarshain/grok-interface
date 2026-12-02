@@ -1,32 +1,65 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Message } from '../data/types';
 
+const NEAR_BOTTOM_PX = 80;
+
 interface ThreadViewProps {
+  threadId: string | null;
   messages: Message[];
   onSendMessage: (text: string) => void;
   onAnswerDecision: (messageId: string, answer: string) => void;
   onRetry: (messageId: string) => void;
 }
 
-export function ThreadView({ messages, onSendMessage, onAnswerDecision, onRetry }: ThreadViewProps) {
+export function ThreadView({ threadId, messages, onSendMessage, onAnswerDecision, onRetry }: ThreadViewProps) {
   const [input, setInput] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const forceScrollRef = useRef(false);
+
+  const scrollToBottom = () => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  };
+
+  useLayoutEffect(() => {
+    scrollToBottom();
+  }, [threadId]);
+
+  // Sending always scrolls; incoming messages only follow if he was already at the bottom.
+  useLayoutEffect(() => {
+    if (forceScrollRef.current || nearBottomRef.current) scrollToBottom();
+    forceScrollRef.current = false;
+  }, [messages]);
+
+  const handleScroll = () => {
+    const list = listRef.current;
+    if (!list) return;
+    nearBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX;
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (input.trim()) {
+      forceScrollRef.current = true;
       onSendMessage(input);
       setInput('');
     }
+  };
+
+  const handleAnswer = (messageId: string, answer: string) => {
+    forceScrollRef.current = true;
+    onAnswerDecision(messageId, answer);
   };
 
   const hasMessages = messages.length > 0;
 
   return (
     <div className="thread-view">
-      <div className="messages">
+      <div className="messages" ref={listRef} onScroll={handleScroll}>
         {hasMessages ? (
           messages.map((msg) => (
-            <MessageItem key={msg.id} message={msg} onAnswer={onAnswerDecision} onRetry={onRetry} />
+            <MessageItem key={msg.id} message={msg} onAnswer={handleAnswer} onRetry={onRetry} />
           ))
         ) : (
           <div className="empty-state">

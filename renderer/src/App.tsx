@@ -212,6 +212,7 @@ export function App() {
         totalDecisions={totalDecisions}
       />
       <ThreadView
+        threadId={state.selectedThreadId}
         messages={selectedMessages}
         onSendMessage={handleSendMessage}
         onAnswerDecision={handleAnswerDecision}
