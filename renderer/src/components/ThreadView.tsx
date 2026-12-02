@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import type { Message } from '../data/types';
+
+interface ThreadViewProps {
+  messages: Message[];
+  onSendMessage: (text: string) => void;
+  onAnswerDecision: (messageId: string, answer: string) => void;
+}
+
+export function ThreadView({ messages, onSendMessage, onAnswerDecision }: ThreadViewProps) {
+  const [input, setInput] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (input.trim()) {
+      onSendMessage(input);
+      setInput('');
+    }
+  };
+
+  if (messages.length === 0) {
+    return (
+      <div className="thread-view">
+        <div className="empty-state">
+          <p>Select a thread or create a new discussion to get started</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="thread-view">
+      <div className="messages">
+        {messages.map((msg) => (
+          <MessageItem key={msg.id} message={msg} onAnswer={onAnswerDecision} />
+        ))}
+      </div>
+      <form className="composer" onSubmit={handleSubmit}>
+        <input
+          type="text"
+          className="composer-input"
+          placeholder="Type a message..."
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+        />
+        <button type="submit" className="composer-send">
+          Send
+        </button>
+      </form>
+    </div>
+  );
+}
+
+interface MessageItemProps {
+  message: Message;
+  onAnswer: (messageId: string, answer: string) => void;
+}
+
+function MessageItem({ message, onAnswer }: MessageItemProps) {
+  const isBot = message.author === 'bot';
+  const isDecision = message.kind === 'decision';
+  const isFyi = message.kind === 'fyi';
+  const isAnswered =
+    message.status.type === 'decision' && message.status.answered;
+  const isRead = message.status.type === 'fyi' && message.status.read;
+
+  return (
+    <div className={`message ${isBot ? 'bot' : 'me'}`}>
+      <div className="message-header">
+        <span className="message-author">{isBot ? 'Bot' : 'Me'}</span>
+        {isDecision && !isAnswered && <span className="message-kind-badge decision">Decision</span>}
+        {isFyi && !isRead && <span className="message-kind-badge fyi">FYI</span>}
+        <span className="message-time">{formatTime(message.createdAt)}</span>
+      </div>
+      <div className="message-text">{message.text}</div>
+      {isDecision && !isAnswered && message.options && (
+        <div className="message-options">
+          {message.options.map((option, i) => (
+            <button
+              key={i}
+              className="option-btn"
+              onClick={() => onAnswer(message.id, option)}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      )}
+      {isDecision && isAnswered && (
+        <div className="message-answered">✓ Answered</div>
+      )}
+    </div>
+  );
+}
+
+function formatTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  const now = new Date();
+  const isToday = date.toDateString() === now.toDateString();
+
+  if (isToday) {
+    return date.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+  }
+
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
