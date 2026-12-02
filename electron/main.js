@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -18,6 +19,51 @@ function setBadge(count) {
     app.dock.setBadge(count > 0 ? String(count) : '');
   } else {
     app.setBadgeCount(count);
+  }
+}
+
+function getStorePath() {
+  const storePath = path.join(app.getPath('userData'), 'store.json');
+  console.log('[Electron] Store path:', storePath);
+  return storePath;
+}
+
+/**
+ * @returns {object|null}
+ */
+function loadState() {
+  const storePath = getStorePath();
+  try {
+    if (!fs.existsSync(storePath)) {
+      console.log('[Electron] No store file found');
+      return null;
+    }
+    const data = fs.readFileSync(storePath, 'utf8');
+    console.log('[Electron] Loaded state from disk');
+    return JSON.parse(data);
+  } catch (err) {
+    console.error('[Electron] Failed to load state:', err);
+    return null;
+  }
+}
+
+/**
+ * @param {object} data
+ */
+function saveState(data) {
+  const storePath = getStorePath();
+  const tempPath = storePath + '.tmp';
+  try {
+    const dir = path.dirname(storePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tempPath, storePath);
+    console.log('[Electron] Saved state to disk');
+  } catch (err) {
+    console.error('[Electron] Failed to save state:', err);
+    throw err;
   }
 }
 
@@ -48,6 +94,14 @@ function start() {
 
   ipcMain.on('set-badge', (event, count) => {
     setBadge(count);
+  });
+
+  ipcMain.handle('load-state', () => {
+    return loadState();
+  });
+
+  ipcMain.handle('save-state', (event, data) => {
+    saveState(data);
   });
 
   app.whenReady().then(() => {

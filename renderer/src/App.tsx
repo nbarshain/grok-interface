@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ThreadList } from './components/ThreadList';
 import { ThreadView } from './components/ThreadView';
 import { createInitialState, getThreadMessages, getOpenDecisionCount, getTotalOpenDecisions } from './data/store';
@@ -10,22 +10,60 @@ declare global {
   interface Window {
     grok?: {
       setBadge: (count: number) => void;
+      loadState: () => Promise<{ threads: AppState['threads']; messages: AppState['messages'] } | null>;
+      saveState: (data: { threads: AppState['threads']; messages: AppState['messages'] }) => Promise<void>;
     };
   }
 }
 
 export function App() {
   const [state, setState] = useState<AppState>(() => createInitialState());
+  const saveTimeoutRef = useRef<number | null>(null);
 
   const totalDecisions = getTotalOpenDecisions(state);
 
+  // Load state on startup
+  useEffect(() => {
+    if (window.grok?.loadState) {
+      console.log('[Renderer] Loading saved state...');
+      window.grok.loadState().then((saved) => {
+        if (saved) {
+          console.log('[Renderer] Loaded saved state with', saved.threads.length, 'threads and', saved.messages.length, 'messages');
+          setState((prev) => ({
+            ...prev,
+            threads: saved.threads,
+            messages: saved.messages,
+          }));
+        } else {
+          console.log('[Renderer] No saved state found, using initial data');
+        }
+      }).catch((err) => {
+        console.error('[Renderer] Failed to load state:', err);
+      });
+    } else {
+      console.log('[Renderer] window.grok.loadState not available (browser mode)');
+    }
+  }, []);
+
+  // Save state whenever threads or messages change (debounced)
+  useEffect(() => {
+    if (window.grok?.saveState) {
+      if (saveTimeoutRef.current !== null) {
+        clearTimeout(saveTimeoutRef.current);
+      }
+      saveTimeoutRef.current = window.setTimeout(() => {
+        console.log('[Renderer] Saving state:', state.threads.length, 'threads,', state.messages.length, 'messages');
+        window.grok?.saveState({ threads: state.threads, messages: state.messages }).catch((err) => {
+          console.error('[Renderer] Failed to save state:', err);
+        });
+      }, 300);
+    }
+  }, [state.threads, state.messages]);
+
   // Update badge whenever decision count changes
   useEffect(() => {
-    console.log(`[Renderer] Badge update triggered, count: ${totalDecisions}`);
     if (window.grok?.setBadge) {
       window.grok.setBadge(totalDecisions);
-    } else {
-      console.log('[Renderer] window.grok.setBadge not available (browser mode)');
     }
   }, [totalDecisions]);
 

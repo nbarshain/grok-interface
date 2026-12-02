@@ -100,6 +100,12 @@ renderer/           React + Vite renderer
 
 State lives in memory only. The store module provides `createInitialState()` with example data.
 
+## Where data lives
+
+**macOS:** `~/Library/Application Support/Grok Interface/store.json`
+
+Your threads and messages are saved to this JSON file. To reset the app to its initial state, quit the app and delete this file.
+
 ## What's next
 
 - Backend service to persist threads and messages
