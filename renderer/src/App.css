@@ -1586,30 +1586,24 @@ body {
   font-size: 12px;
 }
 
-.markdown-drawer > .markdown-drawer-editor {
+.markdown-drawer-editor {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  font-family: inherit;
-}
-
-/* Also on MDXEditor's popups; doubled class so it beats the editor's own stylesheet, which loads later. */
-.markdown-drawer-editor.dark-theme {
-  --basePageBg: var(--bg-primary);
   --baseBg: var(--bg-secondary);
+  --basePageBg: var(--bg-secondary);
+  font-family: inherit;
 }
 
 .markdown-drawer-editor [role='toolbar'] {
   flex: none;
-  flex-wrap: wrap;
-  height: auto;
   border-radius: 0;
   background: var(--bg-tertiary);
   border-bottom: 1px solid var(--border);
 }
 
-.markdown-drawer > .markdown-drawer-editor > div:last-child {
+.markdown-drawer-editor > div:last-child {
   flex: 1;
   min-height: 0;
   overflow: auto;

@@ -23,9 +23,8 @@ import {
   toolbarPlugin,
 } from '@mdxeditor/editor';
 import '@mdxeditor/editor/style.css';
-import { oneDark } from '@codemirror/theme-one-dark';
 import { OPEN_RESULT } from '../data/diffFiles';
-import { clampDrawerWidth, dragDrawerWidth } from '../data/markdownDrawer';
+import { DRAWER_WIDTH, clampDrawerWidth, dragDrawerWidth } from '../data/markdownDrawer';
 import { useStableCallback } from '../useStableCallback';
 
 export interface MarkdownFile {
@@ -44,8 +43,6 @@ const PLUGINS = [
   codeBlockPlugin({ defaultCodeBlockLanguage: '' }),
   codeMirrorPlugin({
     codeBlockLanguages: { '': 'Plain text', js: 'JavaScript', ts: 'TypeScript', tsx: 'TSX', json: 'JSON', bash: 'Shell', css: 'CSS', md: 'Markdown' },
-    // Listed before MDXEditor's built-in light theme, so it takes precedence.
-    codeMirrorExtensions: [oneDark],
   }),
   thematicBreakPlugin(),
   markdownShortcutPlugin(),
@@ -68,9 +65,6 @@ const PLUGINS = [
     ),
   }),
 ];
-
-// Matches how the bot writes tickets, so a small edit doesn't restyle every list and rule in the diff.
-const MARKDOWN_OPTIONS = { bullet: '-', rule: '-' } as const;
 
 const CURSOR_ERRORS: Record<number, string> = {
   [OPEN_RESULT.MISSING]: "The backup file is missing, so Cursor can't show the diff.",
@@ -104,7 +98,7 @@ export function MarkdownDrawer({ file, onClose, onDirtyChange }: MarkdownDrawerP
   const [parseError, setParseError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [width, setWidth] = useState(() => clampDrawerWidth(NaN, window.innerWidth));
+  const [width, setWidth] = useState(() => clampDrawerWidth(DRAWER_WIDTH.default, window.innerWidth));
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const rootRef = useRef<HTMLElement>(null);
   const dirty = text !== baseline;
@@ -122,7 +116,7 @@ export function MarkdownDrawer({ file, onClose, onDirtyChange }: MarkdownDrawerP
     if (saving || !dirty || !window.grok?.saveMarkdown) return;
     const content = text;
     setSaving(true);
-    const result = await window.grok.saveMarkdown(file.fileName, content.endsWith('\n') ? content : `${content}\n`).catch(() => ({ ok: false, error: 'Save failed' }));
+    const result = await window.grok.saveMarkdown(file.fileName, content).catch(() => ({ ok: false, error: 'Save failed' }));
     setSaving(false);
     if (result.ok) setBaseline(content);
     setStatus(result.ok ? 'Saved' : `Not saved: ${result.error ?? 'unknown error'}`);
@@ -215,7 +209,6 @@ export function MarkdownDrawer({ file, onClose, onDirtyChange }: MarkdownDrawerP
             contentEditableClassName="markdown-drawer-content"
             markdown={file.content}
             plugins={PLUGINS}
-            toMarkdownOptions={MARKDOWN_OPTIONS}
             onChange={(markdown, initialNormalize) => {
               setText(markdown);
               if (initialNormalize) setBaseline(markdown);
