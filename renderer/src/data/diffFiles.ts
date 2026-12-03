@@ -1,13 +1,13 @@
-export type DiffFileKind = 'ticket' | 'pr' | 'draft';
+export type DiffFileKind = 'ticket' | 'pr' | 'new';
 
 /** Keep in sync with electron/diffTargets.js, which re-validates every name before opening it. */
 const PATTERNS: [DiffFileKind, RegExp][] = [
   ['ticket', /^ticket-([A-Za-z0-9-]+)-proposed-rewrite\.md$/],
   ['pr', /^pr-([A-Za-z0-9-]+)-body-proposed\.md$/],
-  ['draft', /^ticket-draft-([A-Za-z0-9-]+)\.md$/],
+  ['new', /^ticket-([A-Za-z0-9-]+)-new\.md$/],
 ];
 
-/** Strict whole-string match of a bare file name (no folders). */
+/** Strict whole-string match of a bare file name (no folders); the suffixes are mutually exclusive, so the full suffix decides the kind. */
 export function parseDiffFile(fileName: string): { kind: DiffFileKind; name: string } | null {
   for (const [kind, re] of PATTERNS) {
     const m = re.exec(fileName);
@@ -30,7 +30,7 @@ export interface OpenDiffResult {
   missing?: 'backup' | 'proposed';
 }
 
-/** How the bot names the item: ROWS-<name>, PR-<name>, or the draft's full file name. */
+/** How the bot names the item: ROWS-<name>, PR-<name>, or a new ticket's full file name. */
 export function diffRef(fileName: string): string | null {
   const parsed = parseDiffFile(fileName);
   if (!parsed) return null;
@@ -43,11 +43,11 @@ export function diffRef(fileName: string): string | null {
 export function fallbackMessage(fileName: string, result: OpenDiffResult): string | null {
   const ref = diffRef(fileName);
   if (!ref) return null;
-  const draft = parseDiffFile(fileName)?.kind === 'draft';
+  const isNew = parseDiffFile(fileName)?.kind === 'new';
   let reason: string;
   switch (result.code) {
     case OPEN_RESULT.MISSING:
-      reason = result.missing === 'backup' ? 'backup missing' : draft ? 'draft file missing' : 'proposed file missing';
+      reason = result.missing === 'backup' ? 'backup missing' : isNew ? 'new ticket file missing' : 'proposed file missing';
       break;
     case OPEN_RESULT.NO_CLI:
       reason = 'Cursor CLI not found';
