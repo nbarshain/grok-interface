@@ -370,6 +370,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
   const isAnswered =
     message.status.type === 'decision' && message.status.answered;
   const isRead = message.status.type === 'fyi' && message.status.read;
+  const showDecisionBadge = isDecision && !isAnswered;
   const choice = message.status.type === 'decision' ? message.status.choice : undefined;
   const choices = message.status.type === 'decision' ? message.status.choices : undefined;
   const [picked, setPicked] = useState<string[]>([]);
@@ -393,8 +394,8 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
     >
       <div className="message-header">
         <span className="message-author">{isBot ? message.from || 'Bot' : 'Me'}</span>
-        {flagged && <span className="not-addressed-pill">Not addressed</span>}
-        {isDecision && !isAnswered && <span className="message-kind-badge decision">Decision</span>}
+        {flagged && !showDecisionBadge && <span className="not-addressed-pill">Not addressed</span>}
+        {showDecisionBadge && <span className="message-kind-badge decision">Decision</span>}
         {isFyi && !isRead && <span className="message-kind-badge fyi">FYI</span>}
         <span className="message-time">{formatMessageTime(message.createdAt)}</span>
         <button type="button" className="reply-btn" onClick={() => onReply(message)}>
