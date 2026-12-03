@@ -38,7 +38,8 @@ export function App() {
   const saveTimeoutRef = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [markdownDoc, setMarkdownDoc] = useState<MarkdownDoc | null>(null);
+  const [drawer, setDrawer] = useState<{ doc: MarkdownDoc; id: number; closing: boolean } | null>(null);
+  const drawerIdRef = useRef(0);
   // The composer owns its text; App keeps drafts in a ref and only re-renders when a thread gains or loses one.
   const draftsRef = useRef<Drafts>(loadDrafts());
   const [draftThreads, setDraftThreads] = useState(() => new Set(Object.keys(draftsRef.current).filter((id) => draftsRef.current[id].trim())));
@@ -202,8 +203,17 @@ export function App() {
   const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
 
   // Clicking the file that's already open keeps its unsaved edits instead of reloading it.
+  // A drawer that's sliding out was already saved, so reopening it mounts a fresh one with the text just read.
   const handleOpenMarkdown = useStableCallback((doc: MarkdownDoc) => {
-    setMarkdownDoc((prev) => (prev?.fileName === doc.fileName ? prev : doc));
+    setDrawer((prev) =>
+      prev && !prev.closing && prev.doc.fileName === doc.fileName ? prev : { doc, id: ++drawerIdRef.current, closing: false },
+    );
+  });
+  const handleDrawerClosing = useStableCallback((id: number) => {
+    setDrawer((prev) => (prev?.id === id ? { ...prev, closing: true } : prev));
+  });
+  const handleDrawerClosed = useStableCallback((id: number) => {
+    setDrawer((prev) => (prev?.id === id ? null : prev));
   });
 
   const handleAnswerDecision = useStableCallback((messageId: string, picks: string[]) => {
@@ -334,8 +344,15 @@ export function App() {
         onOpenMarkdown={handleOpenMarkdown}
         onActivate={handleActivate}
       />
-      {markdownDoc && (
-        <MarkdownDrawer key={markdownDoc.fileName} doc={markdownDoc} onClose={() => setMarkdownDoc((prev) => (prev === markdownDoc ? null : prev))} onDiffFallback={handleDiffFallback} />
+      {drawer && (
+        <MarkdownDrawer
+          key={drawer.id}
+          doc={drawer.doc}
+          closing={drawer.closing}
+          onClosing={() => handleDrawerClosing(drawer.id)}
+          onClosed={() => handleDrawerClosed(drawer.id)}
+          onDiffFallback={handleDiffFallback}
+        />
       )}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>

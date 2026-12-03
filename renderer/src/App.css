@@ -1410,6 +1410,8 @@ body {
 
 /* Markdown drawer: sits above the conversation, below the settings overlay and context menus. */
 .markdown-drawer {
+  /* Opening and closing use the same slide; keep EXIT_FALLBACK_MS in MarkdownDrawer.tsx above it. */
+  --drawer-slide: 180ms ease-out;
   position: fixed;
   top: 0;
   right: 0;
@@ -1420,7 +1422,21 @@ body {
   background: var(--bg-secondary);
   border-left: 1px solid var(--border);
   box-shadow: -12px 0 32px rgba(0, 0, 0, 0.4);
-  animation: markdown-drawer-in 180ms ease-out;
+  animation: markdown-drawer-in var(--drawer-slide);
+}
+
+.markdown-drawer.closing {
+  animation: markdown-drawer-out var(--drawer-slide) forwards;
+  pointer-events: none;
+}
+
+@keyframes markdown-drawer-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 
 @keyframes markdown-drawer-in {

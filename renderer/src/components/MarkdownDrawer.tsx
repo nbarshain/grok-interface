@@ -61,14 +61,24 @@ const CODE_LANGUAGES = {
 const TO_MARKDOWN = { bullet: '-', rule: '-' } as const;
 
 const OUTSIDE_CLICK_IGNORED = '.mdxeditor-popup-container, .context-menu-backdrop, .diff-link';
+/** While one of these is open, Escape belongs to it (Radix and ContextMenu close themselves). */
+const OPEN_POPUP =
+  '.mdxeditor-popup-container [data-state="open"], .mdxeditor-popup-container [role="listbox"], .mdxeditor-popup-container [role="dialog"], .mdxeditor-popup-container [role="menu"], .context-menu-backdrop';
+/** Backstop in case animationend never fires (e.g. the window is hidden); the animation itself is 180ms. */
+const EXIT_FALLBACK_MS = 400;
 
 interface MarkdownDrawerProps {
   doc: MarkdownDoc;
-  onClose: () => void;
+  /** Plays the exit animation; set by App after onClosing. */
+  closing: boolean;
+  /** The file is saved (or Noah chose to discard); start the exit animation. */
+  onClosing: () => void;
+  /** The exit animation finished; unmount. */
+  onClosed: () => void;
   onDiffFallback: DiffFallback;
 }
 
-export function MarkdownDrawer({ doc, onClose, onDiffFallback }: MarkdownDrawerProps) {
+export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallback }: MarkdownDrawerProps) {
   const { fileName, threadId } = doc;
   const [state, setState] = useState<SaverState>({ dirty: false, saving: false, failed: false });
   const [plain, setPlain] = useState(false);
@@ -85,25 +95,40 @@ export function MarkdownDrawer({ doc, onClose, onDiffFallback }: MarkdownDrawerP
     [],
   );
 
+  const finishClose = useStableCallback(onClosed);
+
   const close = useStableCallback(async () => {
-    if ((await saver.save()) || window.confirm(`Couldn't save ${fileName}. Close and lose the changes?`)) onClose();
+    if ((await saver.save()) || window.confirm(`Couldn't save ${fileName}. Close and lose the changes?`)) onClosing();
   });
 
   useEffect(() => {
+    if (!closing) return;
+    const timer = window.setTimeout(finishClose, EXIT_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [closing, finishClose]);
+
+  // Capture phase on window: Escape works wherever focus is (still on the clicked link right after opening,
+  // in the editor, toolbar or plain textarea) and before the composer's own Escape handling.
+  useEffect(() => {
     const timer = window.setInterval(() => saver.isDirty() && void saver.save(), AUTOSAVE_MS);
     const onKey = (e: KeyboardEvent) => {
-      if (!isSaveShortcut(e)) return;
-      e.preventDefault();
-      void saver.save();
+      if (isSaveShortcut(e)) {
+        e.preventDefault();
+        void saver.save();
+      } else if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(OPEN_POPUP)) {
+        e.preventDefault();
+        e.stopPropagation();
+        void close();
+      }
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       // Switching to another file unmounts the drawer without close().
       void saver.save();
     };
-  }, [saver]);
+  }, [saver, close]);
 
   useEffect(() => {
     const onResize = () => setWidth((w) => clampDrawerWidth(w, window.innerWidth));
@@ -125,14 +150,6 @@ export function MarkdownDrawer({ doc, onClose, onDiffFallback }: MarkdownDrawerP
     window.addEventListener('mousedown', onDown, true);
     return () => window.removeEventListener('mousedown', onDown, true);
   }, [close]);
-
-  // Editor popups (block type list, link dialog) render outside the drawer and handle their own Escape.
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape' && drawerRef.current?.contains(e.target as Node)) {
-      e.preventDefault();
-      void close();
-    }
-  };
 
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -157,10 +174,10 @@ export function MarkdownDrawer({ doc, onClose, onDiffFallback }: MarkdownDrawerP
   return (
     <aside
       ref={drawerRef}
-      className="markdown-drawer"
+      className={`markdown-drawer${closing ? ' closing' : ''}`}
       style={{ width }}
       aria-label={`Markdown file ${fileName}`}
-      onKeyDown={handleKeyDown}
+      onAnimationEnd={(e) => e.target === e.currentTarget && closing && finishClose()}
     >
       <div className="markdown-drawer-resize" onPointerDown={startResize} title="Drag to resize" />
       <div className="markdown-drawer-header">
