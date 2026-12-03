@@ -1407,3 +1407,249 @@ body {
   color: var(--danger);
   border-color: var(--danger);
 }
+
+/* Markdown drawer: sits above the conversation, below the settings overlay and context menus. */
+.markdown-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-secondary);
+  border-left: 1px solid var(--border);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.4);
+  animation: markdown-drawer-in 180ms ease-out;
+}
+
+@keyframes markdown-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.markdown-drawer-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 1;
+}
+
+.markdown-drawer-resize:hover,
+.markdown-drawer-resize:active {
+  background: var(--accent);
+  opacity: 0.5;
+}
+
+.markdown-drawer-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 12px 10px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.markdown-drawer-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.markdown-drawer-status {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.markdown-drawer-status.unsaved,
+.markdown-drawer-status.saving {
+  color: var(--warning);
+}
+
+.markdown-drawer-status.failed {
+  color: var(--danger);
+}
+
+.markdown-drawer-cursor {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.markdown-drawer-cursor:hover {
+  color: var(--text-primary);
+  border-color: var(--text-muted);
+}
+
+.markdown-drawer-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.markdown-drawer-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.markdown-drawer-notice {
+  margin: 8px 12px 0;
+}
+
+.markdown-drawer-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.markdown-drawer-body .markdown-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Applies to the editor and its popups (MDXEditor gives the popup container the same classes). */
+.markdown-editor.dark-theme {
+  --basePageBg: var(--bg-secondary);
+  --baseBase: var(--bg-primary);
+  --baseBgSubtle: var(--bg-secondary);
+  --baseBg: var(--bg-tertiary);
+  --baseBgHover: var(--bg-hover);
+  --baseBgActive: #3a3a4a;
+  --baseLine: var(--border);
+  --baseText: var(--text-secondary);
+  --baseTextContrast: var(--text-primary);
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+
+.mdxeditor-popup-container.markdown-editor {
+  z-index: 9;
+}
+
+.markdown-drawer-body .mdxeditor-toolbar {
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+}
+
+.markdown-editor-content {
+  padding: 16px 24px 48px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.markdown-editor-content h1,
+.markdown-editor-content h2,
+.markdown-editor-content h3,
+.markdown-editor-content h4 {
+  margin: 1.2em 0 0.5em;
+  line-height: 1.3;
+}
+
+.markdown-editor-content h1 {
+  font-size: 1.7em;
+}
+
+.markdown-editor-content h2 {
+  font-size: 1.35em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--border);
+}
+
+.markdown-editor-content h3 {
+  font-size: 1.15em;
+}
+
+.markdown-editor-content h4 {
+  font-size: 1em;
+}
+
+.markdown-editor-content p {
+  margin: 0.6em 0;
+}
+
+.markdown-editor-content a {
+  color: var(--link-on-bot);
+}
+
+.markdown-editor-content blockquote {
+  margin: 0.8em 0;
+  padding: 2px 14px;
+  border-left: 3px solid var(--accent);
+  color: var(--text-secondary);
+}
+
+.markdown-editor-content code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-tertiary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.markdown-editor-content hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.4em 0;
+}
+
+.markdown-editor-content table {
+  border-collapse: collapse;
+}
+
+.markdown-editor-content th,
+.markdown-editor-content td {
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+}
+
+.markdown-drawer-plain {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.markdown-drawer-plain-note {
+  padding: 8px 20px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.markdown-drawer-plain textarea {
+  flex: 1;
+  padding: 16px 20px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+}

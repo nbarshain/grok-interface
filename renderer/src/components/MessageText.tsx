@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import type { Link, Nodes, PhrasingContent, Root } from 'mdast';
 import type { Element, Root as HastRoot } from 'hast';
 import { createClickGate, fallbackMessage, OPEN_RESULT, splitDiffFiles } from '../data/diffFiles';
+import { isMarkdownFile, type MarkdownDoc } from '../data/markdownDrawer';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
@@ -74,35 +75,59 @@ function DiffIcon() {
 const CLICK_DEBOUNCE_MS = 5000;
 const clickGate = createClickGate(CLICK_DEBOUNCE_MS);
 
+export type DiffFallback = (threadId: string, text: string) => void;
+
+/** Opens the file in Cursor; when that fails, asks the bot for the diff through onFallback. */
+export async function openInCursor(
+  fileName: string,
+  threadId: string,
+  onFallback: DiffFallback | undefined,
+  setNotice: (notice: string | null) => void,
+) {
+  if (!clickGate(`${threadId}\n${fileName}`, Date.now())) return;
+  if (!window.grok?.openDiff) return setNotice('Opening files needs the desktop app.');
+  const result = await window.grok.openDiff(fileName);
+  if (result.code === OPEN_RESULT.OK) return setNotice(null);
+  const message = fallbackMessage(fileName, result);
+  if (!message || !onFallback) return setNotice('Not a ticket or PR file name.');
+  setNotice("Couldn't open it in Cursor here, so the bot was asked for the diff.");
+  onFallback(threadId, message);
+}
+
 interface MessageTextProps {
   text: string;
   threadId: string;
   /** Sends a message as Noah in the given thread; used when Cursor can't open the file locally. */
-  onDiffFallback?: (threadId: string, text: string) => void;
+  onDiffFallback?: DiffFallback;
+  /** Shows a Markdown file in the drawer; without it, .md files open in Cursor. */
+  onOpenMarkdown?: (doc: MarkdownDoc) => void;
 }
 
-export function MessageText({ text, threadId, onDiffFallback }: MessageTextProps) {
+export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: MessageTextProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const fallbackRef = useRef(onDiffFallback);
   fallbackRef.current = onDiffFallback;
+  const openMarkdownRef = useRef(onOpenMarkdown);
+  openMarkdownRef.current = onOpenMarkdown;
 
   const components = useMemo<Components>(() => {
+    // A missing file goes through Cursor too, which reports it and asks the bot for the diff.
     const open = async (fileName: string) => {
-      if (!clickGate(`${threadId}\n${fileName}`, Date.now())) return;
-      if (!window.grok?.openDiff) return setNotice('Opening files needs the desktop app.');
-      const result = await window.grok.openDiff(fileName);
-      if (result.code === OPEN_RESULT.OK) return setNotice(null);
-      const message = fallbackMessage(fileName, result);
-      if (!message || !fallbackRef.current) return setNotice('Not a ticket or PR file name.');
-      setNotice("Couldn't open it in Cursor here, so the bot was asked for the diff.");
-      fallbackRef.current(threadId, message);
+      if (isMarkdownFile(fileName) && openMarkdownRef.current && window.grok?.readMarkdown) {
+        const result = await window.grok.readMarkdown(fileName).catch(() => null);
+        if (result?.code === OPEN_RESULT.OK && typeof result.text === 'string') {
+          setNotice(null);
+          return openMarkdownRef.current({ fileName, threadId, text: result.text });
+        }
+      }
+      await openInCursor(fileName, threadId, fallbackRef.current, setNotice);
     };
     return {
       a: ({ href, children, node }) => {
         const fileName = node?.properties?.dataDiffFile;
         if (typeof fileName === 'string') {
           return (
-            <button type="button" className="diff-link" title={`Open ${fileName} in Cursor`} onClick={() => open(fileName)}>
+            <button type="button" className="diff-link" title={`Open ${fileName}`} onClick={() => open(fileName)}>
               <DiffIcon />
               {children}
             </button>

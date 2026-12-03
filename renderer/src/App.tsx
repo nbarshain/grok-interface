@@ -3,6 +3,8 @@ import { ThreadList } from './components/ThreadList';
 import { orderThreads } from './data/orderThreads';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
+import { MarkdownDrawer } from './components/MarkdownDrawer';
+import type { MarkdownDoc } from './data/markdownDrawer';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { formatMultiAnswer } from './data/decisions';
@@ -36,6 +38,7 @@ export function App() {
   const saveTimeoutRef = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [markdownDoc, setMarkdownDoc] = useState<MarkdownDoc | null>(null);
   // The composer owns its text; App keeps drafts in a ref and only re-renders when a thread gains or loses one.
   const draftsRef = useRef<Drafts>(loadDrafts());
   const [draftThreads, setDraftThreads] = useState(() => new Set(Object.keys(draftsRef.current).filter((id) => draftsRef.current[id].trim())));
@@ -198,6 +201,11 @@ export function App() {
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
   const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
 
+  // Clicking the file that's already open keeps its unsaved edits instead of reloading it.
+  const handleOpenMarkdown = useStableCallback((doc: MarkdownDoc) => {
+    setMarkdownDoc((prev) => (prev?.fileName === doc.fileName ? prev : doc));
+  });
+
   const handleAnswerDecision = useStableCallback((messageId: string, picks: string[]) => {
     const decision = state.messages.find((m) => m.id === messageId);
     if (!decision || !picks.length) return;
@@ -323,8 +331,12 @@ export function App() {
         onRetry={handleRetry}
         onSetNotAddressed={handleSetNotAddressed}
         onDiffFallback={handleDiffFallback}
+        onOpenMarkdown={handleOpenMarkdown}
         onActivate={handleActivate}
       />
+      {markdownDoc && (
+        <MarkdownDrawer key={markdownDoc.fileName} doc={markdownDoc} onClose={() => setMarkdownDoc(null)} onDiffFallback={handleDiffFallback} />
+      )}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>
   );

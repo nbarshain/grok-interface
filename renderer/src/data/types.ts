@@ -79,6 +79,8 @@ export interface GrokApi {
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
   onInboxUpdate: (callback: (update: StoredState) => void) => () => void;
   openDiff: (fileName: string) => Promise<OpenDiffResult>;
+  readMarkdown: (fileName: string) => Promise<OpenDiffResult & { text?: string }>;
+  saveMarkdown: (fileName: string, text: string) => Promise<{ ok: boolean }>;
 }
 
 declare global {
