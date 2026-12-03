@@ -60,6 +60,11 @@ npm run dev:renderer
 
 Then open http://127.0.0.1:5173
 
+### macOS conveniences
+
+- **Menu bar name.** When run from source, macOS takes the app name from Electron's own `Info.plist`, so the menu bar shows "Electron". `scripts/rename-electron.js` renames it to "Grok Interface" (and re-signs the bundle). It runs automatically after `npm ci --prefix electron` and `npm run setup`, is safe to rerun (`node scripts/rename-electron.js`), and does nothing on other systems. If the menu still says "Electron", quit the app and start it again.
+- **Spotlight launcher.** `npm run install-launcher` creates `Grok Interface.app` in `/Applications` (or `~/Applications` if that isn't writable). Type "Grok Interface" in Spotlight to start `npm run dev` in this repo in the background; the output goes to `~/Library/Logs/Grok Interface/dev.log`, and quitting the app stops the dev server. If the dev server is already running, launching again only brings the window forward. The repo path and your `PATH` are recorded at install time, so rerun `npm run install-launcher` after moving the repo or changing Node versions.
+
 ## Development
 
 Type checking:

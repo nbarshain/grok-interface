@@ -5,7 +5,8 @@
   "main": "main.js",
   "scripts": {
     "dev": "electron .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postinstall": "node ../scripts/rename-electron.js"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
