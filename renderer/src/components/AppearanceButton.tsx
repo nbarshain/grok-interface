@@ -35,7 +35,6 @@ export function AppearanceButton() {
     applyChatWidth(width);
   };
   const isDefault = (k: ColorKey) => colors[k] === DEFAULT_COLORS[k];
-  const allDefault = chatWidth === CHAT_WIDTH.default && Object.keys(DEFAULT_COLORS).every((k) => isDefault(k as ColorKey));
 
   const picker = (k: ColorKey, label: string) => (
     <div className="appearance-row">
@@ -89,16 +88,6 @@ export function AppearanceButton() {
               </button>
             </div>
           </section>
-          <button
-            className="appearance-reset appearance-reset-all"
-            onClick={() => {
-              update(DEFAULT_COLORS);
-              updateWidth(CHAT_WIDTH.default);
-            }}
-            disabled={allDefault}
-          >
-            Reset all
-          </button>
         </div>
       )}
     </div>

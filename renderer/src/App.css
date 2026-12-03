@@ -1003,12 +1003,6 @@ body {
   cursor: pointer;
 }
 
-.appearance-reset-all {
-  align-self: flex-start;
-  padding: 5px 10px;
-  font-size: 12px;
-}
-
 .appearance-reset:disabled {
   opacity: 0.5;
   cursor: default;
