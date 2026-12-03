@@ -60,6 +60,8 @@ const CODE_LANGUAGES = {
 // The bot's files use "-" bullets and "---" rules; keeping them avoids rewriting untouched lines on save.
 const TO_MARKDOWN = { bullet: '-', rule: '-' } as const;
 
+const OUTSIDE_CLICK_IGNORED = '.mdxeditor-popup-container, .context-menu-backdrop, .diff-link';
+
 interface MarkdownDrawerProps {
   doc: MarkdownDoc;
   onClose: () => void;
@@ -108,6 +110,21 @@ export function MarkdownDrawer({ doc, onClose, onDiffFallback }: MarkdownDrawerP
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  // A click left of the drawer saves and closes it. Editor popups and context menus live outside the
+  // drawer's DOM, and a file link switches files instead.
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      const drawer = drawerRef.current;
+      const target = e.target as Element | null;
+      if (e.button !== 0 || !drawer || !target || drawer.contains(target)) return;
+      if (target.closest(OUTSIDE_CLICK_IGNORED)) return;
+      if (e.clientX >= drawer.getBoundingClientRect().left) return;
+      void close();
+    };
+    window.addEventListener('mousedown', onDown, true);
+    return () => window.removeEventListener('mousedown', onDown, true);
+  }, [close]);
 
   // Editor popups (block type list, link dialog) render outside the drawer and handle their own Escape.
   const handleKeyDown = (e: React.KeyboardEvent) => {

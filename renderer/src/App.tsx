@@ -335,7 +335,7 @@ export function App() {
         onActivate={handleActivate}
       />
       {markdownDoc && (
-        <MarkdownDrawer key={markdownDoc.fileName} doc={markdownDoc} onClose={() => setMarkdownDoc(null)} onDiffFallback={handleDiffFallback} />
+        <MarkdownDrawer key={markdownDoc.fileName} doc={markdownDoc} onClose={() => setMarkdownDoc((prev) => (prev === markdownDoc ? null : prev))} onDiffFallback={handleDiffFallback} />
       )}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>
