@@ -1,15 +1,17 @@
 // Run: node scripts/check-needs-reply.mjs
-import { asksQuestion, autoNotAddressed, isNotAddressed, lastReplyTimes, needsReply, repliedAfter, repliedSince } from '../renderer/src/data/needsReply.ts';
+import { asksQuestion, attentionCount, autoNotAddressed, isNotAddressed, lastReplyTimes, needsReply, questionCardShown, repliedAfter, repliedSince } from '../renderer/src/data/needsReply.ts';
 import { attentionCounts } from '../renderer/src/data/store.ts';
 
 const bot = (text, extra = {}) => ({ author: 'bot', kind: 'fyi', text, ...extra });
 const chat = (text, extra = {}) => ({ author: 'bot', kind: 'chat', text, status: { type: 'chat' }, ...extra });
+const card = 'Status:\n1. Export done.\n2. Archive done.\n3. Sharing done.\n4. Ship before the freeze?\n5. Docs updated.\n6. Parent EX-100 or EX-200?';
 const decision = (answered, extra = {}) => ({ author: 'bot', kind: 'decision', text: 'Pick one?', status: { type: 'decision', answered }, ...extra });
 
 const thread = [
   { threadId: 't', author: 'me', createdAt: 20 },
   { threadId: 't', author: 'bot', createdAt: 30 },
   { threadId: 'v', author: 'me', createdAt: 40 },
+  { threadId: 't', author: 'me', createdAt: 50, answersFor: 'card-message' },
 ];
 
 const draftsWithQuestions = [
@@ -78,17 +80,60 @@ const cases = [
   ['autoNotAddressed ignores the manual flag', autoNotAddressed(chat('Build passed.', { notAddressed: true }), false), false],
   ['autoNotAddressed: question, no reply', autoNotAddressed(chat('Ship it?'), false), true],
   ['autoNotAddressed: Noah\'s message', autoNotAddressed({ author: 'me', kind: 'chat', text: 'Ship it?', status: { type: 'chat' } }, false), false],
+  // attentionCount(message, repliedAfter)
+  ['question, no reply yet → 1', attentionCount(chat('Ship it?'), false), 1],
+  ['question, Noah replied → 0', attentionCount(chat('Ship it?'), true), 0],
+  ['flagged FYI, no question → 1', attentionCount(chat('Build passed.', { notAddressed: true }), false), 1],
+  ['flagged, Noah replied → still 1', attentionCount(chat('Build passed.', { notAddressed: true }), true), 1],
+  ['flagged question after reply → still 1', attentionCount(chat('Ship it?', { notAddressed: true }), true), 1],
+  ['unflagged (false) after reply → 0', attentionCount(chat('Ship it?', { notAddressed: false }), true), 0],
+  ['open decision → 1', attentionCount(decision(false), true), 1],
+  ['answered decision → 0', attentionCount(decision(true), false), 0],
+  ['answered decision, flagged → 1', attentionCount(decision(true, { notAddressed: true }), false), 1],
+  ['flag on Noah\'s own message ignored', attentionCount({ author: 'me', kind: 'chat', text: 'x', status: { type: 'chat' }, notAddressed: true }, false), 0],
+  // question cards: one per open box
+  ['card with 2 questions → 2', attentionCount(chat(card), false), 2],
+  ['one answered, no later message → 1', attentionCount(chat(card, { answers: { i4: 'Yes' } }), false), 1],
+  ['Noah wrote later: card hidden → 0', attentionCount(chat(card), true), 0],
+  ['written later after one answer → 0', attentionCount(chat(card, { answers: { i4: 'Yes' } }), true), 0],
+  ['flagged old card counts its open boxes', attentionCount(chat(card, { notAddressed: true }), true), 2],
+  ['flagged, one answered → 1', attentionCount(chat(card, { notAddressed: true, answers: { i4: 'Yes' } }), true), 1],
+  ['flag adds nothing while boxes are open', attentionCount(chat(card, { notAddressed: true }), false), 2],
+  ['all answered, no later message → 0', attentionCount(chat(card, { answers: { i4: 'Yes', i6: 'B' } }), false), 0],
+  ['flag keeps 1 after all boxes answered', attentionCount(chat(card, { notAddressed: true, answers: { i4: 'Yes', i6: 'B' } }), true), 1],
+  // card visibility
+  ['card shown with no later message', questionCardShown(chat(card), false), true],
+  ['card hidden after a later message', questionCardShown(chat(card), true), false],
+  ['flag brings an old card back', questionCardShown(chat(card, { notAddressed: true }), true), true],
+  ['notAddressed false is not a flag', questionCardShown(chat(card, { notAddressed: false }), true), false],
+  ['one box answered, others stay open', questionCardShown(chat(card, { answers: { i4: 'Yes' } }), false), true],
+  ['all boxes answered hides the card', questionCardShown(chat(card, { answers: { i4: 'Yes', i6: 'B' } }), false), false],
+  ['all answered hides it even when flagged', questionCardShown(chat(card, { notAddressed: true, answers: { i4: 'Yes', i6: 'B' } }), true), false],
+  ['no card without list questions', questionCardShown(chat('Ship it?'), false), false],
+  // question cards and automatic not addressed
+  ['card with open boxes is auto not addressed', isNotAddressed(chat(card), false), true],
+  ['one box answered: still not addressed', isNotAddressed(chat(card, { answers: { i4: 'Yes' } }), false), true],
+  ['every box answered addresses it', isNotAddressed(chat(card, { answers: { i4: 'Yes', i6: 'B' } }), false), false],
+  ['normal reply addresses a card message', isNotAddressed(chat(card), true), false],
+  ['Mark addressed hides the card', questionCardShown(chat(card, { markedAddressed: true }), false), false],
+  ['Mark addressed: card stops counting', attentionCount(chat(card, { markedAddressed: true }), false), 0],
+  ['flag after Mark addressed brings it back', attentionCount(chat(card, { markedAddressed: true, notAddressed: true }), true), 2],
   // repliedAfter
   ['later message from Noah', repliedAfter(thread, { threadId: 't', createdAt: 10 }), true],
   ['Noah only wrote earlier', repliedAfter(thread, { threadId: 't', createdAt: 25 }), false],
   ['same-time message is not after', repliedAfter(thread, { threadId: 't', createdAt: 20 }), false],
+  ['bot messages after don\'t count', repliedAfter(thread, { threadId: 't', createdAt: 22 }), false],
+  ['box answer after it is not a reply', repliedAfter(thread, { threadId: 't', createdAt: 45 }), false],
+  ['box answer: card keeps its open boxes', attentionCount(chat(card, { answers: { i4: 'Yes' } }), repliedAfter(thread, { threadId: 't', createdAt: 45 })), 1],
   ['other thread\'s messages ignored', repliedAfter(thread, { threadId: 'u', createdAt: 0 }), false],
+  ['decision card never gets boxes', attentionCount({ ...decision(true), text: card }, false), 0],
   // one-pass versions used for rendering
   ['lastReplyTimes keeps the latest per thread', JSON.stringify([...lastReplyTimes(thread)].sort()), '[["t",20],["v",40]]'],
+  ['box answers aren\'t reply times', lastReplyTimes(thread).get('t'), 20],
   ['repliedSince with no reply in the thread', repliedSince(lastReplyTimes(thread), { threadId: 'u', createdAt: 0 }), false],
   ['repliedSince matches repliedAfter', [5, 20, 25].map((at) => repliedSince(lastReplyTimes(thread), { threadId: 't', createdAt: at }) === repliedAfter(thread, { threadId: 't', createdAt: at })).every(Boolean), true],
   ['attentionCounts per thread and total', JSON.stringify((({ byThread, total }) => [[...byThread].sort(), total])(attentionCounts(mixed))), '[[["a",2],["b",1]],3]'],
-  ['attentionCounts matches the per-message rule', attentionCounts(mixed).total, mixed.filter((m) => isNotAddressed(m, repliedAfter(mixed, m))).length],
+  ['attentionCounts matches the per-message rule', attentionCounts(mixed).total, mixed.reduce((n, m) => n + attentionCount(m, repliedAfter(mixed, m)), 0)],
 ];
 
 let failures = 0;

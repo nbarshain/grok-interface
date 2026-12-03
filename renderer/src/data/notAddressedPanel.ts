@@ -13,7 +13,7 @@ export interface PanelItem {
   addressed: boolean;
 }
 
-type PanelFields = Pick<Message, 'id' | 'threadId' | 'author' | 'kind' | 'text' | 'needsReply' | 'status' | 'notAddressed' | 'markedAddressed' | 'createdAt'>;
+type PanelFields = Pick<Message, 'id' | 'threadId' | 'author' | 'kind' | 'text' | 'needsReply' | 'status' | 'notAddressed' | 'markedAddressed' | 'answers' | 'answersFor' | 'createdAt'>;
 
 /** Not addressed messages in this thread only (manual or automatic). */
 export function flaggedIds(messages: PanelFields[], threadId: string | null): Set<string> {

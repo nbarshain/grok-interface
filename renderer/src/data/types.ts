@@ -32,6 +32,10 @@ export interface Message {
   notAddressed?: boolean;
   /** Noah chose "Mark addressed" on this bot message; the automatic not-addressed rules no longer apply to it. */
   markedAddressed?: boolean;
+  /** Answers Noah sent from the question card, by question item key. */
+  answers?: Record<string, string>;
+  /** On Noah's message: sent from the question card of this bot message, so it doesn't count as a later reply. */
+  answersFor?: string;
 }
 
 export interface ReplyRef {

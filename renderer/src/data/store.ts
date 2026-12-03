@@ -1,4 +1,4 @@
-import { isNotAddressed, lastReplyTimes, repliedSince } from './needsReply.ts';
+import { attentionCount, lastReplyTimes, repliedSince } from './needsReply.ts';
 import type { Thread, Message, AppState } from './types';
 
 function createMessage(
@@ -108,15 +108,16 @@ export interface AttentionCounts {
   total: number;
 }
 
-/** Messages that are "not addressed" (manually flagged, or by the automatic rules), per thread and in total. */
+/** Not addressed messages (manual or automatic) per thread and in total; a shown question card counts once per open box. */
 export function attentionCounts(messages: Message[]): AttentionCounts {
   const replies = lastReplyTimes(messages);
   const byThread = new Map<string, number>();
   let total = 0;
   for (const m of messages) {
-    if (!isNotAddressed(m, repliedSince(replies, m))) continue;
-    byThread.set(m.threadId, (byThread.get(m.threadId) ?? 0) + 1);
-    total += 1;
+    const n = attentionCount(m, repliedSince(replies, m));
+    if (!n) continue;
+    byThread.set(m.threadId, (byThread.get(m.threadId) ?? 0) + n);
+    total += n;
   }
   return { byThread, total };
 }

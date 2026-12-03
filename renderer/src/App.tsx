@@ -9,6 +9,7 @@ import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread';
 import { outboundMessage, replyRef } from './data/reply';
+import { formatAnswers, type KeyedAnswer } from './data/questionItems';
 import { useStableCallback } from './useStableCallback';
 import './App.css';
 
@@ -155,7 +156,7 @@ export function App() {
     }));
   };
 
-  const postMessage = (threadId: string, text: string, answersDecisions: boolean, replyTo?: ReplyRef) => {
+  const postMessage = (threadId: string, text: string, answersDecisions: boolean, replyTo?: ReplyRef, answersFor?: string) => {
     const newMessage: Message = {
       id: `m${Date.now()}`,
       threadId,
@@ -165,6 +166,7 @@ export function App() {
       createdAt: Date.now(),
       status: { type: 'chat' },
       ...(replyTo ? { replyTo } : {}),
+      ...(answersFor ? { answersFor } : {}),
     };
 
     setState((prev) => ({
@@ -250,6 +252,18 @@ export function App() {
     }));
   });
 
+  // Answering a bot's list questions isn't a reply to its open decisions, so those stay open.
+  const handleAnswerQuestions = useStableCallback((messageId: string, answers: KeyedAnswer[]) => {
+    const source = state.messages.find((m) => m.id === messageId);
+    if (!source || !answers.length) return;
+    const recorded = Object.fromEntries(answers.map((a) => [a.key, a.answer]));
+    setState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) => (m.id === messageId ? { ...m, answers: { ...m.answers, ...recorded } } : m)),
+    }));
+    postMessage(source.threadId, formatAnswers(answers), false, replyRef(source), source.id);
+  });
+
   const handleRenameThread = useStableCallback((threadId: string, title: string) => {
     setState((prev) => ({
       ...prev,
@@ -325,6 +339,7 @@ export function App() {
         onAnswerDecision={handleAnswerDecision}
         onRetry={handleRetry}
         onSetNotAddressed={handleSetNotAddressed}
+        onAnswerQuestions={handleAnswerQuestions}
         onDiffFallback={handleDiffFallback}
         onActivate={handleActivate}
       />

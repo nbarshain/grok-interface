@@ -8,8 +8,11 @@ import { formatMessageTime } from '../data/formatThreadTime';
 import { NotAddressedPanel } from './NotAddressedPanel';
 import { flaggedIds } from '../data/notAddressedPanel';
 import { optionLetter } from '../data/decisions';
-import { listContinuation } from '../data/listContinuation';
+import { continueList } from './continueList';
 import { useStableCallback } from '../useStableCallback';
+import { QuestionCard } from './QuestionCard';
+import type { KeyedAnswer } from '../data/questionItems';
+import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsReply';
 
 const NEAR_BOTTOM_PX = 80;
 const FLASH_MS = 1600;
@@ -26,6 +29,7 @@ interface ThreadViewProps {
   onAnswerDecision: (messageId: string, picks: string[], other?: string) => void;
   onRetry: (messageId: string) => void;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
+  onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
   onDiffFallback: (threadId: string, text: string) => void;
   /** Noah clicked or tabbed into the open thread. */
   onActivate: () => void;
@@ -42,6 +46,7 @@ export function ThreadView({
   onAnswerDecision,
   onRetry,
   onSetNotAddressed,
+  onAnswerQuestions,
   onDiffFallback,
   onActivate,
 }: ThreadViewProps) {
@@ -125,6 +130,7 @@ export function ThreadView({
   const hasMessages = messages.length > 0;
   const latestDeliveredId = messages.filter((m) => m.author === 'me' && m.delivery === 'sent').pop()?.id;
   const flaggedSet = useMemo(() => flaggedIds(messages, threadId), [messages, threadId]);
+  const replies = useMemo(() => lastReplyTimes(messages), [messages]);
   const flagged = messages.filter((m) => flaggedSet.has(m.id));
   const jumpToNextFlag = () => {
     const target = flagged[nextFlagRef.current % flagged.length];
@@ -165,6 +171,8 @@ export function ThreadView({
                   onRetry={onRetry}
                   notAddressed={flaggedSet.has(msg.id)}
                   onSetNotAddressed={onSetNotAddressed}
+                  onAnswerQuestions={onAnswerQuestions}
+                  showQuestions={questionCardShown(msg, repliedSince(replies, msg))}
                   onDiffFallback={onDiffFallback}
                   onReply={startReply}
                   onJumpTo={jumpTo}
@@ -255,21 +263,7 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
       send();
       return;
     }
-    const el = e.currentTarget;
-    if (el.selectionStart !== el.selectionEnd) return;
-    const edit = listContinuation(el.value, el.selectionStart);
-    if (edit.kind === 'plain') return;
-    e.preventDefault();
-    el.setSelectionRange(edit.start, edit.end);
-    // execCommand keeps the edit on the native undo stack; setRangeText is the fallback.
-    const applied = edit.insert
-      ? document.execCommand('insertText', false, edit.insert)
-      : document.execCommand('delete');
-    if (!applied) {
-      el.setRangeText(edit.insert, edit.start, edit.end, 'end');
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    el.setSelectionRange(edit.cursor, edit.cursor);
+    if (continueList(e.currentTarget)) e.preventDefault();
   };
 
   return (
@@ -349,6 +343,9 @@ interface MessageItemProps {
   /** Manually flagged, or by the automatic rules. */
   notAddressed: boolean;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
+  onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
+  /** See questionCardShown. */
+  showQuestions: boolean;
   onDiffFallback: (threadId: string, text: string) => void;
   onReply: (message: Message) => void;
   onJumpTo: (messageId: string) => void;
@@ -356,7 +353,7 @@ interface MessageItemProps {
 }
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, showQuestions, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -416,6 +413,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
         </button>
       )}
       <MessageText text={message.text} threadId={message.threadId} onDiffFallback={onDiffFallback} />
+      {isBot && !isDecision && showQuestions && <QuestionCard message={message} onSend={onAnswerQuestions} />}
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
       {showDelivered && <div className="delivery">Delivered</div>}
       {message.delivery === 'failed' && (
