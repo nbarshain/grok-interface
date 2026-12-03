@@ -58,6 +58,29 @@ function questionSentences(texts: string[]): string {
     .replace(/\uE000/g, '?');
 }
 
+/** "A) Email", "b. SMS", "(c) Both": one lettered choice per line. */
+const OPTION_LINE = /^\s*(?:\([A-Za-z]\)|[A-Za-z][).])\s+\S/;
+
+/**
+ * The item's question, or "" when it isn't one:
+ * - a "?" anywhere (options included); the heading is its question sentences, options left out;
+ * - or two or more lettered option lines, or a first line ending in ":" with at least one;
+ *   the heading is then the first line without its colon.
+ */
+function itemQuestion(texts: string[]): string {
+  const lines = texts.flatMap((t) => t.split('\n'));
+  const options = lines.filter((l) => OPTION_LINE.test(l));
+  const prose = texts.map((t) => t.split('\n').filter((l) => !OPTION_LINE.test(l)).join('\n'));
+  const question = questionSentences(prose);
+  if (question) return question;
+  const firstLine = (lines[0] ?? '').replace(/\s+/g, ' ').trim().replace(/\uE000/g, '?');
+  const hasQuestionMark = options.some((l) => l.includes('?'));
+  if (hasQuestionMark || options.length >= 2 || (firstLine.endsWith(':') && options.length >= 1)) {
+    return firstLine.replace(/\s*:$/, '');
+  }
+  return '';
+}
+
 function shorten(text: string): string {
   if (text.length <= HEADING_MAX) return text;
   const cut = text.slice(0, HEADING_MAX - 1);
@@ -66,7 +89,7 @@ function shorten(text: string): string {
 }
 
 /**
- * Top-level list items (ordered or bulleted) with a "?" anywhere in their text, nested bullets included;
+ * Top-level list items (ordered or bulleted) that ask something (see itemQuestion), nested bullets included;
  * one per item. A bullet list right after a numbered list belongs to that list's last item, as when the
  * bot writes sub-bullets without indenting them. "?" in code and link URLs doesn't count.
  */
@@ -106,7 +129,7 @@ function parseQuestionItems(text: string): QuestionItem[] {
   }
 
   return items.flatMap(({ key, label, parts }) => {
-    const question = questionSentences(parts.flatMap(blocks));
+    const question = itemQuestion(parts.flatMap(blocks));
     return question ? [{ key, label, question, heading: shorten(question) }] : [];
   });
 }
