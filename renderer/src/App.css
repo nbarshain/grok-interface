@@ -10,11 +10,10 @@
   --user-bubble: #3a63d8;
   --flag-text: #3b0a0a;
   --flag-bubble: #fbd5d5;
-  /* Message column: a percent of the pane, but never below 1000px unless the pane is narrower,
-     so the default window (980px pane) keeps the full width. */
+  /* Message column: a percent of the pane, but never below 320px unless the pane is narrower. */
   --not-addressed: #f5a524;
   --chat-width: 70%;
-  --chat-inset: calc((100% - min(100%, max(var(--chat-width), 1000px))) / 2 + 20px);
+  --chat-inset: calc((100% - min(100%, max(var(--chat-width), 320px))) / 2 + 20px);
   --link-on-bot: #a8c7ff;
   --option-bg: #52555e;
   --option-border: #6c6f78;

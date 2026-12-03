@@ -1,5 +1,5 @@
 /** Message column width as a percent of the conversation pane; the default must match --chat-width in App.css. */
-export const CHAT_WIDTH = { min: 40, max: 100, step: 5, default: 70 };
+export const CHAT_WIDTH = { min: 20, max: 100, step: 5, default: 70 };
 
 const STORAGE_KEY = 'grok-chat-width';
 const CSS_VAR = '--chat-width';
