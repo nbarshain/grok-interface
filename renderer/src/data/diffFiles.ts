@@ -22,6 +22,56 @@ export function parseDiffFile(fileName: string): { kind: DiffFileKind; name: str
  */
 const CANDIDATE = /(?<![A-Za-z0-9_.-])(?:ticket|pr)-[A-Za-z0-9-]*\.md(?![A-Za-z0-9_-]|\.[A-Za-z0-9])/g;
 
+/** openDiff result codes; keep in sync with electron/diffTargets.js. Only OK means Cursor opened. */
+export const OPEN_RESULT = { OK: 0, INVALID: 1, MISSING: 2, NO_CLI: 3, LAUNCH_FAILED: 4 } as const;
+
+export interface OpenDiffResult {
+  code: number;
+  missing?: 'backup' | 'proposed';
+}
+
+/** How the bot names the item: ROWS-<name>, PR-<name>, or the draft's full file name. */
+export function diffRef(fileName: string): string | null {
+  const parsed = parseDiffFile(fileName);
+  if (!parsed) return null;
+  if (parsed.kind === 'ticket') return `ROWS-${parsed.name}`;
+  if (parsed.kind === 'pr') return `PR-${parsed.name}`;
+  return fileName;
+}
+
+/** Message that asks the bot to produce the diff, or null when the local open worked or the name is invalid. */
+export function fallbackMessage(fileName: string, result: OpenDiffResult): string | null {
+  const ref = diffRef(fileName);
+  if (!ref) return null;
+  const draft = parseDiffFile(fileName)?.kind === 'draft';
+  let reason: string;
+  switch (result.code) {
+    case OPEN_RESULT.MISSING:
+      reason = result.missing === 'backup' ? 'backup missing' : draft ? 'draft file missing' : 'proposed file missing';
+      break;
+    case OPEN_RESULT.NO_CLI:
+      reason = 'Cursor CLI not found';
+      break;
+    case OPEN_RESULT.LAUNCH_FAILED:
+      reason = 'Cursor launch failed';
+      break;
+    default:
+      return null;
+  }
+  return `/diff-tickets-and-pr-descriptions ${ref} (app: ${reason})`;
+}
+
+/** Returns a check that lets each key through at most once per window, measured from the first click. */
+export function createClickGate(windowMs: number) {
+  const last = new Map<string, number>();
+  return (key: string, now: number): boolean => {
+    const previous = last.get(key);
+    if (previous !== undefined && now - previous < windowMs) return false;
+    last.set(key, now);
+    return true;
+  };
+}
+
 export type TextPart = string | { fileName: string };
 
 /** Splits text into plain strings and recognized ticket/PR file names. */

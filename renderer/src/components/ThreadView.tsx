@@ -17,6 +17,7 @@ interface ThreadViewProps {
   onDraftChange: (text: string) => void;
   onAnswerDecision: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
+  onDiffFallback: (threadId: string, text: string) => void;
 }
 
 export function ThreadView({
@@ -29,6 +30,7 @@ export function ThreadView({
   onDraftChange: setInput,
   onAnswerDecision,
   onRetry,
+  onDiffFallback,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
   const listRef = useRef<HTMLDivElement>(null);
@@ -150,6 +152,7 @@ export function ThreadView({
                 showDelivered={msg.id === latestDeliveredId}
                 onAnswer={handleAnswer}
                 onRetry={onRetry}
+                onDiffFallback={onDiffFallback}
               />
             ))
           ) : (
@@ -241,10 +244,11 @@ interface MessageItemProps {
   message: Message;
   onAnswer: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
+  onDiffFallback: (threadId: string, text: string) => void;
   showDelivered: boolean;
 }
 
-function MessageItem({ message, showDelivered, onAnswer, onRetry }: MessageItemProps) {
+function MessageItem({ message, showDelivered, onAnswer, onRetry, onDiffFallback }: MessageItemProps) {
   const isBot = message.author === 'bot';
   const isDecision = message.kind === 'decision';
   const isFyi = message.kind === 'fyi';
@@ -269,7 +273,7 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry }: MessageItemP
         {isFyi && !isRead && <span className="message-kind-badge fyi">FYI</span>}
         <span className="message-time">{formatTime(message.createdAt)}</span>
       </div>
-      <MessageText text={message.text} />
+      <MessageText text={message.text} threadId={message.threadId} onDiffFallback={onDiffFallback} />
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
       {showDelivered && <div className="delivery">Delivered</div>}
       {message.delivery === 'failed' && (

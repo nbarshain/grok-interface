@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Link, Nodes, PhrasingContent, Root } from 'mdast';
-import { splitDiffFiles } from '../data/diffFiles';
+import { createClickGate, fallbackMessage, OPEN_RESULT, splitDiffFiles } from '../data/diffFiles';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
@@ -57,14 +57,31 @@ function DiffIcon() {
   );
 }
 
-export function MessageText({ text }: { text: string }) {
+const CLICK_DEBOUNCE_MS = 5000;
+const clickGate = createClickGate(CLICK_DEBOUNCE_MS);
+
+interface MessageTextProps {
+  text: string;
+  threadId: string;
+  /** Sends a message as Noah in the given thread; used when Cursor can't open the file locally. */
+  onDiffFallback?: (threadId: string, text: string) => void;
+}
+
+export function MessageText({ text, threadId, onDiffFallback }: MessageTextProps) {
   const [notice, setNotice] = useState<string | null>(null);
+  const fallbackRef = useRef(onDiffFallback);
+  fallbackRef.current = onDiffFallback;
 
   const components = useMemo<Components>(() => {
     const open = async (fileName: string) => {
+      if (!clickGate(`${threadId}\n${fileName}`, Date.now())) return;
       if (!window.grok?.openDiff) return setNotice('Opening files needs the desktop app.');
       const result = await window.grok.openDiff(fileName);
-      setNotice(result.notice ?? null);
+      if (result.code === OPEN_RESULT.OK) return setNotice(null);
+      const message = fallbackMessage(fileName, result);
+      if (!message || !fallbackRef.current) return setNotice('Not a ticket or PR file name.');
+      setNotice("Couldn't open it in Cursor here, so the bot was asked for the diff.");
+      fallbackRef.current(threadId, message);
     };
     return {
       a: ({ href, children, node }) => {
@@ -87,7 +104,7 @@ export function MessageText({ text }: { text: string }) {
       },
       img: ({ alt }) => <span>{alt}</span>,
     };
-  }, []);
+  }, [threadId]);
 
   return (
     <>

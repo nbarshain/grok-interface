@@ -99,9 +99,13 @@ These file names become clickable anywhere in a message, including inside inline
 | --- | --- |
 | `ticket-<name>-proposed-rewrite.md` | `cursor --diff ~/rows/grok/tickets/backups/ticket-<name>-current.md ~/rows/grok/tickets/proposed-versions/ticket-<name>-proposed-rewrite.md` |
 | `pr-<name>-body-proposed.md` | `cursor --diff ~/rows/grok/pr-descriptions/backups/pr-<name>-body-current.md ~/rows/grok/pr-descriptions/proposed-versions/pr-<name>-body-proposed.md` |
-| `ticket-draft-<name>.md` | `cursor ~/rows/grok/tickets/proposed-versions/ticket-draft-<name>.md` (new ticket, no backup) |
+| `ticket-draft-<name>.md` | `cursor ~/rows/grok/tickets/proposed-versions/ticket-draft-<name>.md` (new ticket, no backup by design) |
 
-The main process re-checks the name and builds the paths itself from those fixed folders, then starts Cursor detached, without a shell. If the backup is missing, the proposed file opens alone with a notice under the message. If the proposed file is missing, nothing runs and the notice names the missing path. The `cursor` command is looked up on `PATH`, then in `/Applications/Cursor.app/Contents/Resources/app/bin/cursor`, `/usr/local/bin/cursor` and `/opt/homebrew/bin/cursor`, since apps opened from Finder don't get your shell's `PATH`.
+The main process re-checks the name and builds the paths itself from those fixed folders, then starts Cursor detached, without a shell. When that works, nothing else happens and Chief of Staff isn't contacted.
+
+If it can't open locally (the backup or proposed file is missing, the `cursor` command isn't found, or it fails to start or exits with an error), the app sends a normal message as you in that thread, for example `/diff-tickets-and-pr-descriptions ROWS-4999 (app: backup missing)`. The reference is `ROWS-<name>` for tickets, `PR-<name>` for PR bodies, and the file name for drafts. The message doesn't count as answering open decisions and leaves your composer draft alone. Repeat clicks on the same link within 5 seconds are ignored, so a double click can't send it twice.
+
+The `cursor` command is looked up on `PATH`, then in `/Applications/Cursor.app/Contents/Resources/app/bin/cursor`, `/usr/local/bin/cursor` and `/opt/homebrew/bin/cursor`, since apps opened from Finder don't get your shell's `PATH`.
 
 ## Sending to Chief of Staff
 

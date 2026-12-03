@@ -7,6 +7,9 @@ const PATTERNS = [
   ['draft', /^ticket-draft-([A-Za-z0-9-]+)\.md$/],
 ];
 
+/** openDiff result codes; keep in sync with renderer/src/data/diffFiles.ts. Only OK means Cursor opened. */
+const OPEN_RESULT = { OK: 0, INVALID: 1, MISSING: 2, NO_CLI: 3, LAUNCH_FAILED: 4 };
+
 const CURSOR_FALLBACKS = [
   '/Applications/Cursor.app/Contents/Resources/app/bin/cursor',
   '/usr/local/bin/cursor',
@@ -60,4 +63,4 @@ function findCursorCli(pathEnv, isExecutable) {
   return [...fromPath, ...CURSOR_FALLBACKS].find(isExecutable) ?? null;
 }
 
-module.exports = { diffTarget, findCursorCli, CURSOR_FALLBACKS };
+module.exports = { diffTarget, findCursorCli, CURSOR_FALLBACKS, OPEN_RESULT };

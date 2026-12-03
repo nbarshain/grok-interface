@@ -1,3 +1,5 @@
+import type { OpenDiffResult } from './diffFiles';
+
 export interface Thread {
   id: string;
   title: string;
@@ -60,7 +62,7 @@ export interface GrokApi {
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
   onInboxUpdate: (callback: (update: StoredState) => void) => () => void;
-  openDiff: (fileName: string) => Promise<{ ok: boolean; notice?: string }>;
+  openDiff: (fileName: string) => Promise<OpenDiffResult>;
 }
 
 declare global {

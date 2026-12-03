@@ -1,9 +1,22 @@
 // Run: node scripts/check-diff-files.mjs
 import { createRequire } from 'node:module';
-import { parseDiffFile, splitDiffFiles } from '../renderer/src/data/diffFiles.ts';
+import {
+  OPEN_RESULT, createClickGate, diffRef, fallbackMessage, parseDiffFile, splitDiffFiles,
+} from '../renderer/src/data/diffFiles.ts';
 
 const require = createRequire(import.meta.url);
-const { diffTarget, findCursorCli, CURSOR_FALLBACKS } = require('../electron/diffTargets.js');
+const { diffTarget, findCursorCli, CURSOR_FALLBACKS, OPEN_RESULT: MAIN_RESULT } = require('../electron/diffTargets.js');
+
+const gate = createClickGate(5000);
+const gateRuns = [
+  gate('t1\npr-1-body-proposed.md', 0),
+  gate('t1\npr-1-body-proposed.md', 300),
+  gate('t1\npr-1-body-proposed.md', 4999),
+  gate('t1\nticket-1-proposed-rewrite.md', 400),
+  gate('t2\npr-1-body-proposed.md', 500),
+  gate('t1\npr-1-body-proposed.md', 5000),
+];
+const CMD = '/diff-tickets-and-pr-descriptions';
 
 const names = (text) => splitDiffFiles(text).filter((p) => typeof p !== 'string').map((p) => p.fileName);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -52,6 +65,21 @@ const cases = [
   ['cli: homebrew fallback', findCursorCli(undefined, (f) => f === '/opt/homebrew/bin/cursor'), '/opt/homebrew/bin/cursor'],
   ['cli: relative PATH entry ignored', findCursorCli('.:bin', () => true), CURSOR_FALLBACKS[0]],
   ['cli: none found', findCursorCli('/bin', () => false), null],
+  ['result codes match main, OK is the only 0', same(OPEN_RESULT, MAIN_RESULT) && new Set(Object.values(OPEN_RESULT)).size === 5 && OPEN_RESULT.OK === 0, true],
+  ['ref: ticket', diffRef('ticket-4999-proposed-rewrite.md'), 'ROWS-4999'],
+  ['ref: PR', diffRef('pr-1467-body-proposed.md'), 'PR-1467'],
+  ['ref: draft is the file name', diffRef('ticket-draft-ab1-export-widgets-to-csv.md'), 'ticket-draft-ab1-export-widgets-to-csv.md'],
+  ['ref: invalid', diffRef('../x.md'), null],
+  ['fallback: OK sends nothing', fallbackMessage('pr-1467-body-proposed.md', { code: OPEN_RESULT.OK }), null],
+  ['fallback: INVALID sends nothing', fallbackMessage('pr-1467-body-proposed.md', { code: OPEN_RESULT.INVALID }), null],
+  ['fallback: invalid name sends nothing', fallbackMessage('../x.md', { code: OPEN_RESULT.MISSING, missing: 'backup' }), null],
+  ['fallback: backup missing', fallbackMessage('ticket-4999-proposed-rewrite.md', { code: OPEN_RESULT.MISSING, missing: 'backup' }), `${CMD} ROWS-4999 (app: backup missing)`],
+  ['fallback: proposed missing', fallbackMessage('pr-1467-body-proposed.md', { code: OPEN_RESULT.MISSING, missing: 'proposed' }), `${CMD} PR-1467 (app: proposed file missing)`],
+  ['fallback: draft missing', fallbackMessage('ticket-draft-ab1-x.md', { code: OPEN_RESULT.MISSING, missing: 'proposed' }), `${CMD} ticket-draft-ab1-x.md (app: draft file missing)`],
+  ['fallback: no CLI', fallbackMessage('pr-1467-body-proposed.md', { code: OPEN_RESULT.NO_CLI }), `${CMD} PR-1467 (app: Cursor CLI not found)`],
+  ['fallback: launch failed', fallbackMessage('ticket-draft-ab1-x.md', { code: OPEN_RESULT.LAUNCH_FAILED }), `${CMD} ticket-draft-ab1-x.md (app: Cursor launch failed)`],
+  ['debounce: same link at 0, 300, 4999, then 5000 ms', [gateRuns[0], gateRuns[1], gateRuns[2], gateRuns[5]], [true, false, false, true]],
+  ['debounce: other link or thread not blocked', [gateRuns[3], gateRuns[4]], [true, true]],
 ];
 
 const samples = [

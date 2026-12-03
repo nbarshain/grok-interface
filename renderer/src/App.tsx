@@ -135,16 +135,13 @@ export function App() {
     }));
   };
 
-  const handleSendMessage = (text: string) => {
-    if (!state.selectedThreadId || !text.trim()) return;
-    setDraft(state.selectedThreadId, '');
-
+  const postMessage = (threadId: string, text: string, answersDecisions: boolean) => {
     const newMessage: Message = {
       id: `m${Date.now()}`,
-      threadId: state.selectedThreadId,
+      threadId,
       author: 'me',
       kind: 'chat',
-      text: text.trim(),
+      text,
       createdAt: Date.now(),
       status: { type: 'chat' },
     };
@@ -155,7 +152,8 @@ export function App() {
         ...prev.messages.map((m) => {
           // Mark all open decisions in this thread as answered (no specific choice)
           if (
-            m.threadId === state.selectedThreadId &&
+            answersDecisions &&
+            m.threadId === threadId &&
             m.kind === 'decision' &&
             m.status.type === 'decision' &&
             !m.status.answered
@@ -169,6 +167,15 @@ export function App() {
     }));
     void deliver(newMessage);
   };
+
+  const handleSendMessage = (text: string) => {
+    if (!state.selectedThreadId || !text.trim()) return;
+    setDraft(state.selectedThreadId, '');
+    postMessage(state.selectedThreadId, text.trim(), true);
+  };
+
+  // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
+  const handleDiffFallback = (threadId: string, text: string) => postMessage(threadId, text, false);
 
   const handleAnswerDecision = (messageId: string, picks: string[]) => {
     const decision = state.messages.find((m) => m.id === messageId);
@@ -279,6 +286,7 @@ export function App() {
         onDraftChange={(text) => state.selectedThreadId && setDraft(state.selectedThreadId, text)}
         onAnswerDecision={handleAnswerDecision}
         onRetry={handleRetry}
+        onDiffFallback={handleDiffFallback}
       />
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>

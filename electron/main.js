@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
-const { diffTarget, findCursorCli } = require('./diffTargets');
+const { diffTarget, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -289,50 +289,59 @@ function isExecutable(file) {
   }
 }
 
-/** @param {string} file */
-const tilde = (file) => (file.startsWith(os.homedir() + path.sep) ? '~' + file.slice(os.homedir().length) : file);
+/** The cursor CLI hands off to the app and exits quickly; one still running after this counts as launched. */
+const LAUNCH_WAIT_MS = 5000;
+
+/**
+ * @param {string} cli
+ * @param {string[]} args
+ * @returns {Promise<string | null>} error, or null once launched
+ */
+function launchDetached(cli, args) {
+  return new Promise((resolve) => {
+    const child = spawn(cli, args, { detached: true, stdio: 'ignore' });
+    const timer = setTimeout(() => resolve(null), LAUNCH_WAIT_MS);
+    const done = (/** @type {string | null} */ error) => {
+      clearTimeout(timer);
+      resolve(error);
+    };
+    child.once('error', (err) => done(err.message));
+    child.once('exit', (code, signal) => done(code === 0 ? null : `exited with ${code ?? signal}`));
+    child.unref();
+  });
+}
 
 /**
  * @param {unknown} fileName
- * @returns {Promise<{ ok: boolean, notice?: string }>}
+ * @returns {Promise<{ code: number, missing?: 'backup' | 'proposed' }>}
  */
 async function openDiff(fileName) {
   const target = diffTarget(fileName, os.homedir());
   if (!target) {
     console.log('[Electron] openDiff: rejected file name');
-    return { ok: false, notice: 'Not a ticket or PR file name.' };
+    return { code: OPEN_RESULT.INVALID };
   }
   if (!fs.existsSync(target.proposed)) {
     console.log(`[Electron] openDiff: missing ${target.proposed}`);
-    return { ok: false, notice: `File not found: ${tilde(target.proposed)}` };
+    return { code: OPEN_RESULT.MISSING, missing: 'proposed' };
+  }
+  if (target.current !== null && !fs.existsSync(target.current)) {
+    console.log(`[Electron] openDiff: missing ${target.current}`);
+    return { code: OPEN_RESULT.MISSING, missing: 'backup' };
   }
   const cli = findCursorCli(process.env.PATH, isExecutable);
   if (!cli) {
     console.log('[Electron] openDiff: cursor CLI not found');
-    return { ok: false, notice: "Cursor's command-line launcher wasn't found." };
+    return { code: OPEN_RESULT.NO_CLI };
   }
-  const current = target.current !== null && fs.existsSync(target.current) ? target.current : null;
-  const args = current ? ['--diff', current, target.proposed] : [target.proposed];
+  const args = target.current !== null ? ['--diff', target.current, target.proposed] : [target.proposed];
   console.log(`[Electron] openDiff: ${cli} ${args.join(' ')}`);
-  try {
-    await new Promise((resolve, reject) => {
-      const child = spawn(cli, args, { detached: true, stdio: 'ignore' });
-      child.once('spawn', resolve);
-      child.once('error', reject);
-      child.unref();
-    });
-  } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
+  const error = await launchDetached(cli, args);
+  if (error) {
     console.log(`[Electron] openDiff: launch failed: ${error}`);
-    return { ok: false, notice: `Couldn't start Cursor: ${error}` };
+    return { code: OPEN_RESULT.LAUNCH_FAILED };
   }
-  if (target.current !== null && !current) {
-    return {
-      ok: true,
-      notice: `No current version to compare against (${tilde(target.current)} is missing), so the proposed file opened alone.`,
-    };
-  }
-  return { ok: true };
+  return { code: OPEN_RESULT.OK };
 }
 
 function createWindow() {
