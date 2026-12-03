@@ -834,6 +834,63 @@ body {
   background: rgba(255, 255, 255, 0.08);
 }
 
+.decision-other {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.decision-other-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 19px;
+  outline: none;
+}
+
+.decision-other-input:focus {
+  border-color: var(--accent);
+}
+
+.decision-other-input::placeholder {
+  color: inherit;
+  opacity: 0.5;
+}
+
+.decision-other-send {
+  flex: none;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.decision-other-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.decision-other-send:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.decision-other-answer {
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .answered-in-reply {
   margin-top: 8px;
   color: var(--text-secondary);

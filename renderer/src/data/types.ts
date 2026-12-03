@@ -48,7 +48,7 @@ export type ThreadActivity = 'waiting' | BotStatus;
 
 export type MessageStatus = 
   | { type: 'fyi'; read: boolean }
-  | { type: 'decision'; answered: boolean; choice?: string; choices?: string[] }
+  | { type: 'decision'; answered: boolean; choice?: string; choices?: string[]; other?: string }
   | { type: 'chat' };
 
 export interface AppState {

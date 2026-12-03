@@ -198,18 +198,22 @@ export function App() {
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
   const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
 
-  const handleAnswerDecision = useStableCallback((messageId: string, picks: string[]) => {
+  const handleAnswerDecision = useStableCallback((messageId: string, picks: string[], other?: string) => {
     const decision = state.messages.find((m) => m.id === messageId);
-    if (!decision || !picks.length) return;
-    const answer = decision.multi ? formatMultiAnswer(decision.options ?? [], picks) : picks[0];
-    const status = decision.multi
-      ? { type: 'decision' as const, answered: true, choices: picks }
-      : { type: 'decision' as const, answered: true, choice: picks[0] };
+    if (!decision || (!picks.length && !other)) return;
+    const answer = other ?? (decision.multi ? formatMultiAnswer(decision.options ?? [], picks) : picks[0]);
+    const status = other
+      ? { type: 'decision' as const, answered: true, other }
+      : decision.multi
+        ? { type: 'decision' as const, answered: true, choices: picks }
+        : { type: 'decision' as const, answered: true, choice: picks[0] };
     setState((prev) => ({
       ...prev,
-      messages: prev.messages.map((m) =>
-        m.id === messageId && m.kind === 'decision' && m.status.type === 'decision' ? { ...m, status } : m,
-      ),
+      messages: prev.messages.map((m) => {
+        if (m.id !== messageId || m.kind !== 'decision' || m.status.type !== 'decision') return m;
+        const { notAddressed: _, ...rest } = m;
+        return { ...rest, status };
+      }),
     }));
 
     if (state.selectedThreadId) {

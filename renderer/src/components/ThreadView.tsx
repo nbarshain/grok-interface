@@ -22,7 +22,7 @@ interface ThreadViewProps {
   /** The open thread's saved draft; read when the thread opens, the composer owns it after that. */
   draft: string;
   onDraftChange: (threadId: string, text: string) => void;
-  onAnswerDecision: (messageId: string, picks: string[]) => void;
+  onAnswerDecision: (messageId: string, picks: string[], other?: string) => void;
   onRetry: (messageId: string) => void;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onDiffFallback: (threadId: string, text: string) => void;
@@ -116,9 +116,9 @@ export function ThreadView({
     window.setTimeout(() => el.classList.remove('message-flash'), FLASH_MS);
   });
 
-  const handleAnswer = useStableCallback((messageId: string, picks: string[]) => {
+  const handleAnswer = useStableCallback((messageId: string, picks: string[], other?: string) => {
     forceScrollRef.current = true;
-    onAnswerDecision(messageId, picks);
+    onAnswerDecision(messageId, picks, other);
   });
 
   const hasMessages = messages.length > 0;
@@ -343,7 +343,7 @@ function ThreadTitle({ thread, onRename }: ThreadTitleProps) {
 
 interface MessageItemProps {
   message: Message;
-  onAnswer: (messageId: string, picks: string[]) => void;
+  onAnswer: (messageId: string, picks: string[], other?: string) => void;
   onRetry: (messageId: string) => void;
   /** Manually flagged, or by the automatic rules. */
   notAddressed: boolean;
@@ -373,6 +373,11 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
   const choice = message.status.type === 'decision' ? message.status.choice : undefined;
   const choices = message.status.type === 'decision' ? message.status.choices : undefined;
   const [picked, setPicked] = useState<string[]>([]);
+  const [other, setOther] = useState('');
+  const otherAnswer = message.status.type === 'decision' ? message.status.other : undefined;
+  const sendOther = () => {
+    if (!isAnswered && other.trim()) onAnswer(message.id, [], other.trim());
+  };
   const isChosen = (option: string) => (isAnswered ? choice === option || !!choices?.includes(option) : picked.includes(option));
   const handleOption = (option: string) => {
     if (isAnswered) return;
@@ -447,7 +452,28 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
               Send{picked.length > 0 ? ` (${picked.length})` : ''}
             </button>
           )}
-          {isAnswered && !choice && !choices && (
+          {!isAnswered && (
+            <div className="decision-other">
+              <input
+                className="decision-other-input"
+                aria-label="Other answer"
+                placeholder="Other…"
+                value={other}
+                onChange={(e) => setOther(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    sendOther();
+                  }
+                }}
+              />
+              <button type="button" className="decision-other-send" disabled={!other.trim()} onClick={sendOther}>
+                Send
+              </button>
+            </div>
+          )}
+          {otherAnswer && <div className="decision-other-answer">✓ Other: {otherAnswer}</div>}
+          {isAnswered && !choice && !choices && !otherAnswer && (
             <div className="answered-in-reply">Answered in reply</div>
           )}
         </div>
