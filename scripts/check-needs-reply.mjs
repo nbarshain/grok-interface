@@ -1,9 +1,15 @@
 // Run: node scripts/check-needs-reply.mjs
-import { asksQuestion, needsAttention, needsReply } from '../renderer/src/data/needsReply.ts';
+import { asksQuestion, autoNotAddressed, isNotAddressed, needsReply, repliedAfter } from '../renderer/src/data/needsReply.ts';
 
 const bot = (text, extra = {}) => ({ author: 'bot', kind: 'fyi', text, ...extra });
 const chat = (text, extra = {}) => ({ author: 'bot', kind: 'chat', text, status: { type: 'chat' }, ...extra });
 const decision = (answered, extra = {}) => ({ author: 'bot', kind: 'decision', text: 'Pick one?', status: { type: 'decision', answered }, ...extra });
+
+const thread = [
+  { threadId: 't', author: 'me', createdAt: 20 },
+  { threadId: 't', author: 'bot', createdAt: 30 },
+  { threadId: 'v', author: 'me', createdAt: 40 },
+];
 
 const draftsWithQuestions = [
   'Here are three ticket drafts:',
@@ -42,17 +48,31 @@ const cases = [
   ['message from Noah with "?"', needsReply({ author: 'me', kind: 'chat', text: 'Is it done?' }), false],
   ['decision card (counted separately)', needsReply(bot('Ship it?', { kind: 'decision' })), false],
   ['asksQuestion on empty text', asksQuestion(''), false],
-  // needsAttention(message, repliedAfter)
-  ['question, no reply yet → counts', needsAttention(chat('Ship it?'), false), true],
-  ['question, Noah replied → cleared', needsAttention(chat('Ship it?'), true), false],
-  ['flagged FYI, no question → counts', needsAttention(chat('Build passed.', { notAddressed: true }), false), true],
-  ['flagged, Noah replied → still counts', needsAttention(chat('Build passed.', { notAddressed: true }), true), true],
-  ['flagged question after reply → still counts', needsAttention(chat('Ship it?', { notAddressed: true }), true), true],
-  ['unflagged (false) after reply → cleared', needsAttention(chat('Ship it?', { notAddressed: false }), true), false],
-  ['open decision → counts', needsAttention(decision(false), true), true],
-  ['answered decision → cleared', needsAttention(decision(true), false), false],
-  ['answered decision, flagged → counts', needsAttention(decision(true, { notAddressed: true }), false), true],
-  ['flag on Noah\'s own message ignored', needsAttention({ author: 'me', kind: 'chat', text: 'x', status: { type: 'chat' }, notAddressed: true }, false), false],
+  // isNotAddressed(message, repliedAfter): shown as not addressed and counted once
+  ['question, no reply yet → counts', isNotAddressed(chat('Ship it?'), false), true],
+  ['question, Noah replied → cleared', isNotAddressed(chat('Ship it?'), true), false],
+  ['flagged FYI, no question → counts', isNotAddressed(chat('Build passed.', { notAddressed: true }), false), true],
+  ['flagged, Noah replied → still counts', isNotAddressed(chat('Build passed.', { notAddressed: true }), true), true],
+  ['flagged question after reply → still counts', isNotAddressed(chat('Ship it?', { notAddressed: true }), true), true],
+  ['unflagged (false) after reply → cleared', isNotAddressed(chat('Ship it?', { notAddressed: false }), true), false],
+  ['open decision → counts', isNotAddressed(decision(false), true), true],
+  ['answered decision → cleared', isNotAddressed(decision(true), false), false],
+  ['answered decision, flagged → counts', isNotAddressed(decision(true, { notAddressed: true }), false), true],
+  ['flag on Noah\'s own message ignored', isNotAddressed({ author: 'me', kind: 'chat', text: 'x', status: { type: 'chat' }, notAddressed: true }, false), false],
+  ['plain FYI is never auto', isNotAddressed(chat('Build passed.'), false), false],
+  ['needs_reply flag is auto', isNotAddressed(chat('Pick a widget.', { needsReply: true }), false), true],
+  ['Mark addressed early on an auto question', isNotAddressed(chat('Ship it?', { markedAddressed: true }), false), false],
+  ['Mark addressed early on an open decision', isNotAddressed(decision(false, { markedAddressed: true }), false), false],
+  ['manual flag wins over an old dismissal', isNotAddressed(chat('Ship it?', { markedAddressed: true, notAddressed: true }), true), true],
+  ['auto + manual on one message is one state', isNotAddressed(chat('Ship it?', { notAddressed: true }), false), true],
+  ['autoNotAddressed ignores the manual flag', autoNotAddressed(chat('Build passed.', { notAddressed: true }), false), false],
+  ['autoNotAddressed: question, no reply', autoNotAddressed(chat('Ship it?'), false), true],
+  ['autoNotAddressed: Noah\'s message', autoNotAddressed({ author: 'me', kind: 'chat', text: 'Ship it?', status: { type: 'chat' } }, false), false],
+  // repliedAfter
+  ['later message from Noah', repliedAfter(thread, { threadId: 't', createdAt: 10 }), true],
+  ['Noah only wrote earlier', repliedAfter(thread, { threadId: 't', createdAt: 25 }), false],
+  ['same-time message is not after', repliedAfter(thread, { threadId: 't', createdAt: 20 }), false],
+  ['other thread\'s messages ignored', repliedAfter(thread, { threadId: 'u', createdAt: 0 }), false],
 ];
 
 let failures = 0;

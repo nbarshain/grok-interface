@@ -5,9 +5,13 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 ## What it does
 
 - Two-pane layout: thread queue on the left, conversation on the right
-- Threads that need you appear first under "Needs attention" with a count badge: open decisions, plus bot messages that ask you something (flagged with `needs_reply`, or with a line ending in `?` outside code). A question stops counting once you send any message later in that thread; opening the thread doesn't clear it
-- Mark any bot message "Not addressed" (hover bar next to Reply, or right-click) to come back to it later. It shows an amber "Not addressed" pill and its own bubble colors, and counts toward needs attention (thread badge, "N open", Dock badge) until you choose "Mark addressed"; sending a message does not clear it. A message counts once even if it is also a question or open decision, and a flagged question keeps counting after your reply. The thread header shows "N not addressed"; click it to jump to each flagged message in turn
-- Between the sidebar and the conversation, a "Not addressed" panel lists a card (sender, time, first lines of the message) for each flagged message in the open thread, oldest first; other threads' flags never show there. Click a card to jump to and highlight the message; right-click it for Reply or Mark addressed. A card marked addressed (from the panel or the message) stays for 5 seconds, dimmed with a ✓, then fades out; flagging it again within those 5 seconds keeps it. The toggle at its top left collapses the panel to a narrow rail with the toggle and the open count; the collapsed state is saved in localStorage
+- Threads that need you appear first under "Needs attention" with a count badge: the number of "Not addressed" messages in the thread. Opening the thread doesn't clear it
+- "Not addressed" bot messages show an amber pill and their own bubble colors, and count once each toward needs attention (thread badge, "N open", Dock badge). A message is not addressed when either:
+  - Automatically: it's an open decision (until answered), or it asks you something (`needs_reply`, or a line ending in `?` outside code) and you haven't sent a message later in that thread. Your next message in the thread addresses it; nothing is written to the message for this
+  - Manually: you chose "Mark not addressed" (hover bar next to Reply, or right-click). It stays until you choose "Mark addressed", even after you reply
+  - "Mark addressed" also works on automatic ones: it's saved on the message (`markedAddressed`) and the automatic rules stop applying to it. Marking it not addressed again clears that. A message that is both automatic and manual counts once
+  - The thread header shows "N not addressed"; click it to jump to each one in turn
+- Between the sidebar and the conversation, a "Not addressed" panel lists a card for each not addressed message in the open thread, oldest first; other threads' messages never show there. A card is the sender and time above a bubble with the message's first lines, in the same colors, shape and font as the message's bubble. Click a card to jump to and highlight the message; right-click it for Reply or Mark addressed. A card that becomes addressed (marked from the panel or the message, or by your reply) stays for 5 seconds, dimmed with a ✓, then fades out; flagging it again within those 5 seconds keeps it. The toggle at its top left collapses the panel to a narrow rail: the toggle at the top and the title with the open count, reading bottom to top; the collapsed state is saved in localStorage
 - Click a thread to view its messages; click the title at the top of the thread to rename it
 - Delete a discussion that has no messages with the × on its sidebar row or the Delete button in its header; threads with messages can't be deleted
 - Create new discussions with the "New discussion" button
@@ -164,7 +168,7 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 
 **Thread**: id, title, createdAt, named? (true once you rename it; inbox titles then leave it alone), markedUnread? (set by "Mark as unread", removed when you open the thread)
 
-**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field), replyTo? ({ id, from, text } of the message you answered), notAddressed? (true while you have a bot message marked "Not addressed")
+**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field), replyTo? ({ id, from, text } of the message you answered), notAddressed? (true while you have a bot message marked "Not addressed"), markedAddressed? (true after "Mark addressed"; the automatic not-addressed rules skip it)
 
 **Status**:
 - FYI: `{type: 'fyi', read: boolean}`

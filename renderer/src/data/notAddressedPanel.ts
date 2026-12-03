@@ -1,4 +1,5 @@
 import type { Message } from './types';
+import { isNotAddressed, repliedAfter } from './needsReply.ts';
 
 /** How long a card stays, marked addressed, before it fades out. */
 export const ADDRESSED_LINGER_MS = 5000;
@@ -12,20 +13,24 @@ export interface PanelItem {
   addressed: boolean;
 }
 
-type PanelFields = Pick<Message, 'id' | 'threadId' | 'author' | 'notAddressed' | 'createdAt'>;
+type PanelFields = Pick<Message, 'id' | 'threadId' | 'author' | 'kind' | 'text' | 'needsReply' | 'status' | 'notAddressed' | 'markedAddressed' | 'createdAt'>;
 
-const isFlagged = (m: PanelFields) => m.author === 'bot' && m.notAddressed === true;
-
-/** Flagged bot messages in this thread only, plus recently addressed ones still lingering; oldest first. */
-export function panelItems<M extends PanelFields>(messages: M[], threadId: string | null, lingering: ReadonlySet<string>): { message: M; addressed: boolean }[] {
-  return messages
-    .filter((m) => m.threadId === threadId && m.author === 'bot' && (isFlagged(m) || lingering.has(m.id)))
-    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-    .map((message) => ({ message, addressed: !isFlagged(message) }));
+/** Not addressed messages in this thread only (manual or automatic). */
+export function flaggedIds(messages: PanelFields[], threadId: string | null): Set<string> {
+  return new Set(messages.filter((m) => m.threadId === threadId && isNotAddressed(m, repliedAfter(messages, m))).map((m) => m.id));
 }
 
-export function flaggedIds(messages: PanelFields[], threadId: string | null): Set<string> {
-  return new Set(messages.filter((m) => m.threadId === threadId && isFlagged(m)).map((m) => m.id));
+/** The thread's not addressed messages, plus recently addressed ones still lingering; oldest first. */
+export function panelItems<M extends Pick<Message, 'id' | 'threadId' | 'author' | 'createdAt'>>(
+  messages: M[],
+  threadId: string | null,
+  flagged: ReadonlySet<string>,
+  lingering: ReadonlySet<string>,
+): { message: M; addressed: boolean }[] {
+  return messages
+    .filter((m) => m.threadId === threadId && m.author === 'bot' && (flagged.has(m.id) || lingering.has(m.id)))
+    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+    .map((message) => ({ message, addressed: !flagged.has(message.id) }));
 }
 
 /** Ids that were flagged before and aren't now, i.e. were just marked addressed (or deleted). */

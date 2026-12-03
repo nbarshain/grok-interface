@@ -30,6 +30,8 @@ export interface Message {
   replyTo?: ReplyRef;
   /** Noah flagged this bot message as not addressed yet; only he can clear it. */
   notAddressed?: boolean;
+  /** Noah chose "Mark addressed" on this bot message; the automatic not-addressed rules no longer apply to it. */
+  markedAddressed?: boolean;
 }
 
 export interface ReplyRef {

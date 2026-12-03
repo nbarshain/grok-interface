@@ -81,7 +81,7 @@ export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNo
     setCollapsed(!collapsed);
   };
 
-  const items = panelItems(messages, threadId, new Set(lingering.keys()));
+  const items = panelItems(messages, threadId, flagged, new Set(lingering.keys()));
 
   return (
     <aside className={`na-panel${collapsed ? ' collapsed' : ''}`} aria-label="Not addressed messages">
@@ -105,8 +105,10 @@ export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNo
             />
           </svg>
         </button>
-        {!collapsed && <span className="na-panel-title">Not addressed</span>}
-        {flagged.size > 0 && <span className="na-count">{flagged.size}</span>}
+        <span className="na-panel-label">
+          <span className="na-panel-title">Not addressed</span>
+          {flagged.size > 0 && <span className="na-count">{flagged.size}</span>}
+        </span>
       </div>
       {!collapsed && (
         <div className="na-list">
@@ -129,7 +131,9 @@ export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNo
                 <span className="na-card-from">{message.from || 'Bot'}</span>
                 <span className="na-card-time">{formatMessageTime(message.createdAt)}</span>
               </span>
-              <span className="na-card-text">{previewLines(message.text, 3).join('\n')}</span>
+              <span className="na-card-text">
+                <span className="na-card-clamp">{previewLines(message.text, 3).join('\n')}</span>
+              </span>
             </button>
           ))}
         </div>

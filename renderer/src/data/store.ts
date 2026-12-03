@@ -1,4 +1,4 @@
-import { needsAttention } from './needsReply';
+import { isNotAddressed, repliedAfter } from './needsReply';
 import type { Thread, Message, AppState } from './types';
 
 function createMessage(
@@ -103,12 +103,9 @@ export function getThreadMessages(state: AppState, threadId: string): Message[] 
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 
-const repliedAfter = (state: AppState, m: Message) =>
-  state.messages.some((r) => r.threadId === m.threadId && r.author === 'me' && r.createdAt > m.createdAt);
+const counts = (state: AppState, m: Message) => isNotAddressed(m, repliedAfter(state.messages, m));
 
-const counts = (state: AppState, m: Message) => needsAttention(m, repliedAfter(state, m));
-
-/** Open decisions, unanswered bot questions and "not addressed" flags in one thread. */
+/** Messages that are "not addressed" (manually flagged, or by the automatic rules) in one thread. */
 export function getAttentionCount(state: AppState, threadId: string): number {
   return state.messages.filter((m) => m.threadId === threadId && counts(state, m)).length;
 }

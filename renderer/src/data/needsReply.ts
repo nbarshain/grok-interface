@@ -14,16 +14,32 @@ export function needsReply(message: Pick<Message, 'author' | 'kind' | 'text' | '
   return message.needsReply === true || asksQuestion(message.text);
 }
 
-type AttentionFields = Pick<Message, 'author' | 'kind' | 'text' | 'needsReply' | 'status' | 'notAddressed'>;
+/** Noah sent a message in the thread after this one. */
+export function repliedAfter(messages: Pick<Message, 'threadId' | 'author' | 'createdAt'>[], message: Pick<Message, 'threadId' | 'createdAt'>): boolean {
+  return messages.some((r) => r.threadId === message.threadId && r.author === 'me' && r.createdAt > message.createdAt);
+}
+
+type AutoFields = Pick<Message, 'author' | 'kind' | 'text' | 'needsReply' | 'status'>;
+type NotAddressedFields = AutoFields & Pick<Message, 'notAddressed' | 'markedAddressed'>;
 
 /**
- * Whether one message counts toward needs attention; a message never counts twice.
- * - Noah's "not addressed" flag on a bot message: counts until he unmarks it, even after he replies.
- * - Open decision: counts until answered.
- * - Bot question (needs_reply or a "?" line): counts until Noah sends anything later in the thread.
+ * The automatic rules:
+ * - Open decision: until answered.
+ * - Bot question (needs_reply or a "?" line): until Noah sends anything later in the thread.
  */
-export function needsAttention(message: AttentionFields, repliedAfter: boolean): boolean {
-  if (message.author === 'bot' && message.notAddressed === true) return true;
+export function autoNotAddressed(message: AutoFields, repliedAfter: boolean): boolean {
+  if (message.author !== 'bot') return false;
   if (message.kind === 'decision') return message.status.type === 'decision' && !message.status.answered;
   return !repliedAfter && needsReply(message);
+}
+
+/**
+ * "Not addressed" (pill, flagged colors, panel card), and counts once toward needs attention.
+ * - Noah's manual flag: until he unmarks it, even after he replies.
+ * - Otherwise the automatic rules, unless he marked it addressed early (markedAddressed).
+ */
+export function isNotAddressed(message: NotAddressedFields, repliedAfter: boolean): boolean {
+  if (message.author !== 'bot') return false;
+  if (message.notAddressed === true) return true;
+  return message.markedAddressed !== true && autoNotAddressed(message, repliedAfter);
 }

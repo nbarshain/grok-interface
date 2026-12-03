@@ -227,8 +227,8 @@ export function App() {
       ...prev,
       messages: prev.messages.map((m) => {
         if (m.id !== messageId) return m;
-        const { notAddressed: _, ...rest } = m;
-        return flagged ? { ...rest, notAddressed: true } : rest;
+        const { notAddressed: _, markedAddressed: __, ...rest } = m;
+        return flagged ? { ...rest, notAddressed: true } : { ...rest, markedAddressed: true };
       }),
     }));
   };

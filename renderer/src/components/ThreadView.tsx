@@ -5,6 +5,7 @@ import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 import { MessageText } from './MessageText';
 import { formatMessageTime } from '../data/formatThreadTime';
 import { NotAddressedPanel } from './NotAddressedPanel';
+import { flaggedIds } from '../data/notAddressedPanel';
 import { optionLetter } from '../data/decisions';
 import { listContinuation } from '../data/listContinuation';
 
@@ -159,7 +160,8 @@ export function ThreadView({
 
   const hasMessages = messages.length > 0;
   const latestDeliveredId = messages.filter((m) => m.author === 'me' && m.delivery === 'sent').pop()?.id;
-  const flagged = messages.filter((m) => m.author === 'bot' && m.notAddressed);
+  const flaggedSet = flaggedIds(messages, threadId);
+  const flagged = messages.filter((m) => flaggedSet.has(m.id));
   const jumpToNextFlag = () => {
     const target = flagged[nextFlagRef.current % flagged.length];
     nextFlagRef.current += 1;
@@ -197,6 +199,7 @@ export function ThreadView({
                   showDelivered={msg.id === latestDeliveredId}
                   onAnswer={handleAnswer}
                   onRetry={onRetry}
+                  notAddressed={flaggedSet.has(msg.id)}
                   onSetNotAddressed={onSetNotAddressed}
                   onDiffFallback={onDiffFallback}
                   onReply={startReply}
@@ -304,6 +307,8 @@ interface MessageItemProps {
   message: Message;
   onAnswer: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
+  /** Manually flagged, or by the automatic rules. */
+  notAddressed: boolean;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onDiffFallback: (threadId: string, text: string) => void;
   onReply: (message: Message) => void;
@@ -311,11 +316,10 @@ interface MessageItemProps {
   showDelivered: boolean;
 }
 
-function MessageItem({ message, showDelivered, onAnswer, onRetry, onSetNotAddressed, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
+function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
-  const flagged = isBot && message.notAddressed === true;
   const toggleFlag = () => onSetNotAddressed(message.id, !flagged);
   const flagLabel = flagged ? 'Mark addressed' : 'Mark not addressed';
   const menuItems = [
