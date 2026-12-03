@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Link, Nodes, PhrasingContent, Root } from 'mdast';
 import type { Element, Root as HastRoot } from 'hast';
 import { createClickGate, fallbackMessage, OPEN_RESULT, splitDiffFiles } from '../data/diffFiles';
 import { isMarkdownFile, type MarkdownDoc } from '../data/markdownDrawer';
+import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
@@ -105,6 +106,8 @@ interface MessageTextProps {
 
 export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: MessageTextProps) {
   const [notice, setNotice] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ fileName: string; at: MenuPosition } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const fallbackRef = useRef(onDiffFallback);
   fallbackRef.current = onDiffFallback;
   const openMarkdownRef = useRef(onOpenMarkdown);
@@ -127,7 +130,17 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
         const fileName = node?.properties?.dataDiffFile;
         if (typeof fileName === 'string') {
           return (
-            <button type="button" className="diff-link" title={`Open ${fileName}`} onClick={() => open(fileName)}>
+            <button
+              type="button"
+              className="diff-link"
+              title={`Open ${fileName}`}
+              onClick={() => open(fileName)}
+              // Stops the message's own Reply menu from opening too.
+              onContextMenu={(e) => {
+                e.stopPropagation();
+                setMenu({ fileName, at: menuPosition(e, 1) });
+              }}
+            >
               <DiffIcon />
               {children}
             </button>
@@ -152,6 +165,13 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
           {text}
         </Markdown>
       </div>
+      {menu && (
+        <ContextMenu
+          at={menu.at}
+          onClose={closeMenu}
+          items={[{ label: 'Open diff in Cursor', onSelect: () => void openInCursor(menu.fileName, threadId, fallbackRef.current, setNotice) }]}
+        />
+      )}
       {notice && (
         <div className="inline-notice" role="status">
           <span>{notice}</span>
