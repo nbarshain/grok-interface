@@ -1,5 +1,8 @@
+import { useMemo, useState } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import type { Link, Nodes, PhrasingContent, Root } from 'mdast';
+import { splitDiffFiles } from '../data/diffFiles';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
@@ -12,24 +15,95 @@ export function safeUrl(url: string): string {
   }
 }
 
-const components: Components = {
-  a: ({ href, children }) =>
-    href ? (
-      <a href={href} target="_blank" rel="noreferrer" title={href}>
-        {children}
-      </a>
-    ) : (
-      <span>{children}</span>
-    ),
-  img: ({ alt }) => <span>{alt}</span>,
-};
+const diffLink = (fileName: string, child: PhrasingContent): Link => ({
+  type: 'link',
+  url: '',
+  children: [child],
+  data: { hProperties: { dataDiffFile: fileName } },
+});
+
+/** Turns ticket/PR file names in text and inline code into local diff links. */
+function remarkDiffFiles() {
+  const visit = (node: Nodes) => {
+    if (!('children' in node) || node.type === 'link' || node.type === 'linkReference') return;
+    const children: Nodes[] = [];
+    for (const child of node.children as Nodes[]) {
+      if (child.type === 'text' || child.type === 'inlineCode') {
+        for (const part of splitDiffFiles(child.value)) {
+          const leaf = { type: child.type, value: typeof part === 'string' ? part : part.fileName };
+          children.push(typeof part === 'string' ? leaf : diffLink(part.fileName, leaf));
+        }
+      } else {
+        visit(child);
+        children.push(child);
+      }
+    }
+    (node as { children: Nodes[] }).children = children;
+  };
+  return (tree: Root) => visit(tree);
+}
+
+function DiffIcon() {
+  return (
+    <svg className="diff-link-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+      <path
+        d="M4 1.5h5.5L13 5v9.5H4z M9.5 1.5V5H13 M6.5 8h4 M8.5 6v4 M6.5 12h4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function MessageText({ text }: { text: string }) {
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const components = useMemo<Components>(() => {
+    const open = async (fileName: string) => {
+      if (!window.grok?.openDiff) return setNotice('Opening files needs the desktop app.');
+      const result = await window.grok.openDiff(fileName);
+      setNotice(result.notice ?? null);
+    };
+    return {
+      a: ({ href, children, node }) => {
+        const fileName = node?.properties?.dataDiffFile;
+        if (typeof fileName === 'string') {
+          return (
+            <button type="button" className="diff-link" title={`Open ${fileName} in Cursor`} onClick={() => open(fileName)}>
+              <DiffIcon />
+              {children}
+            </button>
+          );
+        }
+        return href ? (
+          <a href={href} target="_blank" rel="noreferrer" title={href}>
+            {children}
+          </a>
+        ) : (
+          <span>{children}</span>
+        );
+      },
+      img: ({ alt }) => <span>{alt}</span>,
+    };
+  }, []);
+
   return (
-    <div className="message-text">
-      <Markdown remarkPlugins={[remarkGfm]} skipHtml urlTransform={safeUrl} components={components}>
-        {text}
-      </Markdown>
-    </div>
+    <>
+      <div className="message-text">
+        <Markdown remarkPlugins={[remarkGfm, remarkDiffFiles]} skipHtml urlTransform={safeUrl} components={components}>
+          {text}
+        </Markdown>
+      </div>
+      {notice && (
+        <div className="inline-notice" role="status">
+          <span>{notice}</span>
+          <button type="button" className="inline-notice-close" aria-label="Dismiss" onClick={() => setNotice(null)}>
+            ×
+          </button>
+        </div>
+      )}
+    </>
   );
 }

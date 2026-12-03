@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {object} payload */
   sendToBot: (payload) => ipcRenderer.invoke('send-to-bot', payload),
 
+  /** @param {string} fileName bare ticket or PR file name; main re-validates it */
+  openDiff: (fileName) => ipcRenderer.invoke('open-diff', fileName),
+
   /** @param {(update: object) => void} callback */
   onInboxUpdate: (callback) => {
     /** @param {unknown} _event @param {object} update */

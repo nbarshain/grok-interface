@@ -15,6 +15,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Each thread keeps its own unsent composer text (shown as "Draft" in the sidebar); drafts survive restarts and clear when sent. They're kept in the app's localStorage, not `store.json`, and are never sent to Chief of Staff
 - An hourglass on a thread row means your last message was sent and the bot hasn't replied yet
 - Message text is rendered as Markdown (links, bold, italics, code, lists); raw HTML is dropped. Only http, https and mailto links are clickable, and they open in your default browser, never inside the app
+- Ticket and PR file names in messages (dashed underline with a file icon) open in Cursor; see [Opening proposed files in Cursor](#opening-proposed-files-in-cursor)
 - FYI messages automatically mark as read when you open their thread
 - Dock/taskbar badge shows the total that needs attention
 
@@ -67,7 +68,8 @@ npm run build:renderer
 
 ```
 electron/           Electron main process
-  main.js           Window, dock badge, store, config, webhook POST, inbox watcher
+  main.js           Window, dock badge, store, config, webhook POST, inbox watcher, open in Cursor
+  diffTargets.js    File-name validation and paths for opening proposed files in Cursor
   preload.js        window.grok bridge
 renderer/           React + Vite renderer
   src/
@@ -88,6 +90,18 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 | `inbox/rejected/` | Inbox files that failed validation |
 
 To reset threads and messages, quit the app and delete `store.json`; on first launch without it the app shows sample data. The webhook key is only stored in `config.json` (file mode 600). It is never logged or sent to the renderer.
+
+## Opening proposed files in Cursor
+
+These file names become clickable anywhere in a message, including inside inline code and after a folder such as `proposed-versions/` (`<name>` is letters, digits and dashes):
+
+| File name | Click opens |
+| --- | --- |
+| `ticket-<name>-proposed-rewrite.md` | `cursor --diff ~/rows/grok/tickets/backups/ticket-<name>-current.md ~/rows/grok/tickets/proposed-versions/ticket-<name>-proposed-rewrite.md` |
+| `pr-<name>-body-proposed.md` | `cursor --diff ~/rows/grok/pr-descriptions/backups/pr-<name>-body-current.md ~/rows/grok/pr-descriptions/proposed-versions/pr-<name>-body-proposed.md` |
+| `ticket-draft-<name>.md` | `cursor ~/rows/grok/tickets/proposed-versions/ticket-draft-<name>.md` (new ticket, no backup) |
+
+The main process re-checks the name and builds the paths itself from those fixed folders, then starts Cursor detached, without a shell. If the backup is missing, the proposed file opens alone with a notice under the message. If the proposed file is missing, nothing runs and the notice names the missing path. The `cursor` command is looked up on `PATH`, then in `/Applications/Cursor.app/Contents/Resources/app/bin/cursor`, `/usr/local/bin/cursor` and `/opt/homebrew/bin/cursor`, since apps opened from Finder don't get your shell's `PATH`.
 
 ## Sending to Chief of Staff
 

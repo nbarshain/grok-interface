@@ -1,6 +1,9 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const { spawn } = require('child_process');
+const { diffTarget, findCursorCli } = require('./diffTargets');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -276,6 +279,62 @@ function openExternalLink(url) {
   shell.openExternal(url).catch((err) => console.error('[Electron] openExternal failed:', err.message));
 }
 
+/** @param {string} file */
+function isExecutable(file) {
+  try {
+    fs.accessSync(file, fs.constants.X_OK);
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** @param {string} file */
+const tilde = (file) => (file.startsWith(os.homedir() + path.sep) ? '~' + file.slice(os.homedir().length) : file);
+
+/**
+ * @param {unknown} fileName
+ * @returns {Promise<{ ok: boolean, notice?: string }>}
+ */
+async function openDiff(fileName) {
+  const target = diffTarget(fileName, os.homedir());
+  if (!target) {
+    console.log('[Electron] openDiff: rejected file name');
+    return { ok: false, notice: 'Not a ticket or PR file name.' };
+  }
+  if (!fs.existsSync(target.proposed)) {
+    console.log(`[Electron] openDiff: missing ${target.proposed}`);
+    return { ok: false, notice: `File not found: ${tilde(target.proposed)}` };
+  }
+  const cli = findCursorCli(process.env.PATH, isExecutable);
+  if (!cli) {
+    console.log('[Electron] openDiff: cursor CLI not found');
+    return { ok: false, notice: "Cursor's command-line launcher wasn't found." };
+  }
+  const current = target.current !== null && fs.existsSync(target.current) ? target.current : null;
+  const args = current ? ['--diff', current, target.proposed] : [target.proposed];
+  console.log(`[Electron] openDiff: ${cli} ${args.join(' ')}`);
+  try {
+    await new Promise((resolve, reject) => {
+      const child = spawn(cli, args, { detached: true, stdio: 'ignore' });
+      child.once('spawn', resolve);
+      child.once('error', reject);
+      child.unref();
+    });
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    console.log(`[Electron] openDiff: launch failed: ${error}`);
+    return { ok: false, notice: `Couldn't start Cursor: ${error}` };
+  }
+  if (target.current !== null && !current) {
+    return {
+      ok: true,
+      notice: `No current version to compare against (${tilde(target.current)} is missing), so the proposed file opened alone.`,
+    };
+  }
+  return { ok: true };
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280,
@@ -358,6 +417,8 @@ function start() {
   });
 
   ipcMain.handle('send-to-bot', (_event, payload) => sendToBot(payload));
+
+  ipcMain.handle('open-diff', (_event, fileName) => openDiff(fileName));
 
   app.whenReady().then(() => {
     loadStore();
