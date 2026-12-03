@@ -36,6 +36,7 @@ import {
   type MarkdownDoc,
   type SaverState,
 } from '../data/markdownDrawer';
+import { createCodec } from '../data/issueTags';
 import { openInCursor, type DiffFallback } from './MessageText';
 import { useStableCallback } from '../useStableCallback';
 
@@ -203,6 +204,7 @@ interface RichEditorProps {
 
 // Memoized so save status updates don't re-render the editor; it only reads `text` on mount.
 const RichEditor = memo(function RichEditor({ text, onChange, onNormalize, onParseError }: RichEditorProps) {
+  const codec = useMemo(() => createCodec(text), []);
   const plugins = useMemo(
     () => [
       headingsPlugin({ allowedHeadingLevels: [1, 2, 3, 4] }),
@@ -240,10 +242,10 @@ const RichEditor = memo(function RichEditor({ text, onChange, onNormalize, onPar
     <MDXEditor
       className="dark-theme mdxeditor-full-height markdown-editor"
       contentEditableClassName="markdown-editor-content"
-      markdown={text}
+      markdown={codec.markdown}
       plugins={plugins}
       toMarkdownOptions={TO_MARKDOWN}
-      onChange={(markdown, normalize) => (normalize ? onNormalize(markdown) : onChange(markdown))}
+      onChange={(markdown, normalize) => (normalize ? onNormalize : onChange)(codec.decode(markdown))}
       onError={onParseError}
     />
   );
