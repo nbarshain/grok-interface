@@ -201,11 +201,7 @@ export function ThreadView({
         <div className="reply-chip">
           <div className="reply-chip-body">
             <span className="reply-chip-from">Replying to {replyTo.from}</span>
-            {previewLines(replyTo.text).map((line, i) => (
-              <span key={i} className="reply-chip-line">
-                {line}
-              </span>
-            ))}
+            <span className="reply-chip-text">{previewLines(replyTo.text).join('\n')}</span>
           </div>
           <button type="button" className="reply-chip-cancel" aria-label="Cancel reply" title="Cancel reply" onClick={() => setReplyTo(null)}>
             ×
@@ -330,11 +326,7 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry, onDiffFallback
       {message.replyTo && (
         <button type="button" className="message-quote" title="Show the original message" onClick={() => onJumpTo(message.replyTo!.id)}>
           <span className="message-quote-from">{message.replyTo.from}</span>
-          {previewLines(message.replyTo.text).map((line, i) => (
-            <span key={i} className="message-quote-line">
-              {line}
-            </span>
-          ))}
+          <span className="message-quote-text">{previewLines(message.replyTo.text, 3).join('\n')}</span>
         </button>
       )}
       <MessageText text={message.text} threadId={message.threadId} onDiffFallback={onDiffFallback} />

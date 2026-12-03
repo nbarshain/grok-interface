@@ -16,9 +16,17 @@ export function replyRef(message: Pick<Message, 'id' | 'author' | 'from' | 'text
 
 const contentLines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean);
 
-/** First lines that have content, for the composer chip and the quote above a sent reply. */
+const plainLine = (line: string) =>
+  line
+    .replace(/^#{1,6}(?:\s+|$)/, '')
+    .replace(/^>\s?/, '')
+    .replace(/^(?:[-*+]|\d+[.)])(?:\s+|$)/, '')
+    .replace(/\*\*|__|`/g, '')
+    .trim();
+
+/** First lines with content, markdown markers removed, for the composer chip and the quote on a sent reply. */
 export function previewLines(text: string, count = 2): string[] {
-  return contentLines(text).slice(0, count);
+  return contentLines(text).map(plainLine).filter(Boolean).slice(0, count);
 }
 
 /** Markdown quote of the first few lines, so a receiver that ignores reply_to still sees the context. */
