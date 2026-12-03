@@ -71,6 +71,20 @@ function shorten(text: string): string {
  * bot writes sub-bullets without indenting them. "?" in code and link URLs doesn't count.
  */
 export function questionItems(text: string): QuestionItem[] {
+  let cached = parsed.get(text);
+  if (!cached) {
+    if (parsed.size >= CACHE_LIMIT) parsed.clear();
+    cached = parseQuestionItems(text);
+    parsed.set(text, cached);
+  }
+  return cached;
+}
+
+// Counts and card visibility ask for every message on each change, and a markdown parse is the slow part.
+const CACHE_LIMIT = 2000;
+const parsed = new Map<string, QuestionItem[]>();
+
+function parseQuestionItems(text: string): QuestionItem[] {
   const items: { key: string; label: string; parts: Nodes[] }[] = [];
   let attachTo: (typeof items)[number] | null = null;
 
