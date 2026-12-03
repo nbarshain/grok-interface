@@ -6,6 +6,7 @@ import { createInitialState, getThreadMessages, getAttentionCount, getTotalAtten
 import type { AppState, Message, Thread, ThreadActivity } from './data/types';
 import { formatMultiAnswer } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
+import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread';
 import './App.css';
 
 const RECENT_CONTEXT = 10;
@@ -18,7 +19,13 @@ function appendNew<T extends { id: string }>(existing: T[], incoming: T[]): T[] 
 // A manual rename may not have reached the main process yet, so named threads keep the local copy.
 function upsertThreads(existing: Thread[], incoming: Thread[]): Thread[] {
   const byId = new Map(incoming.map((t) => [t.id, t]));
-  return appendNew(existing.map((t) => (t.named ? t : byId.get(t.id) ?? t)), incoming);
+  return appendNew(
+    existing.map((t) => {
+      const next = byId.get(t.id);
+      return t.named || !next ? t : keepLocalUnread(t, next);
+    }),
+    incoming
+  );
 }
 
 export function App() {
@@ -106,20 +113,17 @@ export function App() {
   };
 
   const handleSelectThread = (threadId: string) => {
-    setState((prev) => {
-      const updatedMessages = prev.messages.map((m) => {
-        if (m.threadId === threadId && m.kind === 'fyi' && m.status.type === 'fyi' && !m.status.read) {
-          return { ...m, status: { type: 'fyi' as const, read: true } };
-        }
-        return m;
-      });
+    setState((prev) => ({ ...setThreadUnread(prev, threadId, false), selectedThreadId: threadId }));
+  };
 
-      return {
-        ...prev,
-        messages: updatedMessages,
-        selectedThreadId: threadId,
-      };
-    });
+  const handleSetUnread = (threadId: string, unread: boolean) => {
+    setState((prev) => setThreadUnread(prev, threadId, unread));
+  };
+
+  // Marking the open thread unread sticks until Noah clicks into it or reselects it.
+  const handleActivateThread = () => {
+    const threadId = state.selectedThreadId;
+    if (threadId && isThreadUnread(state, threadId)) handleSetUnread(threadId, false);
   };
 
   const handleNewThread = () => {
@@ -274,6 +278,8 @@ export function App() {
         getLastMessageAt={lastMessageAt}
         getActivity={threadActivity}
         hasDraft={(threadId) => !!drafts[threadId]?.trim()}
+        isUnread={(threadId) => isThreadUnread(state, threadId)}
+        onSetUnread={handleSetUnread}
         totalDecisions={totalDecisions}
       />
       <ThreadView
@@ -287,6 +293,7 @@ export function App() {
         onAnswerDecision={handleAnswerDecision}
         onRetry={handleRetry}
         onDiffFallback={handleDiffFallback}
+        onActivate={handleActivateThread}
       />
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>

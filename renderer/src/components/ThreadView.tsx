@@ -18,6 +18,8 @@ interface ThreadViewProps {
   onAnswerDecision: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
   onDiffFallback: (threadId: string, text: string) => void;
+  /** Noah clicked or tabbed into the open thread. */
+  onActivate: () => void;
 }
 
 export function ThreadView({
@@ -31,6 +33,7 @@ export function ThreadView({
   onAnswerDecision,
   onRetry,
   onDiffFallback,
+  onActivate,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
   const listRef = useRef<HTMLDivElement>(null);
@@ -131,7 +134,7 @@ export function ThreadView({
   const latestDeliveredId = messages.filter((m) => m.author === 'me' && m.delivery === 'sent').pop()?.id;
 
   return (
-    <div className="thread-view">
+    <div className="thread-view" onMouseDown={onActivate} onFocus={onActivate}>
       {thread && (
         <div className="thread-header">
           <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />

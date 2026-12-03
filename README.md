@@ -17,6 +17,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Message text is rendered as Markdown (links, bold, italics, code, lists); raw HTML is dropped. Only http, https and mailto links are clickable, and they open in your default browser, never inside the app
 - Ticket and PR file names in messages (dashed underline with a file icon) open in Cursor; see [Opening proposed files in Cursor](#opening-proposed-files-in-cursor)
 - FYI messages automatically mark as read when you open their thread
+- Unread threads (an unread FYI, or marked unread) show a bold title and a blue dot. Right-click a thread row for "Mark as unread" or "Mark as read". Marking the open thread unread keeps it unread until you click into it or come back to it from another thread. Unread doesn't count toward needs attention or the badges
 - Dock/taskbar badge shows the total that needs attention
 
 ## Run it locally
@@ -154,7 +155,7 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 
 ## Data model
 
-**Thread**: id, title, createdAt, named? (true once you rename it; inbox titles then leave it alone)
+**Thread**: id, title, createdAt, named? (true once you rename it; inbox titles then leave it alone), markedUnread? (set by "Mark as unread", removed when you open the thread)
 
 **Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field)
 

@@ -6,6 +6,8 @@ export interface Thread {
   createdAt: number;
   /** Set when Noah renames the thread; inbox titles never overwrite it. */
   named?: boolean;
+  /** Set by "Mark as unread"; cleared when Noah opens or clicks into the thread. */
+  markedUnread?: boolean;
 }
 
 export interface Message {
