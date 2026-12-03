@@ -1,13 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { ThreadList, orderThreads } from './components/ThreadList';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
-import { createInitialState, getThreadMessages, getAttentionCount, getTotalAttention } from './data/store';
+import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { formatMultiAnswer } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread';
 import { outboundMessage } from './data/reply';
+import { useStableCallback } from './useStableCallback';
 import './App.css';
 
 const RECENT_CONTEXT = 10;
@@ -34,13 +35,25 @@ export function App() {
   const saveTimeoutRef = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [drafts, setDrafts] = useState<Drafts>(loadDrafts);
+  // The composer owns its text; App keeps drafts in a ref and only re-renders when a thread gains or loses one.
+  const draftsRef = useRef<Drafts>(loadDrafts());
+  const [draftThreads, setDraftThreads] = useState(() => new Set(Object.keys(draftsRef.current).filter((id) => draftsRef.current[id].trim())));
 
-  useEffect(() => saveDrafts(drafts), [drafts]);
+  const setDraft = useStableCallback((threadId: string, text: string) => {
+    draftsRef.current = withDraft(draftsRef.current, threadId, text);
+    saveDrafts(draftsRef.current);
+    const has = !!text.trim();
+    setDraftThreads((prev) => {
+      if (prev.has(threadId) === has) return prev;
+      const next = new Set(prev);
+      if (has) next.add(threadId);
+      else next.delete(threadId);
+      return next;
+    });
+  });
 
-  const setDraft = (threadId: string, text: string) => setDrafts((prev) => withDraft(prev, threadId, text));
-
-  const totalDecisions = getTotalAttention(state);
+  const counts = useMemo(() => attentionCounts(state.messages), [state.messages]);
+  const totalDecisions = counts.total;
 
   useEffect(() => {
     if (!window.grok?.loadState) return;
@@ -123,10 +136,10 @@ export function App() {
   };
 
   // Marking the open thread unread sticks until Noah clicks into it or reselects it.
-  const handleActivateThread = () => {
+  const handleActivate = useStableCallback(() => {
     const threadId = state.selectedThreadId;
     if (threadId && isThreadUnread(state, threadId)) handleSetUnread(threadId, false);
-  };
+  });
 
   const handleNewThread = () => {
     const newThread = {
@@ -175,16 +188,16 @@ export function App() {
     void deliver(newMessage);
   };
 
-  const handleSendMessage = (text: string, replyTo?: ReplyRef) => {
+  const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef) => {
     if (!state.selectedThreadId || !text.trim()) return;
     setDraft(state.selectedThreadId, '');
     postMessage(state.selectedThreadId, text.trim(), true, replyTo);
-  };
+  });
 
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
-  const handleDiffFallback = (threadId: string, text: string) => postMessage(threadId, text, false);
+  const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
 
-  const handleAnswerDecision = (messageId: string, picks: string[]) => {
+  const handleAnswerDecision = useStableCallback((messageId: string, picks: string[]) => {
     const decision = state.messages.find((m) => m.id === messageId);
     if (!decision || !picks.length) return;
     const answer = decision.multi ? formatMultiAnswer(decision.options ?? [], picks) : picks[0];
@@ -215,14 +228,14 @@ export function App() {
       }));
       void deliver(responseMessage);
     }
-  };
+  });
 
-  const handleRetry = (messageId: string) => {
+  const handleRetry = useStableCallback((messageId: string) => {
     const message = state.messages.find((m) => m.id === messageId);
     if (message) void deliver(message);
-  };
+  });
 
-  const handleSetNotAddressed = (messageId: string, flagged: boolean) => {
+  const handleSetNotAddressed = useStableCallback((messageId: string, flagged: boolean) => {
     setState((prev) => ({
       ...prev,
       messages: prev.messages.map((m) => {
@@ -231,17 +244,17 @@ export function App() {
         return flagged ? { ...rest, notAddressed: true } : { ...rest, markedAddressed: true };
       }),
     }));
-  };
+  });
 
-  const handleRenameThread = (threadId: string, title: string) => {
+  const handleRenameThread = useStableCallback((threadId: string, title: string) => {
     setState((prev) => ({
       ...prev,
       threads: prev.threads.map((t) => (t.id === threadId ? { ...t, title, named: true } : t)),
     }));
-  };
+  });
 
   const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
-  const decisionCount = (threadId: string) => getAttentionCount(state, threadId);
+  const decisionCount = (threadId: string) => counts.byThread.get(threadId) ?? 0;
   const threadActivity = (threadId: string): ThreadActivity | undefined => {
     const last = getThreadMessages(state, threadId).reduce<Message | undefined>(
       (latest, m) => (latest === undefined || m.createdAt >= latest.createdAt ? m : latest),
@@ -256,7 +269,7 @@ export function App() {
       undefined,
     );
 
-  const handleDeleteThread = (threadId: string) => {
+  const handleDeleteThread = useStableCallback((threadId: string) => {
     if (!isThreadEmpty(threadId)) return;
     const ordered = orderThreads(state.threads, decisionCount);
     const index = ordered.findIndex((t) => t.id === threadId);
@@ -269,12 +282,13 @@ export function App() {
     }));
     setDraft(threadId, '');
     window.grok?.deleteThread(threadId).catch((err) => console.error('[Renderer] Failed to delete thread:', err));
-  };
+  });
 
   const selectedThread = state.threads.find((t) => t.id === state.selectedThreadId) ?? null;
-  const selectedMessages = state.selectedThreadId
-    ? getThreadMessages(state, state.selectedThreadId)
-    : [];
+  const selectedMessages = useMemo(
+    () => (state.selectedThreadId ? getThreadMessages(state, state.selectedThreadId) : []),
+    [state.messages, state.selectedThreadId],
+  );
 
   if (!loaded) return <div className="app" />;
 
@@ -291,7 +305,7 @@ export function App() {
         isEmpty={isThreadEmpty}
         getLastMessageAt={lastMessageAt}
         getActivity={threadActivity}
-        hasDraft={(threadId) => !!drafts[threadId]?.trim()}
+        hasDraft={(threadId) => draftThreads.has(threadId)}
         isUnread={(threadId) => isThreadUnread(state, threadId)}
         onSetUnread={handleSetUnread}
         totalDecisions={totalDecisions}
@@ -302,13 +316,13 @@ export function App() {
         onRenameThread={handleRenameThread}
         onDeleteThread={handleDeleteThread}
         onSendMessage={handleSendMessage}
-        draft={state.selectedThreadId ? drafts[state.selectedThreadId] ?? '' : ''}
-        onDraftChange={(text) => state.selectedThreadId && setDraft(state.selectedThreadId, text)}
+        draft={state.selectedThreadId ? draftsRef.current[state.selectedThreadId] ?? '' : ''}
+        onDraftChange={setDraft}
         onAnswerDecision={handleAnswerDecision}
         onRetry={handleRetry}
         onSetNotAddressed={handleSetNotAddressed}
         onDiffFallback={handleDiffFallback}
-        onActivate={handleActivateThread}
+        onActivate={handleActivate}
       />
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>

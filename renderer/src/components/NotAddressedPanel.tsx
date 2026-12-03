@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../data/types';
 import { previewLines } from '../data/reply';
 import { formatMessageTime } from '../data/formatThreadTime';
@@ -29,7 +29,7 @@ export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNo
   const [menu, setMenu] = useState<{ at: MenuPosition; message: Message; addressed: boolean } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const timers = useRef(new Map<string, number[]>());
-  const flagged = flaggedIds(messages, threadId);
+  const flagged = useMemo(() => flaggedIds(messages, threadId), [messages, threadId]);
   const flaggedKey = [...flagged].sort().join('\n');
   const prev = useRef({ threadId, ids: flagged });
 

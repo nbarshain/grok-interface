@@ -14,9 +14,25 @@ export function needsReply(message: Pick<Message, 'author' | 'kind' | 'text' | '
   return message.needsReply === true || asksQuestion(message.text);
 }
 
+type ReplyFields = Pick<Message, 'threadId' | 'author' | 'createdAt'>;
+
+/** When Noah last wrote in each thread; one pass, so callers can check many messages cheaply. */
+export function lastReplyTimes(messages: ReplyFields[]): Map<string, number> {
+  const times = new Map<string, number>();
+  for (const r of messages) {
+    if (r.author === 'me' && r.createdAt > (times.get(r.threadId) ?? -Infinity)) times.set(r.threadId, r.createdAt);
+  }
+  return times;
+}
+
+/** Noah sent a message in the thread after this one, given lastReplyTimes. */
+export function repliedSince(replies: Map<string, number>, message: Pick<Message, 'threadId' | 'createdAt'>): boolean {
+  return (replies.get(message.threadId) ?? -Infinity) > message.createdAt;
+}
+
 /** Noah sent a message in the thread after this one. */
-export function repliedAfter(messages: Pick<Message, 'threadId' | 'author' | 'createdAt'>[], message: Pick<Message, 'threadId' | 'createdAt'>): boolean {
-  return messages.some((r) => r.threadId === message.threadId && r.author === 'me' && r.createdAt > message.createdAt);
+export function repliedAfter(messages: ReplyFields[], message: Pick<Message, 'threadId' | 'createdAt'>): boolean {
+  return repliedSince(lastReplyTimes(messages), message);
 }
 
 type AutoFields = Pick<Message, 'author' | 'kind' | 'text' | 'needsReply' | 'status'>;

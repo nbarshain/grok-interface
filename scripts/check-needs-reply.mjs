@@ -1,5 +1,6 @@
 // Run: node scripts/check-needs-reply.mjs
-import { asksQuestion, autoNotAddressed, isNotAddressed, needsReply, repliedAfter } from '../renderer/src/data/needsReply.ts';
+import { asksQuestion, autoNotAddressed, isNotAddressed, lastReplyTimes, needsReply, repliedAfter, repliedSince } from '../renderer/src/data/needsReply.ts';
+import { attentionCounts } from '../renderer/src/data/store.ts';
 
 const bot = (text, extra = {}) => ({ author: 'bot', kind: 'fyi', text, ...extra });
 const chat = (text, extra = {}) => ({ author: 'bot', kind: 'chat', text, status: { type: 'chat' }, ...extra });
@@ -31,6 +32,15 @@ const draftsWithQuestions = [
   '5. Should export include hidden columns?',
   '6. Parent EX-100 (Widgets), or EX-200 or EX-300?',
 ].join('\n');
+
+const mixed = [
+  { id: '1', threadId: 'a', ...chat('Ship it?'), createdAt: 1 },
+  { id: '2', threadId: 'a', author: 'me', kind: 'chat', text: 'Yes', status: { type: 'chat' }, createdAt: 2 },
+  { id: '3', threadId: 'a', ...chat('And the docs?'), createdAt: 3 },
+  { id: '4', threadId: 'a', ...chat('Build passed.', { notAddressed: true }), createdAt: 0 },
+  { id: '5', threadId: 'b', ...decision(false), createdAt: 1 },
+  { id: '6', threadId: 'b', ...chat('Done.'), createdAt: 2 },
+];
 
 const cases = [
   ['numbered Questions list (fyi)', needsReply(bot(draftsWithQuestions)), true],
@@ -73,6 +83,12 @@ const cases = [
   ['Noah only wrote earlier', repliedAfter(thread, { threadId: 't', createdAt: 25 }), false],
   ['same-time message is not after', repliedAfter(thread, { threadId: 't', createdAt: 20 }), false],
   ['other thread\'s messages ignored', repliedAfter(thread, { threadId: 'u', createdAt: 0 }), false],
+  // one-pass versions used for rendering
+  ['lastReplyTimes keeps the latest per thread', JSON.stringify([...lastReplyTimes(thread)].sort()), '[["t",20],["v",40]]'],
+  ['repliedSince with no reply in the thread', repliedSince(lastReplyTimes(thread), { threadId: 'u', createdAt: 0 }), false],
+  ['repliedSince matches repliedAfter', [5, 20, 25].map((at) => repliedSince(lastReplyTimes(thread), { threadId: 't', createdAt: at }) === repliedAfter(thread, { threadId: 't', createdAt: at })).every(Boolean), true],
+  ['attentionCounts per thread and total', JSON.stringify((({ byThread, total }) => [[...byThread].sort(), total])(attentionCounts(mixed))), '[[["a",2],["b",1]],3]'],
+  ['attentionCounts matches the per-message rule', attentionCounts(mixed).total, mixed.filter((m) => isNotAddressed(m, repliedAfter(mixed, m))).length],
 ];
 
 let failures = 0;

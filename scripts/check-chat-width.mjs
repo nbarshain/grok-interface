@@ -22,7 +22,8 @@ const cases = [
   ['default matches :root in App.css', css.includes(`--chat-pct: ${CHAT_WIDTH.default};`), true],
   ['width is a percent of the screen', css.includes('--chat-width: calc(var(--chat-pct) / 100 * var(--screen-width));'), true],
   ['column never wider than the pane', css.includes('min(100%, max(var(--chat-width), 320px))'), true],
-  ['screen width set from availWidth', chatWidthSource.includes('`${window.screen.availWidth}px`'), true],
+  ['screen width set from availWidth', chatWidthSource.includes('last = window.screen.availWidth;') && chatWidthSource.includes('`${last}px`'), true],
+  ['screen width only written on change', chatWidthSource.includes('if (window.screen.availWidth === last) return;'), true],
   ['screen width tracked on resize', /addEventListener\('resize', applyScreenWidth\)/.test(chatWidthSource), true],
 ];
 

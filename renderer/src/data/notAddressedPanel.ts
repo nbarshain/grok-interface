@@ -1,5 +1,5 @@
 import type { Message } from './types';
-import { isNotAddressed, repliedAfter } from './needsReply.ts';
+import { isNotAddressed, lastReplyTimes, repliedSince } from './needsReply.ts';
 
 /** How long a card stays, marked addressed, before it fades out. */
 export const ADDRESSED_LINGER_MS = 5000;
@@ -17,7 +17,8 @@ type PanelFields = Pick<Message, 'id' | 'threadId' | 'author' | 'kind' | 'text' 
 
 /** Not addressed messages in this thread only (manual or automatic). */
 export function flaggedIds(messages: PanelFields[], threadId: string | null): Set<string> {
-  return new Set(messages.filter((m) => m.threadId === threadId && isNotAddressed(m, repliedAfter(messages, m))).map((m) => m.id));
+  const replies = lastReplyTimes(messages);
+  return new Set(messages.filter((m) => m.threadId === threadId && isNotAddressed(m, repliedSince(replies, m))).map((m) => m.id));
 }
 
 /** The thread's not addressed messages, plus recently addressed ones still lingering; oldest first. */

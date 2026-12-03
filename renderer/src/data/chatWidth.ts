@@ -34,20 +34,16 @@ export function applyChatWidth(width: number) {
   }
 }
 
-function applyScreenWidth() {
-  document.documentElement.style.setProperty(SCREEN_VAR, `${window.screen.availWidth}px`);
-}
-
-/** Keeps --screen-width on the window's current display. */
+/** Keeps --screen-width on the window's current display; only writes when the width changes. */
 export function trackScreenWidth() {
+  let last: number | null = null;
+  const applyScreenWidth = () => {
+    if (window.screen.availWidth === last) return;
+    last = window.screen.availWidth;
+    document.documentElement.style.setProperty(SCREEN_VAR, `${last}px`);
+  };
   applyScreenWidth();
   window.addEventListener('resize', applyScreenWidth);
   // Moving the window to another display doesn't fire resize, so also check periodically.
-  let last = window.screen.availWidth;
-  setInterval(() => {
-    if (window.screen.availWidth !== last) {
-      last = window.screen.availWidth;
-      applyScreenWidth();
-    }
-  }, SCREEN_POLL_MS);
+  setInterval(applyScreenWidth, SCREEN_POLL_MS);
 }

@@ -1,4 +1,4 @@
-import { isNotAddressed, repliedAfter } from './needsReply';
+import { isNotAddressed, lastReplyTimes, repliedSince } from './needsReply.ts';
 import type { Thread, Message, AppState } from './types';
 
 function createMessage(
@@ -103,13 +103,20 @@ export function getThreadMessages(state: AppState, threadId: string): Message[] 
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 
-const counts = (state: AppState, m: Message) => isNotAddressed(m, repliedAfter(state.messages, m));
-
-/** Messages that are "not addressed" (manually flagged, or by the automatic rules) in one thread. */
-export function getAttentionCount(state: AppState, threadId: string): number {
-  return state.messages.filter((m) => m.threadId === threadId && counts(state, m)).length;
+export interface AttentionCounts {
+  byThread: Map<string, number>;
+  total: number;
 }
 
-export function getTotalAttention(state: AppState): number {
-  return state.messages.filter((m) => counts(state, m)).length;
+/** Messages that are "not addressed" (manually flagged, or by the automatic rules), per thread and in total. */
+export function attentionCounts(messages: Message[]): AttentionCounts {
+  const replies = lastReplyTimes(messages);
+  const byThread = new Map<string, number>();
+  let total = 0;
+  for (const m of messages) {
+    if (!isNotAddressed(m, repliedSince(replies, m))) continue;
+    byThread.set(m.threadId, (byThread.get(m.threadId) ?? 0) + 1);
+    total += 1;
+  }
+  return { byThread, total };
 }

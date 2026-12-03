@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Message, ReplyRef, Thread } from '../data/types';
 import { previewLines, replyRef } from '../data/reply';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
@@ -8,6 +8,7 @@ import { NotAddressedPanel } from './NotAddressedPanel';
 import { flaggedIds } from '../data/notAddressedPanel';
 import { optionLetter } from '../data/decisions';
 import { listContinuation } from '../data/listContinuation';
+import { useStableCallback } from '../useStableCallback';
 
 const NEAR_BOTTOM_PX = 80;
 const FLASH_MS = 1600;
@@ -18,8 +19,9 @@ interface ThreadViewProps {
   onRenameThread: (threadId: string, title: string) => void;
   onDeleteThread: (threadId: string) => void;
   onSendMessage: (text: string, replyTo?: ReplyRef) => void;
+  /** The open thread's saved draft; read when the thread opens, the composer owns it after that. */
   draft: string;
-  onDraftChange: (text: string) => void;
+  onDraftChange: (threadId: string, text: string) => void;
   onAnswerDecision: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
@@ -34,8 +36,8 @@ export function ThreadView({
   onRenameThread,
   onDeleteThread,
   onSendMessage,
-  draft: input,
-  onDraftChange: setInput,
+  draft,
+  onDraftChange,
   onAnswerDecision,
   onRetry,
   onSetNotAddressed,
@@ -93,27 +95,18 @@ export function ThreadView({
 
   const jumpToLatest = () => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
 
-  useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [input]);
-
-  const send = () => {
-    if (input.trim()) {
-      forceScrollRef.current = true;
-      onSendMessage(input, replyTo ?? undefined);
-      setReplyTo(null);
-    }
+  const send = (text: string) => {
+    forceScrollRef.current = true;
+    onSendMessage(text, replyTo ?? undefined);
+    setReplyTo(null);
   };
 
-  const startReply = (message: Message) => {
+  const startReply = useStableCallback((message: Message) => {
     setReplyTo(replyRef(message));
     inputRef.current?.focus();
-  };
+  });
 
-  const jumpTo = (messageId: string) => {
+  const jumpTo = useStableCallback((messageId: string) => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`);
     if (!el) return;
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -121,46 +114,16 @@ export function ThreadView({
     void el.offsetWidth;
     el.classList.add('message-flash');
     window.setTimeout(() => el.classList.remove('message-flash'), FLASH_MS);
-  };
+  });
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    send();
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape' && replyTo) return setReplyTo(null);
-    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-    if (!e.shiftKey) {
-      e.preventDefault();
-      send();
-      return;
-    }
-    const el = e.currentTarget;
-    if (el.selectionStart !== el.selectionEnd) return;
-    const edit = listContinuation(el.value, el.selectionStart);
-    if (edit.kind === 'plain') return;
-    e.preventDefault();
-    el.setSelectionRange(edit.start, edit.end);
-    // execCommand keeps the edit on the native undo stack; setRangeText is the fallback.
-    const applied = edit.insert
-      ? document.execCommand('insertText', false, edit.insert)
-      : document.execCommand('delete');
-    if (!applied) {
-      el.setRangeText(edit.insert, edit.start, edit.end, 'end');
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    el.setSelectionRange(edit.cursor, edit.cursor);
-  };
-
-  const handleAnswer = (messageId: string, picks: string[]) => {
+  const handleAnswer = useStableCallback((messageId: string, picks: string[]) => {
     forceScrollRef.current = true;
     onAnswerDecision(messageId, picks);
-  };
+  });
 
   const hasMessages = messages.length > 0;
   const latestDeliveredId = messages.filter((m) => m.author === 'me' && m.delivery === 'sent').pop()?.id;
-  const flaggedSet = flaggedIds(messages, threadId);
+  const flaggedSet = useMemo(() => flaggedIds(messages, threadId), [messages, threadId]);
   const flagged = messages.filter((m) => flaggedSet.has(m.id));
   const jumpToNextFlag = () => {
     const target = flagged[nextFlagRef.current % flagged.length];
@@ -232,22 +195,97 @@ export function ThreadView({
             </button>
           </div>
         )}
-        <form className="composer" onSubmit={handleSubmit}>
-          <textarea
-            ref={inputRef}
-            className="composer-input"
-            rows={1}
-            placeholder="Type a message... (Shift+Enter for a new line)"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-          />
-          <button type="submit" className="composer-send">
-            Send
-          </button>
-        </form>
+        <Composer
+          key={threadId}
+          threadId={threadId}
+          initialText={draft}
+          inputRef={inputRef}
+          onTextChange={onDraftChange}
+          onSend={send}
+          onEscape={replyTo ? () => setReplyTo(null) : undefined}
+        />
       </div>
     </div>
+  );
+}
+
+interface ComposerProps {
+  threadId: string | null;
+  initialText: string;
+  inputRef: RefObject<HTMLTextAreaElement>;
+  onTextChange: (threadId: string, text: string) => void;
+  onSend: (text: string) => void;
+  /** Escape cancels a pending reply when one is set. */
+  onEscape?: () => void;
+}
+
+/** Keeps the text local so typing re-renders only the composer, not the thread. */
+function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEscape }: ComposerProps) {
+  const [text, setText] = useState(initialText);
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [text]);
+
+  const update = (next: string) => {
+    setText(next);
+    if (threadId) onTextChange(threadId, next);
+  };
+
+  const send = () => {
+    if (!text.trim()) return;
+    onSend(text);
+    setText('');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    send();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape' && onEscape) return onEscape();
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    if (!e.shiftKey) {
+      e.preventDefault();
+      send();
+      return;
+    }
+    const el = e.currentTarget;
+    if (el.selectionStart !== el.selectionEnd) return;
+    const edit = listContinuation(el.value, el.selectionStart);
+    if (edit.kind === 'plain') return;
+    e.preventDefault();
+    el.setSelectionRange(edit.start, edit.end);
+    // execCommand keeps the edit on the native undo stack; setRangeText is the fallback.
+    const applied = edit.insert
+      ? document.execCommand('insertText', false, edit.insert)
+      : document.execCommand('delete');
+    if (!applied) {
+      el.setRangeText(edit.insert, edit.start, edit.end, 'end');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    el.setSelectionRange(edit.cursor, edit.cursor);
+  };
+
+  return (
+    <form className="composer" onSubmit={handleSubmit}>
+      <textarea
+        ref={inputRef}
+        className="composer-input"
+        rows={1}
+        placeholder="Type a message... (Shift+Enter for a new line)"
+        value={text}
+        onChange={(e) => update(e.target.value)}
+        onKeyDown={handleKeyDown}
+      />
+      <button type="submit" className="composer-send">
+        Send
+      </button>
+    </form>
   );
 }
 
@@ -316,7 +354,8 @@ interface MessageItemProps {
   showDelivered: boolean;
 }
 
-function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
+// Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -415,4 +454,4 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: 
       )}
     </div>
   );
-}
+});
