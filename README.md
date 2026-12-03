@@ -116,6 +116,7 @@ Clicking one of the file names below opens the proposed file (the `proposed-vers
 - Saving: every 10 seconds while there are unsaved edits, at once with Cmd+S (Ctrl+S), and when the drawer closes or another file replaces it. The header shows Saved, Unsaved changes, Saving… or Save failed. If saving fails on close, the app asks before discarding the edits
 - The main process only writes files that were opened in the drawer during this run, and builds the path itself from the file name, the same way as for Cursor
 - MDXEditor rewrites the file in its own Markdown style when it saves (`-` bullets are kept, the file still ends with a newline)
+- Linear issue mentions (`<issue id="…" label="ROWS-123" href="…" />`) show as links labeled with the issue and are written back as the exact original tag; if you change a mention's text or URL it's saved as a normal link. Links written as `[text](<url>)` keep their angle brackets
 - If MDXEditor can't parse the file (images, footnotes, a bare `<` such as `a < b`, or `{braces}` and JSX-style tags), the drawer shows the raw text in a plain textarea instead, with the same saving
 
 ## Opening proposed files in Cursor
