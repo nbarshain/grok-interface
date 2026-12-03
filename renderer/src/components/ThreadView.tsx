@@ -3,7 +3,8 @@ import type { Message, ReplyRef, Thread } from '../data/types';
 import { previewLines, replyRef } from '../data/reply';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 import { MessageText } from './MessageText';
-import { formatClock } from '../data/formatThreadTime';
+import { formatMessageTime } from '../data/formatThreadTime';
+import { NotAddressedPanel } from './NotAddressedPanel';
 import { optionLetter } from '../data/decisions';
 import { listContinuation } from '../data/listContinuation';
 
@@ -166,78 +167,83 @@ export function ThreadView({
   };
 
   return (
-    <div className="thread-view" onMouseDown={onActivate} onFocus={onActivate}>
+    <div className="thread-area" onMouseDown={onActivate} onFocus={onActivate}>
       {thread && (
-        <div className="thread-header">
-          <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
-          {flagged.length > 0 && (
-            <button type="button" className="not-addressed-jump" onClick={jumpToNextFlag} title="Jump to the next message marked not addressed">
-              {flagged.length} not addressed
-            </button>
-          )}
-          {!hasMessages && (
-            <button className="thread-delete-btn" onClick={() => onDeleteThread(thread.id)}>
-              Delete
-            </button>
-          )}
-        </div>
+        <NotAddressedPanel threadId={thread.id} messages={messages} onJump={jumpTo} onReply={startReply} onSetNotAddressed={onSetNotAddressed} />
       )}
-      <div className="messages-wrap">
-        <div className="messages" ref={listRef} onScroll={handleScroll}>
-          {hasMessages ? (
-            messages.map((msg) => (
-              <MessageItem
-                key={msg.id}
-                message={msg}
-                showDelivered={msg.id === latestDeliveredId}
-                onAnswer={handleAnswer}
-                onRetry={onRetry}
-                onSetNotAddressed={onSetNotAddressed}
-                onDiffFallback={onDiffFallback}
-                onReply={startReply}
-                onJumpTo={jumpTo}
-              />
-            ))
-          ) : (
-            <div className="empty-state">
-              <p>Start a new conversation by typing a message below</p>
-            </div>
-          )}
-        </div>
-        {showJump && (
-          <button className="jump-latest-btn" onClick={jumpToLatest} title="Jump to latest" aria-label="Jump to latest">
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-              <path d="M7 2.5v9M3 7.5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            {unseen && <span className="jump-latest-dot" aria-label="New messages" />}
-          </button>
-        )}
-      </div>
-      {replyTo && (
-        <div className="reply-chip">
-          <div className="reply-chip-body">
-            <span className="reply-chip-from">Replying to {replyTo.from}</span>
-            <span className="reply-chip-text">{previewLines(replyTo.text).join('\n')}</span>
+      <div className="thread-view">
+        {thread && (
+          <div className="thread-header">
+            <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
+            {flagged.length > 0 && (
+              <button type="button" className="not-addressed-jump" onClick={jumpToNextFlag} title="Jump to the next message marked not addressed">
+                {flagged.length} not addressed
+              </button>
+            )}
+            {!hasMessages && (
+              <button className="thread-delete-btn" onClick={() => onDeleteThread(thread.id)}>
+                Delete
+              </button>
+            )}
           </div>
-          <button type="button" className="reply-chip-cancel" aria-label="Cancel reply" title="Cancel reply" onClick={() => setReplyTo(null)}>
-            ×
-          </button>
+        )}
+        <div className="messages-wrap">
+          <div className="messages" ref={listRef} onScroll={handleScroll}>
+            {hasMessages ? (
+              messages.map((msg) => (
+                <MessageItem
+                  key={msg.id}
+                  message={msg}
+                  showDelivered={msg.id === latestDeliveredId}
+                  onAnswer={handleAnswer}
+                  onRetry={onRetry}
+                  onSetNotAddressed={onSetNotAddressed}
+                  onDiffFallback={onDiffFallback}
+                  onReply={startReply}
+                  onJumpTo={jumpTo}
+                />
+              ))
+            ) : (
+              <div className="empty-state">
+                <p>Start a new conversation by typing a message below</p>
+              </div>
+            )}
+          </div>
+          {showJump && (
+            <button className="jump-latest-btn" onClick={jumpToLatest} title="Jump to latest" aria-label="Jump to latest">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <path d="M7 2.5v9M3 7.5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {unseen && <span className="jump-latest-dot" aria-label="New messages" />}
+            </button>
+          )}
         </div>
-      )}
-      <form className="composer" onSubmit={handleSubmit}>
-        <textarea
-          ref={inputRef}
-          className="composer-input"
-          rows={1}
-          placeholder="Type a message... (Shift+Enter for a new line)"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-        />
-        <button type="submit" className="composer-send">
-          Send
-        </button>
-      </form>
+        {replyTo && (
+          <div className="reply-chip">
+            <div className="reply-chip-body">
+              <span className="reply-chip-from">Replying to {replyTo.from}</span>
+              <span className="reply-chip-text">{previewLines(replyTo.text).join('\n')}</span>
+            </div>
+            <button type="button" className="reply-chip-cancel" aria-label="Cancel reply" title="Cancel reply" onClick={() => setReplyTo(null)}>
+              ×
+            </button>
+          </div>
+        )}
+        <form className="composer" onSubmit={handleSubmit}>
+          <textarea
+            ref={inputRef}
+            className="composer-input"
+            rows={1}
+            placeholder="Type a message... (Shift+Enter for a new line)"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+          <button type="submit" className="composer-send">
+            Send
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
@@ -342,7 +348,7 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry, onSetNotAddres
         {flagged && <span className="not-addressed-pill">Not addressed</span>}
         {isDecision && !isAnswered && <span className="message-kind-badge decision">Decision</span>}
         {isFyi && !isRead && <span className="message-kind-badge fyi">FYI</span>}
-        <span className="message-time">{formatTime(message.createdAt)}</span>
+        <span className="message-time">{formatMessageTime(message.createdAt)}</span>
         <button type="button" className="reply-btn" onClick={() => onReply(message)}>
           Reply
         </button>
@@ -405,10 +411,4 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry, onSetNotAddres
       )}
     </div>
   );
-}
-
-function formatTime(timestamp: number): string {
-  const date = new Date(timestamp);
-  if (date.toDateString() === new Date().toDateString()) return formatClock(date);
-  return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${formatClock(date)}`;
 }

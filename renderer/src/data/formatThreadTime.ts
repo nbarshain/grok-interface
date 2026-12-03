@@ -15,3 +15,10 @@ export function formatThreadTime(timestamp: number, now: number): string {
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`;
   return `${Math.floor(minutes / (24 * 60))}d`;
 }
+
+/** Clock time today, otherwise "Dec 2, 14:05". */
+export function formatMessageTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (date.toDateString() === new Date().toDateString()) return formatClock(date);
+  return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${formatClock(date)}`;
+}

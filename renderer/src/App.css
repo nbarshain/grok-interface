@@ -242,12 +242,183 @@ body {
   margin-left: 8px;
 }
 
+.thread-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
 .thread-view {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.na-panel {
+  flex: none;
+  width: 240px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border);
+}
+
+.na-panel.collapsed {
+  width: 44px;
+}
+
+.na-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.na-panel.collapsed .na-panel-header {
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 0 0;
+  border-bottom: none;
+}
+
+.na-toggle {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.na-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.na-panel.collapsed .na-toggle svg {
+  transform: scaleX(-1);
+}
+
+.na-panel-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.na-count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--flag-bubble);
+  color: var(--flag-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.na-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.na-empty {
+  margin: 4px 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.na-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--flag-bubble);
+  border-radius: 8px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  /* opacity duration must match FADE_MS in data/notAddressedPanel.ts */
+  transition:
+    opacity 0.4s ease,
+    background 0.15s;
+}
+
+.na-card:hover {
+  background: var(--bg-hover);
+}
+
+.na-card.addressed {
+  opacity: 0.55;
+  border-left-color: var(--success);
+}
+
+.na-card.fading {
+  opacity: 0;
+}
+
+.na-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.na-check {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.na-card-from {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.na-card-time {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.na-card-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
 .empty-state {
@@ -348,6 +519,7 @@ body {
 }
 
 .message-author {
+  white-space: nowrap;
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -633,6 +805,8 @@ body {
 }
 
 .reply-btn {
+  flex: none;
+  white-space: nowrap;
   margin-left: auto;
   padding: 1px 8px;
   border: 1px solid var(--border);
@@ -661,6 +835,8 @@ body {
 
 /* Marker sits outside the bubble, on the app background, so it reads with any bubble color. */
 .not-addressed-pill {
+  flex: none;
+  white-space: nowrap;
   padding: 1px 7px;
   border-radius: 10px;
   background: var(--not-addressed);
