@@ -22,7 +22,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Each thread keeps its own unsent composer text (shown as "Draft" in the sidebar); drafts survive restarts and clear when sent. They're kept in the app's localStorage, not `store.json`, and are never sent to Chief of Staff
 - An hourglass on a thread row means your last message was sent and the bot hasn't replied yet
 - Message text is rendered as Markdown (links, bold, italics, code, lists); raw HTML is dropped. Only http, https and mailto links are clickable, and they open in your default browser, never inside the app
-- Ticket and PR file names in messages (dashed underline with a file icon) open in Cursor; see [Opening proposed files in Cursor](#opening-proposed-files-in-cursor)
+- Ticket and PR file names in messages (dashed underline with a file icon) open in a Markdown drawer on the right; see [Opening proposed files](#opening-proposed-files)
 - FYI messages automatically mark as read when you open their thread
 - Unread threads (an unread FYI, or marked unread) show a bold title and a blue dot. Right-click a thread row for "Mark as unread" or "Mark as read". Marking the open thread unread keeps it unread until you click into it or come back to it from another thread. Unread doesn't count toward needs attention or the badges
 - Dock/taskbar badge shows the total that needs attention
@@ -85,6 +85,7 @@ npm run build:renderer
 electron/           Electron main process
   main.js           Window, dock badge, store, config, webhook POST, inbox watcher, open in Cursor
   diffTargets.js    File-name validation and paths for opening proposed files in Cursor
+  markdownFiles.js  Read and save for the Markdown drawer, limited to the file that was opened
   preload.js        window.grok bridge
 renderer/           React + Vite renderer
   src/
@@ -106,19 +107,26 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 
 To reset threads and messages, quit the app and delete `store.json`; on first launch without it the app shows sample data. The webhook key is only stored in `config.json` (file mode 600). It is never logged or sent to the renderer.
 
-## Opening proposed files in Cursor
+## Opening proposed files
 
 These file names become clickable anywhere in a message, including inside inline code and after a folder such as `proposed-versions/` (`<name>` is letters, digits and dashes):
 
-| File name | Click opens |
+| File name | "Open in Cursor" runs |
 | --- | --- |
 | `ticket-<name>-proposed-rewrite.md` | `cursor --diff ~/rows/grok/tickets/backups/ticket-<name>-current.md ~/rows/grok/tickets/proposed-versions/ticket-<name>-proposed-rewrite.md` |
 | `pr-<name>-body-proposed.md` | `cursor --diff ~/rows/grok/pr-descriptions/backups/pr-<name>-body-current.md ~/rows/grok/pr-descriptions/proposed-versions/pr-<name>-body-proposed.md` |
 | `ticket-<name>-new.md` | `cursor ~/rows/grok/tickets/proposed-versions/ticket-<name>-new.md` (brand-new ticket, opened alone; no backup is looked for) |
 
-The main process re-checks the name and builds the paths itself from those fixed folders, then starts Cursor detached, without a shell. When that works, nothing else happens and Chief of Staff isn't contacted.
+All of these are `.md` files, so a click opens the proposed file (the last path above) in the Markdown drawer; the "Open in Cursor" button in the drawer header runs the command in the table. The drawer slides in from the right; drag its left edge to resize it, and close it with × or Escape. It edits the file with [MDXEditor](https://mdxeditor.dev): headings, lists, quotes, links, tables, code blocks, horizontal rules and Markdown shortcuts (`# `, `- `, `> `…), with a toolbar for undo/redo, block type (Paragraph, Quote, H1–H4), bold/italic/underline/inline code, lists, link, table and code block.
 
-If it can't open locally (the backup or proposed file is missing, the `cursor` command isn't found, or it fails to start or exits with an error), the app sends a normal message as you in that thread, for example `/diff-tickets-and-pr-descriptions ROWS-4999 (app: backup missing)`. The reference is `ROWS-<name>` for ticket rewrites, `PR-<name>` for PR bodies, and the file name for new tickets. The file name's suffix decides its kind, so `ticket-new-proposed-rewrite.md` is a rewrite of ticket `new`. The message doesn't count as answering open decisions and leaves your composer draft alone. Repeat clicks on the same link within 5 seconds are ignored, so a double click can't send it twice.
+- Save or ⌘S writes the Markdown back to the file. The header shows "● Unsaved" while there are changes, and closing the drawer (or opening another file from a message) asks before discarding them.
+- MDXEditor rewrites some syntax when it loads a file (for example table column padding); that alone doesn't count as a change, but the rewritten form is what gets saved. Lists and rules are written with `-`.
+- A file MDXEditor can't parse (images, footnotes, JSX-style tags) opens as plain text in a textarea, which can still be edited and saved.
+- The main process only saves to the file that was opened last; the renderer never sends a path.
+
+The main process re-checks the name and builds the paths itself from those fixed folders, for the drawer and for Cursor, which it starts detached, without a shell. When opening works, nothing else happens and Chief of Staff isn't contacted. If "Open in Cursor" fails (the backup is missing, the `cursor` command isn't found, or it fails to start or exits with an error), the drawer header says so.
+
+If the proposed file can't be read, the drawer doesn't open and the app sends a normal message as you in that thread, for example `/diff-tickets-and-pr-descriptions ROWS-4999 (app: proposed file missing)`. The reference is `ROWS-<name>` for ticket rewrites, `PR-<name>` for PR bodies, and the file name for new tickets. The file name's suffix decides its kind, so `ticket-new-proposed-rewrite.md` is a rewrite of ticket `new`. The message doesn't count as answering open decisions and leaves your composer draft alone. Repeat clicks on the same link within 5 seconds don't send it twice.
 
 The `cursor` command is looked up on `PATH`, then in `/Applications/Cursor.app/Contents/Resources/app/bin/cursor`, `/usr/local/bin/cursor` and `/opt/homebrew/bin/cursor`, since apps opened from Finder don't get your shell's `PATH`.
 

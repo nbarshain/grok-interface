@@ -3,12 +3,13 @@ export function isMarkdownFile(fileName: string): boolean {
 }
 
 /** The drawer keeps at least `min` px, and leaves `keepFree` px of the window for the sidebar and chat. */
-export const DRAWER_WIDTH = { min: 320, default: 560, keepFree: 360 };
+export const DRAWER_WIDTH = { min: 320, keepFree: 360, defaultFraction: 0.4 };
 
+/** Anything non-numeric gives the default, a fraction of the window. */
 export function clampDrawerWidth(width: number, windowWidth: number): number {
   const max = Math.max(DRAWER_WIDTH.min, windowWidth - DRAWER_WIDTH.keepFree);
-  if (!Number.isFinite(width)) return Math.min(DRAWER_WIDTH.default, max);
-  return Math.round(Math.min(max, Math.max(DRAWER_WIDTH.min, width)));
+  const wanted = Number.isFinite(width) ? width : windowWidth * DRAWER_WIDTH.defaultFraction;
+  return Math.round(Math.min(max, Math.max(DRAWER_WIDTH.min, wanted)));
 }
 
 /** Width after dragging the left edge from `startX` to `x`; dragging left widens the drawer. */
