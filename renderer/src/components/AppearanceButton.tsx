@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_COLORS, applyColors, contrastRatio, formatContrast, loadColors, type ColorKey, type Colors } from '../data/colors';
+import { CHAT_WIDTH, applyChatWidth, clampChatWidth, loadChatWidth } from '../data/chatWidth';
 
 const GROUPS: { title: string; text: ColorKey; bubble: ColorKey }[] = [
   { title: 'Bot messages', text: 'botText', bubble: 'botBubble' },
@@ -9,6 +10,7 @@ const GROUPS: { title: string; text: ColorKey; bubble: ColorKey }[] = [
 export function AppearanceButton() {
   const [open, setOpen] = useState(false);
   const [colors, setColors] = useState(loadColors);
+  const [chatWidth, setChatWidth] = useState(loadChatWidth);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,7 +29,12 @@ export function AppearanceButton() {
     setColors(next);
     applyColors(next);
   };
+  const updateWidth = (width: number) => {
+    setChatWidth(width);
+    applyChatWidth(width);
+  };
   const isDefault = (k: ColorKey) => colors[k] === DEFAULT_COLORS[k];
+  const allDefault = chatWidth === CHAT_WIDTH.default && Object.keys(DEFAULT_COLORS).every((k) => isDefault(k as ColorKey));
 
   const picker = (k: ColorKey, label: string) => (
     <div className="appearance-row">
@@ -60,10 +67,34 @@ export function AppearanceButton() {
               {picker(g.bubble, 'Bubble')}
             </section>
           ))}
+          <section className="appearance-group">
+            <div className="appearance-group-title">
+              Chat width
+              <span className="appearance-contrast">{chatWidth}%</span>
+            </div>
+            <div className="appearance-row">
+              <input
+                type="range"
+                className="appearance-range"
+                aria-label="Chat width"
+                min={CHAT_WIDTH.min}
+                max={CHAT_WIDTH.max}
+                step={CHAT_WIDTH.step}
+                value={chatWidth}
+                onChange={(e) => updateWidth(clampChatWidth(Number(e.target.value)))}
+              />
+              <button className="appearance-reset" onClick={() => updateWidth(CHAT_WIDTH.default)} disabled={chatWidth === CHAT_WIDTH.default}>
+                Reset
+              </button>
+            </div>
+          </section>
           <button
             className="appearance-reset appearance-reset-all"
-            onClick={() => update(DEFAULT_COLORS)}
-            disabled={Object.keys(DEFAULT_COLORS).every((k) => isDefault(k as ColorKey))}
+            onClick={() => {
+              update(DEFAULT_COLORS);
+              updateWidth(CHAT_WIDTH.default);
+            }}
+            disabled={allDefault}
           >
             Reset all
           </button>

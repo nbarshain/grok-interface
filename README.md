@@ -21,6 +21,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Unread threads (an unread FYI, or marked unread) show a bold title and a blue dot. Right-click a thread row for "Mark as unread" or "Mark as read". Marking the open thread unread keeps it unread until you click into it or come back to it from another thread. Unread doesn't count toward needs attention or the badges
 - Dock/taskbar badge shows the total that needs attention
 - The "Aa" button in the sidebar header sets four message colors: bot text, bot bubble, your text and your bubble. Each has its own reset, plus "Reset all", and each text-on-bubble pair shows its WCAG contrast ratio. Colors are saved in the app's localStorage
+- The same popover has a "Chat width" slider (40–100% of the conversation pane, default 70%) that centers the messages and composer in a narrower column on wide windows. The column never gets narrower than 1000px unless the pane is, so normal-size windows keep the full width. It has its own reset, is included in "Reset all", and is saved in localStorage
 
 ## Run it locally
 
