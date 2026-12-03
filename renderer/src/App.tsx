@@ -3,6 +3,8 @@ import { ThreadList } from './components/ThreadList';
 import { orderThreads } from './data/orderThreads';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
+import { MarkdownDrawer } from './components/MarkdownDrawer';
+import type { MarkdownDoc } from './data/markdownDrawer';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { decisionAnswerText } from './data/decisions';
@@ -36,6 +38,8 @@ export function App() {
   const saveTimeoutRef = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [drawer, setDrawer] = useState<{ doc: MarkdownDoc; id: number; closing: boolean } | null>(null);
+  const drawerIdRef = useRef(0);
   // The composer owns its text; App keeps drafts in a ref and only re-renders when a thread gains or loses one.
   const draftsRef = useRef<Drafts>(loadDrafts());
   const [draftThreads, setDraftThreads] = useState(() => new Set(Object.keys(draftsRef.current).filter((id) => draftsRef.current[id].trim())));
@@ -198,6 +202,20 @@ export function App() {
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
   const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
 
+  // Clicking the file that's already open keeps its unsaved edits instead of reloading it.
+  // A drawer that's sliding out was already saved, so reopening it mounts a fresh one with the text just read.
+  const handleOpenMarkdown = useStableCallback((doc: MarkdownDoc) => {
+    setDrawer((prev) =>
+      prev && !prev.closing && prev.doc.fileName === doc.fileName ? prev : { doc, id: ++drawerIdRef.current, closing: false },
+    );
+  });
+  const handleDrawerClosing = useStableCallback((id: number) => {
+    setDrawer((prev) => (prev?.id === id ? { ...prev, closing: true } : prev));
+  });
+  const handleDrawerClosed = useStableCallback((id: number) => {
+    setDrawer((prev) => (prev?.id === id ? null : prev));
+  });
+
   const handleAnswerDecision = useStableCallback((messageId: string, picks: string[], other?: string) => {
     const decision = state.messages.find((m) => m.id === messageId);
     if (!decision || (!picks.length && !other)) return;
@@ -326,8 +344,19 @@ export function App() {
         onRetry={handleRetry}
         onSetNotAddressed={handleSetNotAddressed}
         onDiffFallback={handleDiffFallback}
+        onOpenMarkdown={handleOpenMarkdown}
         onActivate={handleActivate}
       />
+      {drawer && (
+        <MarkdownDrawer
+          key={drawer.id}
+          doc={drawer.doc}
+          closing={drawer.closing}
+          onClosing={() => handleDrawerClosing(drawer.id)}
+          onClosed={() => handleDrawerClosed(drawer.id)}
+          onDiffFallback={handleDiffFallback}
+        />
+      )}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>
   );
