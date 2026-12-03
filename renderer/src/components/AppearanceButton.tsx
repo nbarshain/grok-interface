@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  BOT_BUBBLE_BG,
-  BOT_TEXT_PRESETS,
-  DEFAULT_BOT_TEXT,
-  applyBotTextColor,
-  contrastRatio,
-  formatContrast,
-  loadBotTextColor,
-} from '../data/botTextColor';
+import { DEFAULT_COLORS, applyColors, contrastRatio, formatContrast, loadColors, type ColorKey, type Colors } from '../data/colors';
+
+const GROUPS: { title: string; text: ColorKey; bubble: ColorKey }[] = [
+  { title: 'Bot messages', text: 'botText', bubble: 'botBubble' },
+  { title: 'My messages', text: 'userText', bubble: 'userBubble' },
+];
 
 export function AppearanceButton() {
   const [open, setOpen] = useState(false);
-  const [color, setColor] = useState(() => loadBotTextColor() ?? DEFAULT_BOT_TEXT);
+  const [colors, setColors] = useState(loadColors);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -26,10 +23,23 @@ export function AppearanceButton() {
     };
   }, [open]);
 
-  const pick = (next: string | null) => {
-    setColor(next ?? DEFAULT_BOT_TEXT);
-    applyBotTextColor(next);
+  const update = (next: Colors) => {
+    setColors(next);
+    applyColors(next);
   };
+  const isDefault = (k: ColorKey) => colors[k] === DEFAULT_COLORS[k];
+
+  const picker = (k: ColorKey, label: string) => (
+    <div className="appearance-row">
+      <label>
+        <input type="color" value={colors[k]} onChange={(e) => update({ ...colors, [k]: e.target.value })} />
+        {label}
+      </label>
+      <button className="appearance-reset" onClick={() => update({ ...colors, [k]: DEFAULT_COLORS[k] })} disabled={isDefault(k)}>
+        Reset
+      </button>
+    </div>
+  );
 
   return (
     <div className="appearance" ref={ref}>
@@ -38,27 +48,24 @@ export function AppearanceButton() {
       </button>
       {open && (
         <div className="appearance-popover" role="dialog" aria-label="Appearance">
-          <label className="appearance-row">
-            Bot text color
-            <input type="color" value={color} onChange={(e) => pick(e.target.value)} />
-            <span className="appearance-contrast" title="Contrast against the bot bubble (WCAG)">
-              {formatContrast(contrastRatio(color, BOT_BUBBLE_BG))}
-            </span>
-          </label>
-          <div className="appearance-swatches">
-            {BOT_TEXT_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                className={`appearance-swatch ${preset === color ? 'chosen' : ''}`}
-                style={{ background: preset }}
-                title={preset}
-                aria-label={`Use ${preset}`}
-                onClick={() => pick(preset)}
-              />
-            ))}
-          </div>
-          <button className="appearance-reset" onClick={() => pick(null)} disabled={color === DEFAULT_BOT_TEXT}>
-            Reset to default
+          {GROUPS.map((g) => (
+            <section key={g.title} className="appearance-group">
+              <div className="appearance-group-title">
+                {g.title}
+                <span className="appearance-contrast" title="Text against bubble (WCAG contrast)">
+                  {formatContrast(contrastRatio(colors[g.text], colors[g.bubble]))}
+                </span>
+              </div>
+              {picker(g.text, 'Text')}
+              {picker(g.bubble, 'Bubble')}
+            </section>
+          ))}
+          <button
+            className="appearance-reset appearance-reset-all"
+            onClick={() => update(DEFAULT_COLORS)}
+            disabled={Object.keys(DEFAULT_COLORS).every((k) => isDefault(k as ColorKey))}
+          >
+            Reset all
           </button>
         </div>
       )}

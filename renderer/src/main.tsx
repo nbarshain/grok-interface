@@ -1,9 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { applyBotTextColor, loadBotTextColor } from './data/botTextColor';
+import { applyColors, loadColors } from './data/colors';
 
-applyBotTextColor(loadBotTextColor());
+applyColors(loadColors());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
