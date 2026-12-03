@@ -23,7 +23,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Each thread keeps its own unsent composer text (shown as "Draft" in the sidebar); drafts survive restarts and clear when sent. They're kept in the app's localStorage, not `store.json`, and are never sent to Chief of Staff
 - An hourglass on a thread row means your last message was sent and the bot hasn't replied yet
 - Message text is rendered as Markdown (links, bold, italics, code, lists); raw HTML is dropped. Only http, https and mailto links are clickable, and they open in your default browser, never inside the app
-- Ticket and PR file names in messages (dashed underline with a file icon) open in Cursor; see [Opening proposed files in Cursor](#opening-proposed-files-in-cursor)
+- Ticket and PR file names in messages (dashed underline with a file icon) open in a Markdown drawer on the right, with "Open in Cursor" in its header. Right-click a file name for "Open diff in Cursor"; see [Markdown drawer](#markdown-drawer) and [Opening proposed files in Cursor](#opening-proposed-files-in-cursor)
 - FYI messages automatically mark as read when you open their thread
 - Unread threads (an unread FYI, or marked unread) show a bold title and a blue dot. Right-click a thread row for "Mark as unread" or "Mark as read". Marking the open thread unread keeps it unread until you click into it or come back to it from another thread. Unread doesn't count toward needs attention or the badges
 - Dock/taskbar badge shows the total that needs attention
@@ -84,13 +84,13 @@ npm run build:renderer
 
 ```
 electron/           Electron main process
-  main.js           Window, dock badge, store, config, webhook POST, inbox watcher, open in Cursor
+  main.js           Window, dock badge, store, config, webhook POST, inbox watcher, open in Cursor, Markdown drawer read/save
   diffTargets.js    File-name validation and paths for opening proposed files in Cursor
   preload.js        window.grok bridge
 renderer/           React + Vite renderer
   src/
     data/           types.ts (data model), store.ts (sample data and helpers)
-    components/     ThreadList, ThreadView, SettingsPanel
+    components/     ThreadList, ThreadView, SettingsPanel, MarkdownDrawer
     App.tsx         Main app component
 ```
 
@@ -107,11 +107,24 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 
 To reset threads and messages, quit the app and delete `store.json`; on first launch without it the app shows sample data. The webhook key is only stored in `config.json` (file mode 600). It is never logged or sent to the renderer.
 
+## Markdown drawer
+
+Clicking one of the file names below opens the proposed file (the `proposed-versions/` one, never the backup) in a drawer that slides in from the right, formatted and editable with [MDXEditor](https://mdxeditor.dev). If the file is missing, the click falls back to opening in Cursor as described in the next section.
+
+- Toolbar: undo/redo, block type (Paragraph, Heading 1–4, Quote), bold, italic, underline, inline code, lists, link, table, code block. Markdown shortcuts such as `# ` and `- ` work while typing
+- It slides back out the way it came in after saving. Drag the drawer's left edge to resize it (the width is saved in localStorage); close it with ×, Escape (from anywhere, even before clicking into the drawer; an open editor popup takes Escape first), or a click anywhere left of it (which still goes on to do what it clicked; editor popups, context menus and file links don't close it)
+- "Open in Cursor" in the header, and "Open diff in Cursor" when you right-click the file name in a message, do exactly what clicking the link used to do, fallback message included
+- Saving: every 10 seconds while there are unsaved edits, at once with Cmd+S (Ctrl+S), and when the drawer closes or another file replaces it. The header shows Saved, Unsaved changes, Saving… or Save failed. If saving fails on close, the app asks before discarding the edits
+- The main process only writes files that were opened in the drawer during this run, and builds the path itself from the file name, the same way as for Cursor
+- MDXEditor rewrites the file in its own Markdown style when it saves (`-` bullets are kept, the file still ends with a newline)
+- Linear issue mentions (`<issue id="…" label="ROWS-123" href="…" />`) show as links labeled with the issue and are written back as the exact original tag; if you change a mention's text or URL it's saved as a normal link. Links written as `[text](<url>)` keep their angle brackets
+- If MDXEditor can't parse the file (images, footnotes, a bare `<` such as `a < b`, or `{braces}` and JSX-style tags), the drawer shows the raw text in a plain textarea instead, with the same saving
+
 ## Opening proposed files in Cursor
 
 These file names become clickable anywhere in a message, including inside inline code and after a folder such as `proposed-versions/` (`<name>` is letters, digits and dashes):
 
-| File name | Click opens |
+| File name | Opens in Cursor |
 | --- | --- |
 | `ticket-<name>-proposed-rewrite.md` | `cursor --diff ~/rows/grok/tickets/backups/ticket-<name>-current.md ~/rows/grok/tickets/proposed-versions/ticket-<name>-proposed-rewrite.md` |
 | `pr-<name>-body-proposed.md` | `cursor --diff ~/rows/grok/pr-descriptions/backups/pr-<name>-body-current.md ~/rows/grok/pr-descriptions/proposed-versions/pr-<name>-body-proposed.md` |

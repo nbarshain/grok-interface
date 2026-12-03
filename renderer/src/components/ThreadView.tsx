@@ -9,6 +9,7 @@ import { NotAddressedPanel } from './NotAddressedPanel';
 import { flaggedIds } from '../data/notAddressedPanel';
 import { optionLetter } from '../data/decisions';
 import { continueList } from './continueList';
+import type { MarkdownDoc } from '../data/markdownDrawer';
 import { useStableCallback } from '../useStableCallback';
 import { QuestionCard } from './QuestionCard';
 import type { KeyedAnswer } from '../data/questionItems';
@@ -31,6 +32,7 @@ interface ThreadViewProps {
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
   onDiffFallback: (threadId: string, text: string) => void;
+  onOpenMarkdown: (doc: MarkdownDoc) => void;
   /** Noah clicked or tabbed into the open thread. */
   onActivate: () => void;
 }
@@ -48,6 +50,7 @@ export function ThreadView({
   onSetNotAddressed,
   onAnswerQuestions,
   onDiffFallback,
+  onOpenMarkdown,
   onActivate,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
@@ -174,6 +177,7 @@ export function ThreadView({
                   onAnswerQuestions={onAnswerQuestions}
                   showQuestions={questionCardShown(msg, repliedSince(replies, msg))}
                   onDiffFallback={onDiffFallback}
+                  onOpenMarkdown={onOpenMarkdown}
                   onReply={startReply}
                   onJumpTo={jumpTo}
                 />
@@ -347,13 +351,14 @@ interface MessageItemProps {
   /** See questionCardShown. */
   showQuestions: boolean;
   onDiffFallback: (threadId: string, text: string) => void;
+  onOpenMarkdown: (doc: MarkdownDoc) => void;
   onReply: (message: Message) => void;
   onJumpTo: (messageId: string) => void;
   showDelivered: boolean;
 }
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, showQuestions, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo }: MessageItemProps) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -412,7 +417,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           <span className="message-quote-text">{previewLines(message.replyTo.text, 3).join('\n')}</span>
         </button>
       )}
-      <MessageText text={message.text} threadId={message.threadId} onDiffFallback={onDiffFallback} />
+      <MessageText text={message.text} threadId={message.threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />
       {isBot && !isDecision && showQuestions && <QuestionCard message={message} onSend={onAnswerQuestions} />}
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
       {showDelivered && <div className="delivery">Delivered</div>}

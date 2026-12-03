@@ -58,9 +58,18 @@ function readJson(file) {
  * @param {number} [mode]
  */
 function writeJsonAtomic(file, data, mode) {
+  writeTextAtomic(file, JSON.stringify(data, null, 2), mode);
+}
+
+/**
+ * @param {string} file
+ * @param {string} text
+ * @param {number} [mode]
+ */
+function writeTextAtomic(file, text, mode) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tempPath = file + '.tmp';
-  fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode });
+  fs.writeFileSync(tempPath, text, { encoding: 'utf8', mode });
   fs.renameSync(tempPath, file);
 }
 
@@ -344,6 +353,52 @@ async function openDiff(fileName) {
   return { code: OPEN_RESULT.OK };
 }
 
+/** Files opened in the Markdown drawer this session; save-markdown writes nowhere else. @type {Set<string>} */
+const openedMarkdown = new Set();
+
+/**
+ * Opens the proposed file (the one Noah edits), never the backup.
+ * @param {unknown} fileName
+ * @returns {{ code: number, missing?: 'proposed', text?: string }}
+ */
+function readMarkdown(fileName) {
+  const target = diffTarget(fileName, os.homedir());
+  if (!target) {
+    console.log('[Electron] markdown: rejected file name');
+    return { code: OPEN_RESULT.INVALID };
+  }
+  let text;
+  try {
+    text = fs.readFileSync(target.proposed, 'utf8');
+  } catch {
+    console.log(`[Electron] markdown: missing ${target.proposed}`);
+    return { code: OPEN_RESULT.MISSING, missing: 'proposed' };
+  }
+  openedMarkdown.add(target.proposed);
+  console.log(`[Electron] markdown: opened ${target.proposed}`);
+  return { code: OPEN_RESULT.OK, text };
+}
+
+/**
+ * @param {unknown} fileName
+ * @param {unknown} text
+ */
+function saveMarkdown(fileName, text) {
+  const target = diffTarget(fileName, os.homedir());
+  if (!target || !openedMarkdown.has(target.proposed) || typeof text !== 'string') {
+    console.log('[Electron] markdown: save refused (not a file opened in the drawer)');
+    return { ok: false };
+  }
+  try {
+    writeTextAtomic(target.proposed, text, fs.statSync(target.proposed).mode);
+  } catch (err) {
+    console.log(`[Electron] markdown: save failed: ${err instanceof Error ? err.message : err}`);
+    return { ok: false };
+  }
+  console.log(`[Electron] markdown: saved ${target.proposed} (${text.length} chars)`);
+  return { ok: true };
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280,
@@ -428,6 +483,10 @@ function start() {
   ipcMain.handle('send-to-bot', (_event, payload) => sendToBot(payload));
 
   ipcMain.handle('open-diff', (_event, fileName) => openDiff(fileName));
+
+  ipcMain.handle('read-markdown', (_event, fileName) => readMarkdown(fileName));
+
+  ipcMain.handle('save-markdown', (_event, fileName, text) => saveMarkdown(fileName, text));
 
   app.whenReady().then(() => {
     loadStore();
