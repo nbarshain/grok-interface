@@ -610,6 +610,118 @@ body {
   font-style: italic;
 }
 
+.reply-btn {
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.message:hover .reply-btn,
+.reply-btn:focus-visible {
+  opacity: 1;
+}
+
+.reply-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.message-quote,
+.reply-chip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 4px 10px;
+  border-left: 3px solid var(--accent);
+  font-size: 12px;
+  text-align: left;
+  color: var(--text-secondary);
+}
+
+.message-quote {
+  align-self: flex-end;
+  max-width: 100%;
+  margin-bottom: 4px;
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  cursor: pointer;
+}
+
+.message-quote:hover {
+  background: var(--bg-hover);
+}
+
+.message-quote-from,
+.reply-chip-from {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.message-quote-line,
+.reply-chip-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-flash .message-text {
+  animation: messageFlash 1.6s ease-out;
+}
+
+@keyframes messageFlash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+.reply-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 20px 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.reply-chip-body {
+  flex: 1;
+}
+
+.reply-chip-cancel {
+  flex: none;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.reply-chip-cancel:hover {
+  color: var(--text-primary);
+}
+
+.reply-chip + .composer {
+  padding-top: 10px;
+  border-top: none;
+}
+
 .composer {
   padding: 20px;
   border-top: 1px solid var(--border);

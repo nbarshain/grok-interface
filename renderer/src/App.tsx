@@ -3,10 +3,11 @@ import { ThreadList, orderThreads } from './components/ThreadList';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { createInitialState, getThreadMessages, getAttentionCount, getTotalAttention } from './data/store';
-import type { AppState, Message, Thread, ThreadActivity } from './data/types';
+import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { formatMultiAnswer } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread';
+import { outboundMessage } from './data/reply';
 import './App.css';
 
 const RECENT_CONTEXT = 10;
@@ -105,8 +106,9 @@ export function App() {
     const result = await window.grok
       .sendToBot({
         thread_id: message.threadId,
-        message: message.text,
+        message: outboundMessage(message.text, message.replyTo),
         context: { thread_title: thread?.title ?? '', recent },
+        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
       })
       .catch(() => ({ ok: false }));
     setDelivery(message.id, result.ok ? 'sent' : 'failed');
@@ -139,7 +141,7 @@ export function App() {
     }));
   };
 
-  const postMessage = (threadId: string, text: string, answersDecisions: boolean) => {
+  const postMessage = (threadId: string, text: string, answersDecisions: boolean, replyTo?: ReplyRef) => {
     const newMessage: Message = {
       id: `m${Date.now()}`,
       threadId,
@@ -148,6 +150,7 @@ export function App() {
       text,
       createdAt: Date.now(),
       status: { type: 'chat' },
+      ...(replyTo ? { replyTo } : {}),
     };
 
     setState((prev) => ({
@@ -172,10 +175,10 @@ export function App() {
     void deliver(newMessage);
   };
 
-  const handleSendMessage = (text: string) => {
+  const handleSendMessage = (text: string, replyTo?: ReplyRef) => {
     if (!state.selectedThreadId || !text.trim()) return;
     setDraft(state.selectedThreadId, '');
-    postMessage(state.selectedThreadId, text.trim(), true);
+    postMessage(state.selectedThreadId, text.trim(), true, replyTo);
   };
 
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.

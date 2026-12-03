@@ -1,18 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Message, Thread } from '../data/types';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Message, ReplyRef, Thread } from '../data/types';
+import { previewLines, replyRef } from '../data/reply';
+import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 import { MessageText } from './MessageText';
 import { formatClock } from '../data/formatThreadTime';
 import { optionLetter } from '../data/decisions';
 import { listContinuation } from '../data/listContinuation';
 
 const NEAR_BOTTOM_PX = 80;
+const FLASH_MS = 1600;
 
 interface ThreadViewProps {
   thread: Thread | null;
   messages: Message[];
   onRenameThread: (threadId: string, title: string) => void;
   onDeleteThread: (threadId: string) => void;
-  onSendMessage: (text: string) => void;
+  onSendMessage: (text: string, replyTo?: ReplyRef) => void;
   draft: string;
   onDraftChange: (text: string) => void;
   onAnswerDecision: (messageId: string, picks: string[]) => void;
@@ -42,6 +45,7 @@ export function ThreadView({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showJump, setShowJump] = useState(false);
   const [unseen, setUnseen] = useState(false);
+  const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
   const seenCountRef = useRef(messages.length);
 
   const scrollToBottom = () => {
@@ -56,6 +60,7 @@ export function ThreadView({
     nearBottomRef.current = true;
     setShowJump(false);
     setUnseen(false);
+    setReplyTo(null);
     seenCountRef.current = messages.length;
     const el = inputRef.current;
     if (!el) return;
@@ -92,8 +97,24 @@ export function ThreadView({
   const send = () => {
     if (input.trim()) {
       forceScrollRef.current = true;
-      onSendMessage(input);
+      onSendMessage(input, replyTo ?? undefined);
+      setReplyTo(null);
     }
+  };
+
+  const startReply = (message: Message) => {
+    setReplyTo(replyRef(message));
+    inputRef.current?.focus();
+  };
+
+  const jumpTo = (messageId: string) => {
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('message-flash');
+    void el.offsetWidth;
+    el.classList.add('message-flash');
+    window.setTimeout(() => el.classList.remove('message-flash'), FLASH_MS);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -102,6 +123,7 @@ export function ThreadView({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape' && replyTo) return setReplyTo(null);
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
     if (!e.shiftKey) {
       e.preventDefault();
@@ -156,6 +178,8 @@ export function ThreadView({
                 onAnswer={handleAnswer}
                 onRetry={onRetry}
                 onDiffFallback={onDiffFallback}
+                onReply={startReply}
+                onJumpTo={jumpTo}
               />
             ))
           ) : (
@@ -173,6 +197,21 @@ export function ThreadView({
           </button>
         )}
       </div>
+      {replyTo && (
+        <div className="reply-chip">
+          <div className="reply-chip-body">
+            <span className="reply-chip-from">Replying to {replyTo.from}</span>
+            {previewLines(replyTo.text).map((line, i) => (
+              <span key={i} className="reply-chip-line">
+                {line}
+              </span>
+            ))}
+          </div>
+          <button type="button" className="reply-chip-cancel" aria-label="Cancel reply" title="Cancel reply" onClick={() => setReplyTo(null)}>
+            ×
+          </button>
+        </div>
+      )}
       <form className="composer" onSubmit={handleSubmit}>
         <textarea
           ref={inputRef}
@@ -248,10 +287,14 @@ interface MessageItemProps {
   onAnswer: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
   onDiffFallback: (threadId: string, text: string) => void;
+  onReply: (message: Message) => void;
+  onJumpTo: (messageId: string) => void;
   showDelivered: boolean;
 }
 
-function MessageItem({ message, showDelivered, onAnswer, onRetry, onDiffFallback }: MessageItemProps) {
+function MessageItem({ message, showDelivered, onAnswer, onRetry, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
+  const [menu, setMenu] = useState<MenuPosition | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
   const isDecision = message.kind === 'decision';
   const isFyi = message.kind === 'fyi';
@@ -269,13 +312,31 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry, onDiffFallback
   };
 
   return (
-    <div className={`message ${isBot ? 'bot' : 'me'}`}>
+    <div
+      className={`message ${isBot ? 'bot' : 'me'}`}
+      data-message-id={message.id}
+      onContextMenu={(e) => setMenu(menuPosition(e, 1))}
+    >
       <div className="message-header">
         <span className="message-author">{isBot ? message.from || 'Bot' : 'Me'}</span>
         {isDecision && !isAnswered && <span className="message-kind-badge decision">Decision</span>}
         {isFyi && !isRead && <span className="message-kind-badge fyi">FYI</span>}
         <span className="message-time">{formatTime(message.createdAt)}</span>
+        <button type="button" className="reply-btn" onClick={() => onReply(message)}>
+          Reply
+        </button>
       </div>
+      {menu && <ContextMenu at={menu} onClose={closeMenu} items={[{ label: 'Reply', onSelect: () => onReply(message) }]} />}
+      {message.replyTo && (
+        <button type="button" className="message-quote" title="Show the original message" onClick={() => onJumpTo(message.replyTo!.id)}>
+          <span className="message-quote-from">{message.replyTo.from}</span>
+          {previewLines(message.replyTo.text).map((line, i) => (
+            <span key={i} className="message-quote-line">
+              {line}
+            </span>
+          ))}
+        </button>
+      )}
       <MessageText text={message.text} threadId={message.threadId} onDiffFallback={onDiffFallback} />
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
       {showDelivered && <div className="delivery">Delivered</div>}

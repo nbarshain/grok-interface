@@ -1,4 +1,5 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 import type { Thread, ThreadActivity } from '../data/types';
 import { formatThreadTime } from '../data/formatThreadTime';
 import { AppearanceButton } from './AppearanceButton';
@@ -36,8 +37,6 @@ interface ThreadListProps {
   totalDecisions: number;
 }
 
-const MENU_WIDTH = 170;
-const MENU_HEIGHT = 40;
 
 /** Sidebar order: threads with open decisions first, then newest first. */
 export function orderThreads(threads: Thread[], getDecisionCount: (threadId: string) => number): Thread[] {
@@ -69,30 +68,9 @@ export function ThreadList({
   onSetUnread,
   totalDecisions,
 }: ThreadListProps) {
-  const [menu, setMenu] = useState<{ threadId: string; x: number; y: number } | null>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('blur', close);
-    window.addEventListener('resize', close);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('blur', close);
-      window.removeEventListener('resize', close);
-    };
-  }, [menu]);
-
-  const openMenu = (threadId: string, e: MouseEvent) => {
-    e.preventDefault();
-    setMenu({
-      threadId,
-      x: Math.min(e.clientX, window.innerWidth - MENU_WIDTH - 4),
-      y: Math.min(e.clientY, window.innerHeight - MENU_HEIGHT - 4),
-    });
-  };
-  const menuUnread = menu ? isUnread(menu.threadId) : false;
+  const [menu, setMenu] = useState<{ threadId: string; at: MenuPosition } | null>(null);
+  const openMenu = (threadId: string, e: MouseEvent) => setMenu({ threadId, at: menuPosition(e, 1) });
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   // The timer only forces a re-render; reading the clock per render keeps labels exact when data changes.
   const [, setTick] = useState(0);
@@ -156,27 +134,15 @@ export function ThreadList({
         {threadsWithDecisions.length === 0 && threadsWithoutDecisions.map(renderItem)}
       </div>
       {menu && (
-        <div className="context-menu-backdrop" onMouseDown={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }}>
-          <div
-            className="context-menu"
-            role="menu"
-            style={{ left: menu.x, top: menu.y, minWidth: MENU_WIDTH }}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              className="context-menu-item"
-              autoFocus
-              onClick={() => {
-                onSetUnread(menu.threadId, !menuUnread);
-                setMenu(null);
-              }}
-            >
-              {menuUnread ? 'Mark as read' : 'Mark as unread'}
-            </button>
-          </div>
-        </div>
+        <ContextMenu
+          at={menu.at}
+          onClose={closeMenu}
+          items={[
+            isUnread(menu.threadId)
+              ? { label: 'Mark as read', onSelect: () => onSetUnread(menu.threadId, false) }
+              : { label: 'Mark as unread', onSelect: () => onSetUnread(menu.threadId, true) },
+          ]}
+        />
       )}
     </div>
   );

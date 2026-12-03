@@ -10,6 +10,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Delete a discussion that has no messages with the × on its sidebar row or the Delete button in its header; threads with messages can't be deleted
 - Create new discussions with the "New discussion" button
 - Composer: Enter sends, Shift+Enter adds a new line. On a numbered line like `1. Yes`, Shift+Enter starts the next item (`2. `) with the same indent; Shift+Enter on an empty item ends the list
+- Reply to an earlier message with the Reply button that appears on hover, or by right-clicking the message. A quote chip shows above the composer (× or Escape cancels). The sent message shows the quote; click it to jump to and highlight the original
 - Messages you send (typed, or a clicked decision option) are POSTed to Chief of Staff; failed sends show "Not sent · Retry"
 - Bot replies arrive through a local inbox folder and show up live
 - Each thread keeps its own unsent composer text (shown as "Draft" in the sidebar); drafts survive restarts and clear when sent. They're kept in the app's localStorage, not `store.json`, and are never sent to Chief of Staff
@@ -126,7 +127,9 @@ When you send a message, the main process POSTs to `webhookUrl` with `Authorizat
 }
 ```
 
-`recent` holds up to the last 10 earlier messages in the thread. `role` is `user` for your messages and `assistant` for bot messages. With no key configured, or on a network error or non-2xx response, the message is marked "Not sent" with a Retry link.
+`recent` holds up to the last 10 earlier messages in the thread. `role` is `user` for your messages and `assistant` for bot messages.
+
+A reply to an earlier message adds `"reply_to": { "id": "...", "from": "Chief of Staff", "text": "..." }`, with `text` cut to 1500 characters. `message` then starts with a short quote of the first lines (`> Chief of Staff wrote:` followed by `> ` lines and a blank line), so a receiver that ignores `reply_to` still sees what you're answering. With no key configured, or on a network error or non-2xx response, the message is marked "Not sent" with a Retry link.
 
 ## Receiving replies (inbox)
 
@@ -158,7 +161,7 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 
 **Thread**: id, title, createdAt, named? (true once you rename it; inbox titles then leave it alone), markedUnread? (set by "Mark as unread", removed when you open the thread)
 
-**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field)
+**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field), replyTo? ({ id, from, text } of the message you answered)
 
 **Status**:
 - FYI: `{type: 'fyi', read: boolean}`

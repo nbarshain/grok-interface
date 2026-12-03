@@ -26,6 +26,15 @@ export interface Message {
   botStatus?: BotStatus;
   /** From inbox needs_reply: true; the bot is asking Noah something. */
   needsReply?: boolean;
+  /** Noah's message answers this earlier message. */
+  replyTo?: ReplyRef;
+}
+
+export interface ReplyRef {
+  id: string;
+  from: string;
+  /** Truncated copy, so the reference still reads if the original is long. */
+  text: string;
 }
 
 export type BotStatus = 'building' | 'researching';
@@ -53,6 +62,7 @@ export interface BotPayload {
   thread_id: string;
   message: string;
   context: { thread_title: string; recent: { role: 'user' | 'assistant'; text: string }[] };
+  reply_to?: ReplyRef;
 }
 
 export interface GrokApi {
