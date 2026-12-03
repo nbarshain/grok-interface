@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Link, Nodes, PhrasingContent, Root } from 'mdast';
+import type { Element, Root as HastRoot } from 'hast';
 import { createClickGate, fallbackMessage, OPEN_RESULT, splitDiffFiles } from '../data/diffFiles';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
@@ -41,6 +42,19 @@ function remarkDiffFiles() {
     (node as { children: Nodes[] }).children = children;
   };
   return (tree: Root) => visit(tree);
+}
+
+const LIST_TAGS = ['ul', 'ol', 'li'];
+
+/** Drops whitespace-only text directly inside lists and items; li's pre-wrap would render it as blank lines. */
+function rehypeTrimListItems() {
+  const visit = (node: HastRoot | Element) => {
+    if (node.type === 'element' && LIST_TAGS.includes(node.tagName)) {
+      node.children = node.children.filter((child) => child.type !== 'text' || child.value.trim() !== '');
+    }
+    for (const child of node.children) if (child.type === 'element') visit(child);
+  };
+  return (tree: HastRoot) => visit(tree);
 }
 
 function DiffIcon() {
@@ -109,7 +123,7 @@ export function MessageText({ text, threadId, onDiffFallback }: MessageTextProps
   return (
     <>
       <div className="message-text">
-        <Markdown remarkPlugins={[remarkGfm, remarkDiffFiles]} skipHtml urlTransform={safeUrl} components={components}>
+        <Markdown remarkPlugins={[remarkGfm, remarkDiffFiles]} rehypePlugins={[rehypeTrimListItems]} skipHtml urlTransform={safeUrl} components={components}>
           {text}
         </Markdown>
       </div>

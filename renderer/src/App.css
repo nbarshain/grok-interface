@@ -427,6 +427,19 @@ body {
   margin-top: 0.2em;
 }
 
+.message-text li > * {
+  margin: 0;
+}
+
+.message-text li > * + * {
+  margin-top: 0.35em;
+}
+
+/* Loose lists (blank lines between items) wrap each item in <p>. */
+.message-text li:has(> p) + li {
+  margin-top: 0.5em;
+}
+
 .message-text a {
   color: var(--link-on-bot);
   text-decoration: underline;
