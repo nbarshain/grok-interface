@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Message, ReplyRef, Thread } from '../data/types';
-import type { OpenDiffResult } from '../data/diffFiles';
 import { previewLines, replyRef } from '../data/reply';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
@@ -28,7 +27,6 @@ interface ThreadViewProps {
   onRetry: (messageId: string) => void;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onDiffFallback: (threadId: string, text: string) => void;
-  onOpenMarkdown: (fileName: string) => Promise<OpenDiffResult>;
   /** Noah clicked or tabbed into the open thread. */
   onActivate: () => void;
 }
@@ -45,7 +43,6 @@ export function ThreadView({
   onRetry,
   onSetNotAddressed,
   onDiffFallback,
-  onOpenMarkdown,
   onActivate,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
@@ -169,7 +166,6 @@ export function ThreadView({
                   notAddressed={flaggedSet.has(msg.id)}
                   onSetNotAddressed={onSetNotAddressed}
                   onDiffFallback={onDiffFallback}
-                  onOpenMarkdown={onOpenMarkdown}
                   onReply={startReply}
                   onJumpTo={jumpTo}
                 />
@@ -354,14 +350,13 @@ interface MessageItemProps {
   notAddressed: boolean;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onDiffFallback: (threadId: string, text: string) => void;
-  onOpenMarkdown: (fileName: string) => Promise<OpenDiffResult>;
   onReply: (message: Message) => void;
   onJumpTo: (messageId: string) => void;
   showDelivered: boolean;
 }
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onDiffFallback, onOpenMarkdown, onReply, onJumpTo }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -420,7 +415,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           <span className="message-quote-text">{previewLines(message.replyTo.text, 3).join('\n')}</span>
         </button>
       )}
-      <MessageText text={message.text} threadId={message.threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />
+      <MessageText text={message.text} threadId={message.threadId} onDiffFallback={onDiffFallback} />
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
       {showDelivered && <div className="delivery">Delivered</div>}
       {message.delivery === 'failed' && (
