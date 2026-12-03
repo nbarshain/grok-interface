@@ -1,4 +1,4 @@
-import { needsReply } from './needsReply';
+import { needsAttention } from './needsReply';
 import type { Thread, Message, AppState } from './types';
 
 function createMessage(
@@ -103,20 +103,16 @@ export function getThreadMessages(state: AppState, threadId: string): Message[] 
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 
-const isOpenDecision = (m: Message) => m.kind === 'decision' && m.status.type === 'decision' && !m.status.answered;
+const repliedAfter = (state: AppState, m: Message) =>
+  state.messages.some((r) => r.threadId === m.threadId && r.author === 'me' && r.createdAt > m.createdAt);
 
-/** A question stays open until Noah sends anything later in the same thread. */
-const isOpenQuestion = (state: AppState, m: Message) =>
-  needsReply(m) &&
-  !state.messages.some((r) => r.threadId === m.threadId && r.author === 'me' && r.createdAt > m.createdAt);
+const counts = (state: AppState, m: Message) => needsAttention(m, repliedAfter(state, m));
 
-const needsAttention = (state: AppState, m: Message) => isOpenDecision(m) || isOpenQuestion(state, m);
-
-/** Open decisions plus unanswered bot questions in one thread. */
+/** Open decisions, unanswered bot questions and "not addressed" flags in one thread. */
 export function getAttentionCount(state: AppState, threadId: string): number {
-  return state.messages.filter((m) => m.threadId === threadId && needsAttention(state, m)).length;
+  return state.messages.filter((m) => m.threadId === threadId && counts(state, m)).length;
 }
 
 export function getTotalAttention(state: AppState): number {
-  return state.messages.filter((m) => needsAttention(state, m)).length;
+  return state.messages.filter((m) => counts(state, m)).length;
 }

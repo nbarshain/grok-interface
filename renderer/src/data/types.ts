@@ -28,6 +28,8 @@ export interface Message {
   needsReply?: boolean;
   /** Noah's message answers this earlier message. */
   replyTo?: ReplyRef;
+  /** Noah flagged this bot message as not addressed yet; only he can clear it. */
+  notAddressed?: boolean;
 }
 
 export interface ReplyRef {

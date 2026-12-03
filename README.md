@@ -6,6 +6,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 
 - Two-pane layout: thread queue on the left, conversation on the right
 - Threads that need you appear first under "Needs attention" with a count badge: open decisions, plus bot messages that ask you something (flagged with `needs_reply`, or with a line ending in `?` outside code). A question stops counting once you send any message later in that thread; opening the thread doesn't clear it
+- Mark any bot message "Not addressed" (hover bar next to Reply, or right-click) to come back to it later. It shows an amber "Not addressed" pill and a bar beside the bubble, and counts toward needs attention (thread badge, "N open", Dock badge) until you choose "Mark addressed"; sending a message does not clear it. A message counts once even if it is also a question or open decision, and a flagged question keeps counting after your reply. The thread header shows "N not addressed"; click it to jump to each flagged message in turn
 - Click a thread to view its messages; click the title at the top of the thread to rename it
 - Delete a discussion that has no messages with the × on its sidebar row or the Delete button in its header; threads with messages can't be deleted
 - Create new discussions with the "New discussion" button
@@ -162,7 +163,7 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 
 **Thread**: id, title, createdAt, named? (true once you rename it; inbox titles then leave it alone), markedUnread? (set by "Mark as unread", removed when you open the thread)
 
-**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field), replyTo? ({ id, from, text } of the message you answered)
+**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field), replyTo? ({ id, from, text } of the message you answered), notAddressed? (true while you have a bot message marked "Not addressed")
 
 **Status**:
 - FYI: `{type: 'fyi', read: boolean}`

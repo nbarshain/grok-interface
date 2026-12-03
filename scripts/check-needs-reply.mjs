@@ -1,7 +1,9 @@
 // Run: node scripts/check-needs-reply.mjs
-import { asksQuestion, needsReply } from '../renderer/src/data/needsReply.ts';
+import { asksQuestion, needsAttention, needsReply } from '../renderer/src/data/needsReply.ts';
 
 const bot = (text, extra = {}) => ({ author: 'bot', kind: 'fyi', text, ...extra });
+const chat = (text, extra = {}) => ({ author: 'bot', kind: 'chat', text, status: { type: 'chat' }, ...extra });
+const decision = (answered, extra = {}) => ({ author: 'bot', kind: 'decision', text: 'Pick one?', status: { type: 'decision', answered }, ...extra });
 
 const draftsWithQuestions = [
   'Here are three ticket drafts:',
@@ -40,6 +42,17 @@ const cases = [
   ['message from Noah with "?"', needsReply({ author: 'me', kind: 'chat', text: 'Is it done?' }), false],
   ['decision card (counted separately)', needsReply(bot('Ship it?', { kind: 'decision' })), false],
   ['asksQuestion on empty text', asksQuestion(''), false],
+  // needsAttention(message, repliedAfter)
+  ['question, no reply yet → counts', needsAttention(chat('Ship it?'), false), true],
+  ['question, Noah replied → cleared', needsAttention(chat('Ship it?'), true), false],
+  ['flagged FYI, no question → counts', needsAttention(chat('Build passed.', { notAddressed: true }), false), true],
+  ['flagged, Noah replied → still counts', needsAttention(chat('Build passed.', { notAddressed: true }), true), true],
+  ['flagged question after reply → still counts', needsAttention(chat('Ship it?', { notAddressed: true }), true), true],
+  ['unflagged (false) after reply → cleared', needsAttention(chat('Ship it?', { notAddressed: false }), true), false],
+  ['open decision → counts', needsAttention(decision(false), true), true],
+  ['answered decision → cleared', needsAttention(decision(true), false), false],
+  ['answered decision, flagged → counts', needsAttention(decision(true, { notAddressed: true }), false), true],
+  ['flag on Noah\'s own message ignored', needsAttention({ author: 'me', kind: 'chat', text: 'x', status: { type: 'chat' }, notAddressed: true }, false), false],
 ];
 
 let failures = 0;

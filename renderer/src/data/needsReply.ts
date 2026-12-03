@@ -13,3 +13,17 @@ export function needsReply(message: Pick<Message, 'author' | 'kind' | 'text' | '
   if (message.author !== 'bot' || message.kind === 'decision') return false;
   return message.needsReply === true || asksQuestion(message.text);
 }
+
+type AttentionFields = Pick<Message, 'author' | 'kind' | 'text' | 'needsReply' | 'status' | 'notAddressed'>;
+
+/**
+ * Whether one message counts toward needs attention; a message never counts twice.
+ * - Noah's "not addressed" flag on a bot message: counts until he unmarks it, even after he replies.
+ * - Open decision: counts until answered.
+ * - Bot question (needs_reply or a "?" line): counts until Noah sends anything later in the thread.
+ */
+export function needsAttention(message: AttentionFields, repliedAfter: boolean): boolean {
+  if (message.author === 'bot' && message.notAddressed === true) return true;
+  if (message.kind === 'decision') return message.status.type === 'decision' && !message.status.answered;
+  return !repliedAfter && needsReply(message);
+}

@@ -222,6 +222,17 @@ export function App() {
     if (message) void deliver(message);
   };
 
+  const handleSetNotAddressed = (messageId: string, flagged: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) => {
+        if (m.id !== messageId) return m;
+        const { notAddressed: _, ...rest } = m;
+        return flagged ? { ...rest, notAddressed: true } : rest;
+      }),
+    }));
+  };
+
   const handleRenameThread = (threadId: string, title: string) => {
     setState((prev) => ({
       ...prev,
@@ -295,6 +306,7 @@ export function App() {
         onDraftChange={(text) => state.selectedThreadId && setDraft(state.selectedThreadId, text)}
         onAnswerDecision={handleAnswerDecision}
         onRetry={handleRetry}
+        onSetNotAddressed={handleSetNotAddressed}
         onDiffFallback={handleDiffFallback}
         onActivate={handleActivateThread}
       />

@@ -10,6 +10,7 @@
   --user-bubble: #3a63d8;
   /* Message column: a percent of the pane, but never below 1000px unless the pane is narrower,
      so the default window (980px pane) keeps the full width. */
+  --not-addressed: #f5a524;
   --chat-width: 70%;
   --chat-inset: calc((100% - min(100%, max(var(--chat-width), 1000px))) / 2 + 20px);
   --link-on-bot: #a8c7ff;
@@ -651,6 +652,51 @@ body {
 .reply-btn:hover {
   color: var(--text-primary);
   background: var(--bg-hover);
+}
+
+.reply-btn + .flag-btn {
+  margin-left: 0;
+}
+
+/* Marker sits outside the bubble, on the app background, so it reads with any bubble color. */
+.not-addressed-pill {
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--not-addressed);
+  color: #1d1606;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.message.not-addressed .message-text {
+  position: relative;
+}
+
+.message.not-addressed .message-text::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--not-addressed);
+}
+
+.not-addressed-jump {
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--not-addressed);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--not-addressed);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.not-addressed-jump:hover {
+  background: rgba(245, 165, 36, 0.12);
 }
 
 .message-quote,

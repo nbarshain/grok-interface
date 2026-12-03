@@ -20,6 +20,7 @@ interface ThreadViewProps {
   onDraftChange: (text: string) => void;
   onAnswerDecision: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
+  onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onDiffFallback: (threadId: string, text: string) => void;
   /** Noah clicked or tabbed into the open thread. */
   onActivate: () => void;
@@ -35,6 +36,7 @@ export function ThreadView({
   onDraftChange: setInput,
   onAnswerDecision,
   onRetry,
+  onSetNotAddressed,
   onDiffFallback,
   onActivate,
 }: ThreadViewProps) {
@@ -47,6 +49,7 @@ export function ThreadView({
   const [unseen, setUnseen] = useState(false);
   const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
   const seenCountRef = useRef(messages.length);
+  const nextFlagRef = useRef(0);
 
   const scrollToBottom = () => {
     const list = listRef.current;
@@ -62,6 +65,7 @@ export function ThreadView({
     setUnseen(false);
     setReplyTo(null);
     seenCountRef.current = messages.length;
+    nextFlagRef.current = 0;
     const el = inputRef.current;
     if (!el) return;
     el.focus();
@@ -154,12 +158,23 @@ export function ThreadView({
 
   const hasMessages = messages.length > 0;
   const latestDeliveredId = messages.filter((m) => m.author === 'me' && m.delivery === 'sent').pop()?.id;
+  const flagged = messages.filter((m) => m.author === 'bot' && m.notAddressed);
+  const jumpToNextFlag = () => {
+    const target = flagged[nextFlagRef.current % flagged.length];
+    nextFlagRef.current += 1;
+    jumpTo(target.id);
+  };
 
   return (
     <div className="thread-view" onMouseDown={onActivate} onFocus={onActivate}>
       {thread && (
         <div className="thread-header">
           <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
+          {flagged.length > 0 && (
+            <button type="button" className="not-addressed-jump" onClick={jumpToNextFlag} title="Jump to the next message marked not addressed">
+              {flagged.length} not addressed
+            </button>
+          )}
           {!hasMessages && (
             <button className="thread-delete-btn" onClick={() => onDeleteThread(thread.id)}>
               Delete
@@ -177,6 +192,7 @@ export function ThreadView({
                 showDelivered={msg.id === latestDeliveredId}
                 onAnswer={handleAnswer}
                 onRetry={onRetry}
+                onSetNotAddressed={onSetNotAddressed}
                 onDiffFallback={onDiffFallback}
                 onReply={startReply}
                 onJumpTo={jumpTo}
@@ -282,16 +298,24 @@ interface MessageItemProps {
   message: Message;
   onAnswer: (messageId: string, picks: string[]) => void;
   onRetry: (messageId: string) => void;
+  onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onDiffFallback: (threadId: string, text: string) => void;
   onReply: (message: Message) => void;
   onJumpTo: (messageId: string) => void;
   showDelivered: boolean;
 }
 
-function MessageItem({ message, showDelivered, onAnswer, onRetry, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
+function MessageItem({ message, showDelivered, onAnswer, onRetry, onSetNotAddressed, onDiffFallback, onReply, onJumpTo }: MessageItemProps) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
+  const flagged = isBot && message.notAddressed === true;
+  const toggleFlag = () => onSetNotAddressed(message.id, !flagged);
+  const flagLabel = flagged ? 'Mark addressed' : 'Mark not addressed';
+  const menuItems = [
+    { label: 'Reply', onSelect: () => onReply(message) },
+    ...(isBot ? [{ label: flagLabel, onSelect: toggleFlag }] : []),
+  ];
   const isDecision = message.kind === 'decision';
   const isFyi = message.kind === 'fyi';
   const isAnswered =
@@ -309,20 +333,26 @@ function MessageItem({ message, showDelivered, onAnswer, onRetry, onDiffFallback
 
   return (
     <div
-      className={`message ${isBot ? 'bot' : 'me'}`}
+      className={`message ${isBot ? 'bot' : 'me'}${flagged ? ' not-addressed' : ''}`}
       data-message-id={message.id}
-      onContextMenu={(e) => setMenu(menuPosition(e, 1))}
+      onContextMenu={(e) => setMenu(menuPosition(e, menuItems.length))}
     >
       <div className="message-header">
         <span className="message-author">{isBot ? message.from || 'Bot' : 'Me'}</span>
+        {flagged && <span className="not-addressed-pill">Not addressed</span>}
         {isDecision && !isAnswered && <span className="message-kind-badge decision">Decision</span>}
         {isFyi && !isRead && <span className="message-kind-badge fyi">FYI</span>}
         <span className="message-time">{formatTime(message.createdAt)}</span>
         <button type="button" className="reply-btn" onClick={() => onReply(message)}>
           Reply
         </button>
+        {isBot && (
+          <button type="button" className="reply-btn flag-btn" onClick={toggleFlag}>
+            {flagLabel}
+          </button>
+        )}
       </div>
-      {menu && <ContextMenu at={menu} onClose={closeMenu} items={[{ label: 'Reply', onSelect: () => onReply(message) }]} />}
+      {menu && <ContextMenu at={menu} onClose={closeMenu} items={menuItems} />}
       {message.replyTo && (
         <button type="button" className="message-quote" title="Show the original message" onClick={() => onJumpTo(message.replyTo!.id)}>
           <span className="message-quote-from">{message.replyTo.from}</span>
