@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { Message, ReplyRef, Thread } from '../data/types';
 import type { OpenDiffResult } from '../data/diffFiles';
 import { previewLines, replyRef } from '../data/reply';
+import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 import { MessageText } from './MessageText';
 import { formatMessageTime } from '../data/formatThreadTime';
@@ -460,14 +461,14 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           )}
           {!isAnswered && (
             <div className="decision-other">
-              <input
+              <AutoGrowTextarea
                 className="decision-other-input"
                 aria-label="Other answer"
-                placeholder="Other…"
+                placeholder="Other… (Shift+Enter for a new line)"
                 value={other}
                 onChange={(e) => setOther(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     sendOther();
                   }
