@@ -7,17 +7,11 @@ export function formatClock(date: Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** Sidebar label for a thread's last message: "now", "5m", "15:42" (today), or "2d" (calendar days ago). */
+/** Sidebar label for a thread's last message, from elapsed time only: "now", "5m", "12h", "2d". */
 export function formatThreadTime(timestamp: number, now: number): string {
-  const elapsed = now - timestamp;
-  if (elapsed < MINUTE) return 'now';
-  if (elapsed < 60 * MINUTE) return `${Math.floor(elapsed / MINUTE)}m`;
-
-  const then = new Date(timestamp);
-  const today = new Date(now);
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  // Rounding absorbs the 23h/25h days around DST changes.
-  const days = Math.round((startOfDay(today) - startOfDay(then)) / (24 * 60 * MINUTE));
-  if (days === 0) return formatClock(then);
-  return `${days}d`;
+  const minutes = Math.floor((now - timestamp) / MINUTE);
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`;
+  return `${Math.floor(minutes / (24 * 60))}d`;
 }
