@@ -191,7 +191,7 @@ function ThreadItem({
             title={ACTIVITY_ICONS[activity].label}
             aria-label={ACTIVITY_ICONS[activity].label}
           >
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <svg width="14.4" height="14.4" viewBox="0 0 12 12" aria-hidden="true">
               <path
                 d={ACTIVITY_ICONS[activity].path}
                 fill="none"
