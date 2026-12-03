@@ -1,6 +1,6 @@
 // Run: node scripts/check-question-items.mjs
 import { createRequire } from 'node:module';
-import { formatAnswers, openQuestions, questionItems, withAnswers } from '../renderer/src/data/questionItems.ts';
+import { choiceAnswer, formatAnswers, openQuestions, questionItems, withAnswers } from '../renderer/src/data/questionItems.ts';
 import { isNotAddressed } from '../renderer/src/data/needsReply.ts';
 
 const require = createRequire(new URL('../renderer/package.json', import.meta.url));
@@ -69,6 +69,8 @@ const ten = [
   'A) Web first',
   'B) Mobile first',
   '4. Should the banner be dismissible?',
+  'A) Yes',
+  'B) No, keep it fixed',
   '5. Launch window:',
   'A) Monday',
   'B) Wednesday',
@@ -80,7 +82,9 @@ const ten = [
   '7. Reminder cadence',
   'A) Daily',
   'B) Weekly',
-  '8. Do we track opens? A) Yes B) No',
+  '8. Do we track opens?',
+  'a. Yes',
+  'b. No',
   '9. Push to the employee app:',
   'A) Yes, on day one',
   'B) After a week',
@@ -91,12 +95,31 @@ const ten = [
   'C) We meet to decide',
 ].join('\n');
 
+const tenMsg = { author: 'bot', kind: 'chat', text: ten, status: { type: 'chat' } };
 const cases = [
   ['10 decisions: boxes 1-10', qs(ten).map(([l]) => l), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']],
   ['option items headed by the prompt', qs(ten).filter(([l]) => ['3', '5', '6', '7', '9', '10'].includes(l)).map(([, q]) => q),
     ['Pick a rollout order', 'Launch window', 'Default channels for it', 'Reminder cadence', 'Push to the employee app', 'Once you answer']],
-  ['question items keep the question as heading', qs(ten).filter(([l]) => ['1', '2', '8'].includes(l)).map(([, q]) => q),
-    ['Which channel should launch first?', 'Who approves the copy?', 'Do we track opens?']],
+  ['question items keep the question as heading', qs(ten).filter(([l]) => ['1', '2', '4', '8'].includes(l)).map(([, q]) => q),
+    ['Which channel should launch first?', 'Who approves the copy?', 'Should the banner be dismissible?', 'Do we track opens?']],
+  // multiple choice
+  ['10 decisions: all multiple choice', questionItems(ten).map((q) => q.options.length >= 2), Array(10).fill(true)],
+  ['options parsed with letter and text', questionItems(ten)[5].options, [{ letter: 'A', text: 'Email only' }, { letter: 'B', text: 'Email and SMS' }, { letter: 'C', text: 'All channels' }]],
+  ['lowercase letters kept as written', questionItems(ten)[7].options.map((o) => o.letter), ['a', 'b']],
+  ['(a) style options', questionItems('1. Pick a format\n   - (a) PDF\n   - (b) CSV')[0].options, [{ letter: 'a', text: 'PDF' }, { letter: 'b', text: 'CSV' }]],
+  ['1/4/5 example stays free text', questionItems(rollout).map((q) => [q.label, q.options.length]), [['1', 0], ['4', 0], ['5', 0]]],
+  ['colon line with one option stays a text box', questionItems('1. Pick a format:\nA) PDF')[0].options, []],
+  ['a message can mix both', questionItems('1. Ship it?\n2. Format:\nA) PDF\nB) CSV').map((q) => [q.label, q.options.length]), [['1', 0], ['2', 2]]],
+  ['choiceAnswer: a pick', choiceAnswer(questionItems(ten)[5], 'B', ''), 'B, Email and SMS'],
+  ['choiceAnswer: Other wins over a pick', choiceAnswer(questionItems(ten)[5], 'B', '  Slack only '), 'Other: Slack only'],
+  ['choiceAnswer: nothing chosen', choiceAnswer(questionItems(ten)[5], null, ' '), ''],
+  ['choice answers are one line each', formatAnswers([{ label: '1', question: 'Which channel should launch first?', answer: 'A, Email', choice: true }, { label: '6', question: 'Default channels for it', answer: 'Other: Slack only', choice: true }]),
+    'Answers to your questions:\n\n**1.** A, Email\n\n**6.** Other: Slack only'],
+  ['mixed send keeps text answers as before', formatAnswers([{ label: '1', question: 'Ship it?', answer: 'Yes', }, { label: '2', question: 'Format', answer: 'B, CSV', choice: true }]),
+    'Answers to your questions:\n\n**1.** Ship it?\nYes\n\n**2.** B, CSV'],
+  ['choice send renders 1, 6, 10', rendered(formatAnswers(['1', '6', '10'].map((label) => ({ label, question: 'q', answer: 'A, x', choice: true })))), { lists: 0, labels: ['1.', '6.', '10.'] }],
+  ['partial choice answers stay not addressed', isNotAddressed(withAnswers(tenMsg, { i1: 'A, Email' }), false), true],
+  ['every choice answered addresses it', isNotAddressed(withAnswers({ ...tenMsg, notAddressed: true }, Object.fromEntries(questionItems(ten).map((q) => [q.key, 'A, x']))), false), false],
   ['options don\'t leak into the heading', questionItems(ten)[1].heading, 'Who approves the copy?'],
   ['bulleted lowercase options', qs('1. Pick a format\n   - (a) PDF\n   - (b) CSV'), [['1', 'Pick a format']]],
   ['"a." options, indented', qs('1. Pick a format\n   a. PDF\n   b. CSV'), [['1', 'Pick a format']]],

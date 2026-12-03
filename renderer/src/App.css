@@ -883,6 +883,23 @@ body {
   outline-offset: 2px;
 }
 
+.question-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: 20px;
+}
+
+.question-options .option-btn {
+  padding: 7px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.question-other {
+  resize: none;
+}
+
 .message-options {
   display: flex;
   flex-direction: column;

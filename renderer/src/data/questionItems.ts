@@ -13,12 +13,22 @@ export interface QuestionItem {
   question: string;
   /** The question shortened for the box heading. */
   heading: string;
+  /** Lettered choices; two or more make it a multiple-choice question, otherwise it gets a text box. */
+  options: ChoiceOption[];
+}
+
+export interface ChoiceOption {
+  /** As the bot wrote it: "A", "b". */
+  letter: string;
+  text: string;
 }
 
 export interface Answer {
   label: string;
   question: string;
   answer: string;
+  /** A multiple-choice pick ("B, Email and SMS" or "Other: …"), sent on one line without the question. */
+  choice?: boolean;
 }
 
 export interface KeyedAnswer extends Answer {
@@ -59,7 +69,14 @@ function questionSentences(texts: string[]): string {
 }
 
 /** "A) Email", "b. SMS", "(c) Both": one lettered choice per line. */
-const OPTION_LINE = /^\s*(?:\([A-Za-z]\)|[A-Za-z][).])\s+\S/;
+const OPTION_LINE = /^\s*(?:\(([A-Za-z])\)|([A-Za-z])[).])\s+(\S.*)$/;
+
+const restoreCode = (s: string) => s.replace(/\uE000/g, '?');
+
+function choiceOption(line: string): ChoiceOption {
+  const [, wrapped, bare, text] = line.match(OPTION_LINE)!;
+  return { letter: wrapped ?? bare, text: restoreCode(text.replace(/\s+/g, ' ').trim()) };
+}
 
 /**
  * The item's question, or "" when it isn't one:
@@ -67,18 +84,19 @@ const OPTION_LINE = /^\s*(?:\([A-Za-z]\)|[A-Za-z][).])\s+\S/;
  * - or two or more lettered option lines, or a first line ending in ":" with at least one;
  *   the heading is then the first line without its colon.
  */
-function itemQuestion(texts: string[]): string {
+function itemQuestion(texts: string[]): { question: string; options: ChoiceOption[] } {
   const lines = texts.flatMap((t) => t.split('\n'));
-  const options = lines.filter((l) => OPTION_LINE.test(l));
+  const optionLines = lines.filter((l) => OPTION_LINE.test(l));
+  const options = optionLines.length >= 2 ? optionLines.map(choiceOption) : [];
   const prose = texts.map((t) => t.split('\n').filter((l) => !OPTION_LINE.test(l)).join('\n'));
   const question = questionSentences(prose);
-  if (question) return question;
-  const firstLine = (lines[0] ?? '').replace(/\s+/g, ' ').trim().replace(/\uE000/g, '?');
-  const hasQuestionMark = options.some((l) => l.includes('?'));
-  if (hasQuestionMark || options.length >= 2 || (firstLine.endsWith(':') && options.length >= 1)) {
-    return firstLine.replace(/\s*:$/, '');
+  if (question) return { question, options };
+  const firstLine = restoreCode((lines[0] ?? '').replace(/\s+/g, ' ').trim());
+  const hasQuestionMark = optionLines.some((l) => l.includes('?'));
+  if (hasQuestionMark || optionLines.length >= 2 || (firstLine.endsWith(':') && optionLines.length >= 1)) {
+    return { question: firstLine.replace(/\s*:$/, ''), options };
   }
-  return '';
+  return { question: '', options: [] };
 }
 
 function shorten(text: string): string {
@@ -129,8 +147,8 @@ function parseQuestionItems(text: string): QuestionItem[] {
   }
 
   return items.flatMap(({ key, label, parts }) => {
-    const question = itemQuestion(parts.flatMap(blocks));
-    return question ? [{ key, label, question, heading: shorten(question) }] : [];
+    const { question, options } = itemQuestion(parts.flatMap(blocks));
+    return question ? [{ key, label, question, heading: shorten(question), options }] : [];
   });
 }
 
@@ -150,7 +168,14 @@ export function openQuestions(message: CardFields & Pick<Message, 'answers'>): Q
 /** Outbound text for one or more answers, numbered like the bot's list; bold labels, since markdown would renumber a list. */
 export function formatAnswers(answers: Answer[]): string {
   const head = answers.length === 1 ? 'Answer to your question:' : 'Answers to your questions:';
-  return [head, ...answers.map((a) => `**${a.label}.** ${a.question}\n${a.answer.trim()}`)].join('\n\n');
+  return [head, ...answers.map((a) => (a.choice ? `**${a.label}.** ${a.answer.trim()}` : `**${a.label}.** ${a.question}\n${a.answer.trim()}`))].join('\n\n');
+}
+
+/** The stored and sent answer for a multiple-choice item: the typed "Other" wins over a pick. */
+export function choiceAnswer(item: Pick<QuestionItem, 'options'>, pick: string | null, other: string): string {
+  if (other.trim()) return `Other: ${other.trim()}`;
+  const option = item.options.find((o) => o.letter === pick);
+  return option ? `${option.letter}, ${option.text}` : '';
 }
 
 /** Records answers by item key; answering the last open box also clears a manual flag, as the message is addressed. */
