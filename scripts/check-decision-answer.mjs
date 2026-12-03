@@ -1,5 +1,5 @@
 // Run: node scripts/check-decision-answer.mjs
-import { decisionAnswerText, decisionQuestion, formatPicks } from '../renderer/src/data/decisions.ts';
+import { decisionAnswerText, decisionOpen, decisionQuestion, formatPicks } from '../renderer/src/data/decisions.ts';
 import { outboundMessage, replyRef } from '../renderer/src/data/reply.ts';
 
 const decision = (text, options = ['6185', '6186', '6187'], extra = {}) => ({
@@ -25,6 +25,11 @@ const cases = [
   ['outbound message quotes the decision, then the answer', outboundMessage(pickText, ref),
     '> Chief of Staff wrote:\n> 3 of 10: Which ticket owns the widget export?\n\nAnswer to "3 of 10: Which ticket owns the widget export?": B) 6186'],
   ['outbound Other keeps its lines', outboundMessage(otherText, ref).split('\n\n')[1], otherText],
+  ['open: unanswered card', decisionOpen(card3), true],
+  ['closed: answered in reply', decisionOpen({ ...card3, status: { type: 'decision', answered: true } }), false],
+  ['closed: answered with a pick', decisionOpen({ ...card3, status: { type: 'decision', answered: true, choice: '6186' } }), false],
+  ['open: answered in reply but marked Not addressed', decisionOpen({ ...card3, notAddressed: true, status: { type: 'decision', answered: true } }), true],
+  ['closed: marked addressed stays closed', decisionOpen({ ...card3, markedAddressed: true, status: { type: 'decision', answered: true } }), false],
 ];
 
 let failures = 0;

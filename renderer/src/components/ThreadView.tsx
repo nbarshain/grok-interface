@@ -7,7 +7,7 @@ import { MessageText } from './MessageText';
 import { formatMessageTime } from '../data/formatThreadTime';
 import { NotAddressedPanel } from './NotAddressedPanel';
 import { flaggedIds } from '../data/notAddressedPanel';
-import { optionLetter } from '../data/decisions';
+import { decisionOpen, optionLetter } from '../data/decisions';
 import { continueList } from './continueList';
 import type { MarkdownDoc } from '../data/markdownDrawer';
 import { useStableCallback } from '../useStableCallback';
@@ -370,8 +370,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
   ];
   const isDecision = message.kind === 'decision';
   const isFyi = message.kind === 'fyi';
-  const isAnswered =
-    message.status.type === 'decision' && message.status.answered;
+  const isAnswered = !decisionOpen(message);
   const isRead = message.status.type === 'fyi' && message.status.read;
   const showDecisionBadge = isDecision && !isAnswered;
   const choice = message.status.type === 'decision' ? message.status.choice : undefined;
@@ -477,7 +476,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
               </button>
             </div>
           )}
-          {otherAnswer && <div className="decision-other-answer">✓ Other: {otherAnswer}</div>}
+          {isAnswered && otherAnswer && <div className="decision-other-answer">✓ Other: {otherAnswer}</div>}
           {isAnswered && !choice && !choices && !otherAnswer && (
             <div className="answered-in-reply">Answered in reply</div>
           )}
