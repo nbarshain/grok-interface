@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Message } from '../data/types';
 import { choiceAnswer, questionItems, type KeyedAnswer, type QuestionItem } from '../data/questionItems';
+import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { continueList } from './continueList';
 
 /** Box drafts and picks by message and question; they outlive the card across thread switches, not a reload. */
@@ -23,7 +24,7 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
   const [picks, setPicks] = useState<Record<string, string | null>>(() =>
     Object.fromEntries(items.map((q) => [q.key, pickDrafts.get(draftKey(q.key)) ?? null])),
   );
-  const boxes = useRef(new Map<string, HTMLTextAreaElement | HTMLInputElement>());
+  const boxes = useRef(new Map<string, HTMLTextAreaElement>());
   const sendAllRef = useRef<HTMLButtonElement>(null);
   if (!items.length) return null;
 
@@ -62,10 +63,10 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
     onSend(message.id, answers);
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>, index: number) => {
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>, index: number) => {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
     if (e.shiftKey) {
-      if (e.currentTarget instanceof HTMLTextAreaElement && continueList(e.currentTarget)) e.preventDefault();
+      if (continueList(e.currentTarget)) e.preventDefault();
       return;
     }
     e.preventDefault();
@@ -73,7 +74,7 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
     (next ? boxes.current.get(next.key) : sendAllRef.current)?.focus();
   };
 
-  const boxRef = (key: string) => (el: HTMLTextAreaElement | HTMLInputElement | null) => {
+  const boxRef = (key: string) => (el: HTMLTextAreaElement | null) => {
     if (el) boxes.current.set(key, el);
     else boxes.current.delete(key);
   };
@@ -127,11 +128,11 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
               })}
             </div>
             <div className="question-input-row">
-              <input
+              <AutoGrowTextarea
                 ref={boxRef(q.key)}
                 className="question-input question-other"
                 aria-label={`Other answer for ${q.label}`}
-                placeholder="Other…"
+                placeholder="Other… (Shift+Enter: new line)"
                 value={values[q.key] ?? ''}
                 onChange={(e) => setOther(q.key, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(e, open.indexOf(q))}
@@ -148,7 +149,7 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
               {heading(q)}
             </label>
             <div className="question-input-row">
-              <textarea
+              <AutoGrowTextarea
                 id={`${message.id}-${q.key}`}
                 ref={boxRef(q.key)}
                 className="question-input"

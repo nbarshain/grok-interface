@@ -804,6 +804,7 @@ body {
 }
 
 .question-answer {
+  white-space: pre-wrap;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -836,7 +837,8 @@ body {
   font-size: 13px;
   line-height: 19px;
   max-height: calc(6 * 19px + 16px);
-  resize: vertical;
+  overflow-y: auto;
+  resize: none;
   outline: none;
 }
 
