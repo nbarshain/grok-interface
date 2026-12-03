@@ -10,9 +10,12 @@
   --user-bubble: #3a63d8;
   --flag-text: #3b0a0a;
   --flag-bubble: #fbd5d5;
-  /* Message column: a percent of the pane, but never below 320px unless the pane is narrower. */
   --not-addressed: #f5a524;
-  --chat-width: 70%;
+  /* Message column: a percent of the screen's usable width (set from screen.availWidth), never below 320px,
+     never wider than the pane. */
+  --chat-pct: 70;
+  --screen-width: 100vw;
+  --chat-width: calc(var(--chat-pct) / 100 * var(--screen-width));
   --chat-inset: calc((100% - min(100%, max(var(--chat-width), 320px))) / 2 + 20px);
   --link-on-bot: #a8c7ff;
   --option-bg: #52555e;

@@ -1,8 +1,10 @@
-/** Message column width as a percent of the conversation pane; the default must match --chat-width in App.css. */
+/** Message column width as a percent of the screen's usable width; the default must match --chat-pct in App.css. */
 export const CHAT_WIDTH = { min: 20, max: 100, step: 5, default: 70 };
 
 const STORAGE_KEY = 'grok-chat-width';
-const CSS_VAR = '--chat-width';
+const CSS_VAR = '--chat-pct';
+const SCREEN_VAR = '--screen-width';
+const SCREEN_POLL_MS = 1000;
 
 /** Snaps to the slider step and keeps it in range; anything non-numeric gives the default. */
 export function clampChatWidth(value: number): number {
@@ -27,7 +29,25 @@ export function applyChatWidth(width: number) {
     root.removeProperty(CSS_VAR);
     localStorage.removeItem(STORAGE_KEY);
   } else {
-    root.setProperty(CSS_VAR, `${width}%`);
+    root.setProperty(CSS_VAR, String(width));
     localStorage.setItem(STORAGE_KEY, String(width));
   }
+}
+
+function applyScreenWidth() {
+  document.documentElement.style.setProperty(SCREEN_VAR, `${window.screen.availWidth}px`);
+}
+
+/** Keeps --screen-width on the window's current display. */
+export function trackScreenWidth() {
+  applyScreenWidth();
+  window.addEventListener('resize', applyScreenWidth);
+  // Moving the window to another display doesn't fire resize, so also check periodically.
+  let last = window.screen.availWidth;
+  setInterval(() => {
+    if (window.screen.availWidth !== last) {
+      last = window.screen.availWidth;
+      applyScreenWidth();
+    }
+  }, SCREEN_POLL_MS);
 }
