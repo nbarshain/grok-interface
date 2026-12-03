@@ -5,6 +5,7 @@ import { CHAT_WIDTH, applyChatWidth, clampChatWidth, loadChatWidth } from '../da
 const GROUPS: { title: string; text: ColorKey; bubble: ColorKey }[] = [
   { title: 'Bot messages', text: 'botText', bubble: 'botBubble' },
   { title: 'My messages', text: 'userText', bubble: 'userBubble' },
+  { title: 'Not addressed', text: 'flagText', bubble: 'flagBubble' },
 ];
 
 export function AppearanceButton() {

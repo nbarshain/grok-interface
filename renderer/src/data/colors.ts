@@ -1,4 +1,4 @@
-export type ColorKey = 'botText' | 'botBubble' | 'userText' | 'userBubble';
+export type ColorKey = 'botText' | 'botBubble' | 'userText' | 'userBubble' | 'flagText' | 'flagBubble';
 export type Colors = Record<ColorKey, string>;
 
 /** Defaults and variable names; keep in sync with :root in App.css. */
@@ -7,6 +7,9 @@ export const COLOR_SETTINGS: Record<ColorKey, { cssVar: string; default: string 
   botBubble: { cssVar: '--bot-bubble', default: '#42454d' },
   userText: { cssVar: '--user-text', default: '#ffffff' },
   userBubble: { cssVar: '--user-bubble', default: '#3a63d8' },
+  /** Bot messages Noah marked "Not addressed"; light bubble, so the text default is dark. */
+  flagText: { cssVar: '--flag-text', default: '#3b0a0a' },
+  flagBubble: { cssVar: '--flag-bubble', default: '#fbd5d5' },
 };
 const KEYS = Object.keys(COLOR_SETTINGS) as ColorKey[];
 export const DEFAULT_COLORS = Object.fromEntries(KEYS.map((k) => [k, COLOR_SETTINGS[k].default])) as Colors;
