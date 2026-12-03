@@ -670,7 +670,6 @@ body {
 }
 
 .message.not-addressed .message-text {
-  position: relative;
   background: var(--flag-bubble);
   color: var(--flag-text);
 }
@@ -682,17 +681,6 @@ body {
 
 .message.not-addressed .message-text blockquote {
   border-left-color: rgba(0, 0, 0, 0.25);
-}
-
-.message.not-addressed .message-text::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -8px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--not-addressed);
 }
 
 .not-addressed-jump {
