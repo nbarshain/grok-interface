@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { ThreadList, orderThreads } from './components/ThreadList';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
-import { createInitialState, getThreadMessages, getOpenDecisionCount, getTotalOpenDecisions } from './data/store';
+import { createInitialState, getThreadMessages, getAttentionCount, getTotalAttention } from './data/store';
 import type { AppState, Message, Thread, ThreadActivity } from './data/types';
 import { formatMultiAnswer } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
@@ -32,7 +32,7 @@ export function App() {
 
   const setDraft = (threadId: string, text: string) => setDrafts((prev) => withDraft(prev, threadId, text));
 
-  const totalDecisions = getTotalOpenDecisions(state);
+  const totalDecisions = getTotalAttention(state);
 
   useEffect(() => {
     if (!window.grok?.loadState) return;
@@ -216,7 +216,7 @@ export function App() {
   };
 
   const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
-  const decisionCount = (threadId: string) => getOpenDecisionCount(state, threadId);
+  const decisionCount = (threadId: string) => getAttentionCount(state, threadId);
   const threadActivity = (threadId: string): ThreadActivity | undefined => {
     const last = getThreadMessages(state, threadId).reduce<Message | undefined>(
       (latest, m) => (latest === undefined || m.createdAt >= latest.createdAt ? m : latest),

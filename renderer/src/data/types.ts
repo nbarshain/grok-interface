@@ -20,6 +20,8 @@ export interface Message {
   from?: string;
   delivery?: 'sending' | 'sent' | 'failed';
   botStatus?: BotStatus;
+  /** From inbox needs_reply: true; the bot is asking Noah something. */
+  needsReply?: boolean;
 }
 
 export type BotStatus = 'building' | 'researching';

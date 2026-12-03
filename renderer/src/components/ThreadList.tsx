@@ -107,7 +107,7 @@ export function ThreadList({
       <div className="thread-items">
         {threadsWithDecisions.length > 0 && (
           <div className="thread-group">
-            <div className="thread-group-title">Open decisions</div>
+            <div className="thread-group-title">Needs attention</div>
             {threadsWithDecisions.map(renderItem)}
           </div>
         )}
