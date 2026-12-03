@@ -5,10 +5,10 @@ import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
-import { formatMultiAnswer } from './data/decisions';
+import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread';
-import { outboundMessage } from './data/reply';
+import { outboundMessage, replyRef } from './data/reply';
 import { useStableCallback } from './useStableCallback';
 import './App.css';
 
@@ -201,7 +201,7 @@ export function App() {
   const handleAnswerDecision = useStableCallback((messageId: string, picks: string[], other?: string) => {
     const decision = state.messages.find((m) => m.id === messageId);
     if (!decision || (!picks.length && !other)) return;
-    const answer = other ?? (decision.multi ? formatMultiAnswer(decision.options ?? [], picks) : picks[0]);
+    const answer = decisionAnswerText(decision, picks, other);
     const status = other
       ? { type: 'decision' as const, answered: true, other }
       : decision.multi
@@ -216,23 +216,22 @@ export function App() {
       }),
     }));
 
-    if (state.selectedThreadId) {
-      const responseMessage: Message = {
-        id: `m${Date.now()}`,
-        threadId: state.selectedThreadId,
-        author: 'me',
-        kind: 'chat',
-        text: answer,
-        createdAt: Date.now(),
-        status: { type: 'chat' },
-      };
+    const responseMessage: Message = {
+      id: `m${Date.now()}`,
+      threadId: decision.threadId,
+      author: 'me',
+      kind: 'chat',
+      text: answer,
+      createdAt: Date.now(),
+      status: { type: 'chat' },
+      replyTo: replyRef(decision),
+    };
 
-      setState((prev) => ({
-        ...prev,
-        messages: [...prev.messages, responseMessage],
-      }));
-      void deliver(responseMessage);
-    }
+    setState((prev) => ({
+      ...prev,
+      messages: [...prev.messages, responseMessage],
+    }));
+    void deliver(responseMessage);
   });
 
   const handleRetry = useStableCallback((messageId: string) => {

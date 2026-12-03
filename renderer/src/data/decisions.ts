@@ -1,7 +1,37 @@
+import type { Message } from './types';
+
 export const optionLetter = (index: number) => String.fromCharCode(65 + index);
 
-/** "A, C: Option one; Option three", with picks in option order. */
-export function formatMultiAnswer(options: string[], picks: string[]): string {
-  const picked = options.map((option, i) => ({ option, letter: optionLetter(i) })).filter(({ option }) => picks.includes(option));
-  return `${picked.map((p) => p.letter).join(', ')}: ${picked.map((p) => p.option).join('; ')}`;
+export const QUESTION_MAX = 120;
+
+/** "A) Option one; C) Option three", with picks in option order. */
+export function formatPicks(options: string[], picks: string[]): string {
+  return options
+    .map((option, i) => ({ option, letter: optionLetter(i) }))
+    .filter(({ option }) => picks.includes(option))
+    .map((p) => `${p.letter}) ${p.option}`)
+    .join('; ');
+}
+
+const plain = (line: string) =>
+  line
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/^>\s?/, '')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** The decision's question on one line: its first line with a "?" (else its first line), keeping a leading "N of M:". */
+export function decisionQuestion(text: string): string {
+  const lines = text.split('\n').map(plain).filter(Boolean);
+  let question = lines.find((l) => l.includes('?')) ?? lines[0] ?? '';
+  const counter = lines[0]?.match(/^\d+\s+of\s+\d+:/)?.[0];
+  if (counter && !question.startsWith(counter)) question = `${counter} ${question}`;
+  return question.length > QUESTION_MAX ? `${question.slice(0, QUESTION_MAX - 1).trimEnd()}…` : question;
+}
+
+/** `Answer to "<question>": B) Label` or `…: Other: <typed text>`, so the answer names its question even as plain text. */
+export function decisionAnswerText(decision: Pick<Message, 'text' | 'options'>, picks: string[], other?: string): string {
+  const answer = other ? `Other: ${other}` : formatPicks(decision.options ?? [], picks);
+  return `Answer to "${decisionQuestion(decision.text)}": ${answer}`;
 }
