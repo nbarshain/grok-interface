@@ -22,7 +22,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Each thread keeps its own unsent composer text (shown as "Draft" in the sidebar); drafts survive restarts and clear when sent. They're kept in the app's localStorage, not `store.json`, and are never sent to Chief of Staff
 - An hourglass on a thread row means your last message was sent and the bot hasn't replied yet
 - Message text is rendered as Markdown (links, bold, italics, code, lists); raw HTML is dropped. Only http, https and mailto links are clickable, and they open in your default browser, never inside the app
-- Ticket and PR file names in messages (dashed underline with a file icon) open in a Markdown drawer on the right, with "Open in Cursor" in its header; see [Markdown drawer](#markdown-drawer) and [Opening proposed files in Cursor](#opening-proposed-files-in-cursor)
+- Ticket and PR file names in messages (dashed underline with a file icon) open in a Markdown drawer on the right, with "Open in Cursor" in its header. Right-click a file name for "Open diff in Cursor"; see [Markdown drawer](#markdown-drawer) and [Opening proposed files in Cursor](#opening-proposed-files-in-cursor)
 - FYI messages automatically mark as read when you open their thread
 - Unread threads (an unread FYI, or marked unread) show a bold title and a blue dot. Right-click a thread row for "Mark as unread" or "Mark as read". Marking the open thread unread keeps it unread until you click into it or come back to it from another thread. Unread doesn't count toward needs attention or the badges
 - Dock/taskbar badge shows the total that needs attention
@@ -112,7 +112,7 @@ Clicking one of the file names below opens the proposed file (the `proposed-vers
 
 - Toolbar: undo/redo, block type (Paragraph, Heading 1–4, Quote), bold, italic, underline, inline code, lists, link, table, code block. Markdown shortcuts such as `# ` and `- ` work while typing
 - Drag the drawer's left edge to resize it (the width is saved in localStorage); close it with × or Escape
-- "Open in Cursor" in the header does exactly what clicking the link used to do, fallback message included
+- "Open in Cursor" in the header, and "Open diff in Cursor" when you right-click the file name in a message, do exactly what clicking the link used to do, fallback message included
 - Saving: every 10 seconds while there are unsaved edits, at once with Cmd+S (Ctrl+S), and when the drawer closes or another file replaces it. The header shows Saved, Unsaved changes, Saving… or Save failed. If saving fails on close, the app asks before discarding the edits
 - The main process only writes files that were opened in the drawer during this run, and builds the path itself from the file name, the same way as for Cursor
 - MDXEditor rewrites the file in its own Markdown style when it saves (`-` bullets are kept, the file still ends with a newline)
@@ -122,7 +122,7 @@ Clicking one of the file names below opens the proposed file (the `proposed-vers
 
 These file names become clickable anywhere in a message, including inside inline code and after a folder such as `proposed-versions/` (`<name>` is letters, digits and dashes):
 
-| File name | Click opens |
+| File name | Opens in Cursor |
 | --- | --- |
 | `ticket-<name>-proposed-rewrite.md` | `cursor --diff ~/rows/grok/tickets/backups/ticket-<name>-current.md ~/rows/grok/tickets/proposed-versions/ticket-<name>-proposed-rewrite.md` |
 | `pr-<name>-body-proposed.md` | `cursor --diff ~/rows/grok/pr-descriptions/backups/pr-<name>-body-current.md ~/rows/grok/pr-descriptions/proposed-versions/pr-<name>-body-proposed.md` |
