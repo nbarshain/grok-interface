@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { ThreadList, orderThreads } from './components/ThreadList';
+import { ThreadList } from './components/ThreadList';
+import { orderThreads } from './data/orderThreads';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
@@ -271,7 +272,7 @@ export function App() {
 
   const handleDeleteThread = useStableCallback((threadId: string) => {
     if (!isThreadEmpty(threadId)) return;
-    const ordered = orderThreads(state.threads, decisionCount);
+    const ordered = orderThreads(state.threads, decisionCount, lastMessageAt);
     const index = ordered.findIndex((t) => t.id === threadId);
     const neighbour = ordered[index + 1] ?? ordered[index - 1] ?? null;
     setState((prev) => ({

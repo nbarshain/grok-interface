@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 import type { Thread, ThreadActivity } from '../data/types';
 import { formatThreadTime } from '../data/formatThreadTime';
+import { orderThreads } from '../data/orderThreads';
 import { AppearanceButton } from './AppearanceButton';
 
 const TIME_REFRESH_MS = 30_000;
@@ -37,21 +38,6 @@ interface ThreadListProps {
   totalDecisions: number;
 }
 
-
-/** Sidebar order: threads with open decisions first, then newest first. */
-export function orderThreads(threads: Thread[], getDecisionCount: (threadId: string) => number): Thread[] {
-  const sorted = [...threads].sort((a, b) => {
-    const aCount = getDecisionCount(a.id);
-    const bCount = getDecisionCount(b.id);
-    if (aCount !== bCount) return bCount - aCount;
-    return b.createdAt - a.createdAt;
-  });
-  return [
-    ...sorted.filter((t) => getDecisionCount(t.id) > 0),
-    ...sorted.filter((t) => getDecisionCount(t.id) === 0),
-  ];
-}
-
 export function ThreadList({
   threads,
   selectedThreadId,
@@ -80,7 +66,7 @@ export function ThreadList({
   }, []);
   const now = Date.now();
 
-  const ordered = orderThreads(threads, getDecisionCount);
+  const ordered = orderThreads(threads, getDecisionCount, getLastMessageAt);
   const threadsWithDecisions = ordered.filter((t) => getDecisionCount(t.id) > 0);
   const threadsWithoutDecisions = ordered.filter((t) => getDecisionCount(t.id) === 0);
 
