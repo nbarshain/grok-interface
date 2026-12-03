@@ -32,6 +32,7 @@ import {
   loadDrawerWidth,
   saveDrawerWidth,
   saveStatus,
+  withFinalNewline,
   type MarkdownDoc,
   type SaverState,
 } from '../data/markdownDrawer';
@@ -55,6 +56,9 @@ const CODE_LANGUAGES = {
   yaml: 'YAML',
 };
 
+// The bot's files use "-" bullets and "---" rules; keeping them avoids rewriting untouched lines on save.
+const TO_MARKDOWN = { bullet: '-', rule: '-' } as const;
+
 interface MarkdownDrawerProps {
   doc: MarkdownDoc;
   onClose: () => void;
@@ -72,7 +76,7 @@ export function MarkdownDrawer({ doc, onClose, onDiffFallback }: MarkdownDrawerP
     () =>
       createDocSaver(
         doc.text,
-        (text) => window.grok?.saveMarkdown(fileName, text).then((r) => r.ok) ?? Promise.resolve(false),
+        (text) => window.grok?.saveMarkdown(fileName, withFinalNewline(text)).then((r) => r.ok) ?? Promise.resolve(false),
         setState,
       ),
     [],
@@ -238,6 +242,7 @@ const RichEditor = memo(function RichEditor({ text, onChange, onNormalize, onPar
       contentEditableClassName="markdown-editor-content"
       markdown={text}
       plugins={plugins}
+      toMarkdownOptions={TO_MARKDOWN}
       onChange={(markdown, normalize) => (normalize ? onNormalize(markdown) : onChange(markdown))}
       onError={onParseError}
     />

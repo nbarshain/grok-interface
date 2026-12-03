@@ -1627,6 +1627,32 @@ body {
   padding: 4px 10px;
 }
 
+/* MDXEditor always loads CodeMirror's basic light theme for code blocks. */
+.markdown-editor-content .cm-editor {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.markdown-editor-content .cm-editor .cm-gutters {
+  background: var(--bg-primary);
+  border-right-color: var(--border);
+  color: var(--text-muted);
+}
+
+.markdown-editor-content .cm-editor .cm-activeLine,
+.markdown-editor-content .cm-editor .cm-activeLineGutter {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.markdown-editor-content .cm-editor .cm-cursor {
+  border-left-color: var(--text-primary);
+}
+
+.markdown-editor-content .cm-editor .cm-selectionBackground,
+.markdown-editor-content .cm-editor.cm-focused .cm-selectionBackground {
+  background: rgba(79, 124, 255, 0.35);
+}
+
 .markdown-drawer-plain {
   flex: 1;
   min-height: 0;

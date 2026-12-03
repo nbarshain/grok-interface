@@ -1,6 +1,6 @@
 // Run: node scripts/check-markdown-drawer.mjs
 import {
-  DRAWER_MIN_WIDTH, clampDrawerWidth, createDocSaver, isMarkdownFile, isSaveShortcut, saveStatus,
+  DRAWER_MIN_WIDTH, clampDrawerWidth, createDocSaver, isMarkdownFile, isSaveShortcut, saveStatus, withFinalNewline,
 } from '../renderer/src/data/markdownDrawer.ts';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -108,6 +108,9 @@ cases.push(
   ['width: leaves 320px for the chat', clampDrawerWidth(1300, 1400), 1080],
   ['width: narrow window keeps min', clampDrawerWidth(500, 500), DRAWER_MIN_WIDTH],
   ['width: rounds', clampDrawerWidth(600.6, 1400), 601],
+  ['newline: added when missing', withFinalNewline('# a'), '# a\n'],
+  ['newline: kept when present', withFinalNewline('# a\n'), '# a\n'],
+  ['newline: empty file stays empty', withFinalNewline(''), ''],
   ['shortcut: Cmd+S', isSaveShortcut(key('s', { metaKey: true })), true],
   ['shortcut: Ctrl+S', isSaveShortcut(key('s', { ctrlKey: true })), true],
   ['shortcut: Cmd+Shift+S (key "S")', isSaveShortcut(key('S', { metaKey: true })), true],

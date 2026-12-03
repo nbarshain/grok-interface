@@ -116,6 +116,11 @@ export function createDocSaver(
   };
 }
 
+/** MDXEditor trims its output; files on disk keep ending in a newline. */
+export function withFinalNewline(text: string): string {
+  return text === '' || text.endsWith('\n') ? text : `${text}\n`;
+}
+
 export function isSaveShortcut(e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }): boolean {
   return (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 's';
 }
