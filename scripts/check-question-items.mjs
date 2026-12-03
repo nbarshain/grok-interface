@@ -15,19 +15,47 @@ const sixItems = [
   '6. Which parent should the epic use, EX-100 or EX-200?',
 ].join('\n');
 
+const rollout = [
+  'Plan for the rollout report:',
+  '',
+  '1. Which team should own the weekly export?',
+  '2. The nightly job already writes the raw rows.',
+  '3. Filters are saved per user.',
+  '4. Ended rows need a rule:',
+  '- Keep them visible for 30 days.',
+  '- Grey them out in the table.',
+  '- Hide them from totals once they end. Agree?',
+  "5. Should an ended row show the last day covered (Dec 31) or the day it came off (Jan 1), always in the company's time zone? I'd go with Dec 31 so it matches the alert.",
+  '6. Docs will follow next week.',
+].join('\n');
+const endedRow = "Should an ended row show the last day covered (Dec 31) or the day it came off (Jan 1), always in the company's time zone?";
+const indented = (n) => rollout.replaceAll('\n- ', `\n${' '.repeat(n)}- `);
+const long = `1. ${'Should the export include every archived widget from the old workspace '.repeat(3)}or only the active ones?`;
+
 const cases = [
+  ['rollout: boxes 1, 4, 5', qs(rollout), [['1', 'Which team should own the weekly export?'], ['4', 'Agree?'], ['5', endedRow]]],
+  ['rollout: keys follow top-level items', questionItems(rollout).map((q) => q.key), ['i1', 'i4', 'i5']],
+  ['rollout: bullets indented 2 spaces', qs(indented(2)).map(([l]) => l), ['1', '4', '5']],
+  ['rollout: bullets nested 3 spaces', qs(indented(3)).map(([l]) => l), ['1', '4', '5']],
+  ['list start number is respected', qs('4. Done.\n5. Ready?'), [['5', 'Ready?']]],
+  ['rendered numbers, not typed ones', qs('1. One.\n1. Two?\n1. Three?'), [['2', 'Two?'], ['3', 'Three?']]],
+  ['one box per item, all question sentences', qs('1. Ship it? Or wait?\n   - Also, tag it?'), [['1', 'Ship it? Or wait? Also, tag it?']]],
+  ['"?" in a link URL ignored', qs('1. See [the page](https://example.com/?q=1).'), []],
+  ['short heading is the full question', questionItems(rollout)[2].heading, endedRow],
+  ['long heading is shortened at a word', (() => { const [q] = questionItems(long); return q.heading.length <= 160 && q.heading.endsWith('…') && !q.heading.includes('  ') && q.question.endsWith('active ones?'); })(), true],
+
   ['6 items, 2 questions', qs(sixItems), [['4', 'Should we ship before the freeze?'], ['6', 'Which parent should the epic use, EX-100 or EX-200?']]],
   ['keys are item positions', questionItems(sixItems).map((q) => q.key), ['i4', 'i6']],
   ['bullets numbered by position', qs('Notes:\n- Done.\n- Ready to merge?\n- Also done.'), [['2', 'Ready to merge?']]],
   ['bullet numbering restarts per list', qs('- A?\n\nMiddle paragraph.\n\n- B.\n- C?'), [['1', 'A?'], ['2', 'C?']]],
   ['ordered "1)" style', qs('1) Fine.\n2) Ok to proceed?'), [['2', 'Ok to proceed?']]],
-  ['"?" only mid-item is not a question', qs('1. What? No, it is fine.'), []],
+  ['"?" mid-item still gets a box', qs('1. What? No, it is fine.'), [['1', 'What?']]],
   ['"?" only in inline code ignored', qs('1. Use the `?debug=1` flag'), []],
   ['item ending in code with "?" ignored', qs('1. The regex is `foo?`'), []],
   ['code inside a question is kept in the label', qs('1. Should I bump `version`?'), [['1', 'Should I bump version?']]],
   ['lists inside fenced code ignored', qs('```\n1. Is this code?\n```\n2. Real one?'), [['2', 'Real one?']]],
-  ['nested bullets are not top-level items', qs('1. Handle reassignments:\n   - Unassign later?\n2. Done.'), []],
-  ['lazy continuation line joins the item', qs('1. First line of the item\ncontinues and asks: ready?'), [['1', 'ready?']]],
+  ['nested bullet question belongs to its item', qs('1. Handle reassignments:\n   - Unassign later?\n2. Done.'), [['1', 'Unassign later?']]],
+  ['lazy continuation line joins the item', qs('1. First line of the item\ncontinues and asks: ready?'), [['1', 'First line of the item continues and asks: ready?']]],
   ['loose list (blank lines) works', qs('1. One.\n\n2. Two?\n\n3. Three.'), [['2', 'Two?']]],
   ['trailing paragraph inside item not used', qs('1. Should we ship?\n\n   More context here.'), [['1', 'Should we ship?']]],
   ['question in parentheses/quotes', qs('1. Then ask "is it live?"'), [['1', 'Then ask "is it live?"']]],

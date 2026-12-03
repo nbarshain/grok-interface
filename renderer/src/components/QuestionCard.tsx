@@ -61,7 +61,9 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
                 ✓
               </span>
               <span className="question-num">{q.label}.</span>
-              <span className="question-text">{q.question}</span>
+              <span className="question-text" title={q.heading === q.question ? undefined : q.question}>
+                {q.heading}
+              </span>
             </div>
             <div className="question-answer">{answered[q.key]}</div>
           </div>
@@ -69,7 +71,9 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
           <div key={q.key} className="question-row">
             <label className="question-label" htmlFor={`${message.id}-${q.key}`}>
               <span className="question-num">{q.label}.</span>
-              <span className="question-text">{q.question}</span>
+              <span className="question-text" title={q.heading === q.question ? undefined : q.question}>
+                {q.heading}
+              </span>
             </label>
             <div className="question-input-row">
               <textarea

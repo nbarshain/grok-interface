@@ -1,11 +1,18 @@
+import type { List, ListItem, Nodes, RootContent } from 'mdast';
+import remarkGfm from 'remark-gfm';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
 import type { Message } from './types';
 
 export interface QuestionItem {
   /** Stable per message: position among all top-level list items. */
   key: string;
-  /** Number as written for ordered items, position in the list for bullets. */
+  /** Number shown for the item when the message renders (list start + position); position for bullets. */
   label: string;
+  /** The item's question sentences, in full; sent back with the answer. */
   question: string;
+  /** The question shortened for the box heading. */
+  heading: string;
 }
 
 export interface Answer {
@@ -18,66 +25,75 @@ export interface KeyedAnswer extends Answer {
   key: string;
 }
 
-const TOP_ITEM = /^(?:(\d{1,9})[.)]|[-*+])\s+(.*)$/;
-const NESTED_ITEM = /^\s+(?:\d{1,9}[.)]|[-*+])\s/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// Same parser as MessageText, so items and numbers match the rendered list.
+const parser = unified().use(remarkParse).use(remarkGfm);
 
-const stripMarkdown = (s: string) =>
-  s
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\*\*|__|~~|`/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+/** Stands in for "?" inside inline code so it never counts as a question; the last step turns it back. */
+const CODE_MARK = '\uE000';
+const HEADING_MAX = 160;
 
-const endsWithQuestion = (s: string) => /\?["')\]]*$/.test(s);
+const QUESTION_END = /\?["')\]]*$/;
+const SENTENCE_BREAK = /(?<=[.!?;]["')\]]*)\s+/;
 
-/** Question sentence of an item: its last sentence, which must end in "?". */
-function lastSentence(text: string): string {
-  const sentences = text.split(/(?<=[.!?:;])\s+/);
-  return sentences[sentences.length - 1];
+function plainText(node: Nodes): string {
+  if (node.type === 'text') return node.value;
+  if (node.type === 'inlineCode') return node.value.replace(/\?/g, CODE_MARK);
+  if (node.type === 'break') return ' ';
+  if (node.type === 'image' || node.type === 'html') return '';
+  return 'children' in node ? (node.children as Nodes[]).map(plainText).join('') : '';
 }
 
-/** Top-level list items (ordered or bulleted) whose own text ends in a question; code is ignored. */
-export function questionItems(text: string): QuestionItem[] {
-  const items: { key: string; label: string; lines: string[] }[] = [];
-  let current: (typeof items)[number] | null = null;
-  let inFirstParagraph = false;
-  let fence: string | null = null;
-  let ordinal = 0;
-  let listPosition = 0;
+/** Text of each paragraph-like block, nested lists included; code blocks are skipped. */
+function blocks(node: Nodes): string[] {
+  if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'tableCell') return [plainText(node)];
+  if (node.type === 'code' || !('children' in node)) return [];
+  return (node.children as Nodes[]).flatMap(blocks);
+}
 
-  for (const line of text.split('\n')) {
-    const f = line.match(FENCE);
-    if (fence) {
-      if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null;
+function questionSentences(texts: string[]): string {
+  return texts
+    .flatMap((t) => t.replace(/\s+/g, ' ').trim().split(SENTENCE_BREAK))
+    .filter((s) => QUESTION_END.test(s))
+    .join(' ')
+    .replace(/\uE000/g, '?');
+}
+
+function shorten(text: string): string {
+  if (text.length <= HEADING_MAX) return text;
+  const cut = text.slice(0, HEADING_MAX - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > HEADING_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, '')}…`;
+}
+
+/**
+ * Top-level list items (ordered or bulleted) with a "?" anywhere in their text, nested bullets included;
+ * one per item. A bullet list right after a numbered list belongs to that list's last item, as when the
+ * bot writes sub-bullets without indenting them. "?" in code and link URLs doesn't count.
+ */
+export function questionItems(text: string): QuestionItem[] {
+  const items: { key: string; label: string; parts: Nodes[] }[] = [];
+  let attachTo: (typeof items)[number] | null = null;
+
+  for (const node of parser.parse(text).children as RootContent[]) {
+    if (node.type !== 'list') {
+      attachTo = null;
       continue;
     }
-    if (f) {
-      fence = f[1];
-      inFirstParagraph = false;
+    if (!node.ordered && attachTo) {
+      attachTo.parts.push(node);
       continue;
     }
-    const item = line.match(TOP_ITEM);
-    if (item) {
-      ordinal += 1;
-      listPosition += 1;
-      current = { key: `i${ordinal}`, label: item[1] ?? String(listPosition), lines: [item[2]] };
-      items.push(current);
-      inFirstParagraph = true;
-    } else if (!line.trim() || NESTED_ITEM.test(line)) {
-      inFirstParagraph = false;
-    } else if (current && inFirstParagraph) {
-      current.lines.push(line.trim());
-    } else if (!/^\s/.test(line)) {
-      current = null;
-      listPosition = 0;
-    }
+    const list: List = node;
+    list.children.forEach((item: ListItem, index) => {
+      const number = list.ordered ? (list.start ?? 1) + index : index + 1;
+      items.push({ key: `i${items.length + 1}`, label: String(number), parts: [item] });
+    });
+    attachTo = list.ordered ? items[items.length - 1] : null;
   }
 
-  return items.flatMap(({ key, label, lines }) => {
-    const prose = stripMarkdown(lines.join(' ').replace(/`[^`\n]*`/g, ''));
-    if (!endsWithQuestion(prose)) return [];
-    return [{ key, label, question: lastSentence(stripMarkdown(lines.join(' '))) }];
+  return items.flatMap(({ key, label, parts }) => {
+    const question = questionSentences(parts.flatMap(blocks));
+    return question ? [{ key, label, question, heading: shorten(question) }] : [];
   });
 }
 
