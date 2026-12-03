@@ -3,6 +3,7 @@ import type { Message, Thread } from '../data/types';
 import { MessageText } from './MessageText';
 import { formatClock } from '../data/formatThreadTime';
 import { optionLetter } from '../data/decisions';
+import { listContinuation } from '../data/listContinuation';
 
 const NEAR_BOTTOM_PX = 80;
 
@@ -96,10 +97,27 @@ export function ThreadView({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    if (!e.shiftKey) {
       e.preventDefault();
       send();
+      return;
     }
+    const el = e.currentTarget;
+    if (el.selectionStart !== el.selectionEnd) return;
+    const edit = listContinuation(el.value, el.selectionStart);
+    if (edit.kind === 'plain') return;
+    e.preventDefault();
+    el.setSelectionRange(edit.start, edit.end);
+    // execCommand keeps the edit on the native undo stack; setRangeText is the fallback.
+    const applied = edit.insert
+      ? document.execCommand('insertText', false, edit.insert)
+      : document.execCommand('delete');
+    if (!applied) {
+      el.setRangeText(edit.insert, edit.start, edit.end, 'end');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    el.setSelectionRange(edit.cursor, edit.cursor);
   };
 
   const handleAnswer = (messageId: string, picks: string[]) => {

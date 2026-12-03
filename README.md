@@ -9,6 +9,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Click a thread to view its messages; click the title at the top of the thread to rename it
 - Delete a discussion that has no messages with the × on its sidebar row or the Delete button in its header; threads with messages can't be deleted
 - Create new discussions with the "New discussion" button
+- Composer: Enter sends, Shift+Enter adds a new line. On a numbered line like `1. Yes`, Shift+Enter starts the next item (`2. `) with the same indent; Shift+Enter on an empty item ends the list
 - Messages you send (typed, or a clicked decision option) are POSTed to Chief of Staff; failed sends show "Not sent · Retry"
 - Bot replies arrive through a local inbox folder and show up live
 - Each thread keeps its own unsent composer text (shown as "Draft" in the sidebar); drafts survive restarts and clear when sent. They're kept in the app's localStorage, not `store.json`, and are never sent to Chief of Staff
