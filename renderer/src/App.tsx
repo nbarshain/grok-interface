@@ -9,7 +9,7 @@ import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread';
 import { outboundMessage, replyRef } from './data/reply';
-import { formatAnswers, type KeyedAnswer } from './data/questionItems';
+import { formatAnswers, withAnswers, type KeyedAnswer } from './data/questionItems';
 import { useStableCallback } from './useStableCallback';
 import './App.css';
 
@@ -259,7 +259,7 @@ export function App() {
     const recorded = Object.fromEntries(answers.map((a) => [a.key, a.answer]));
     setState((prev) => ({
       ...prev,
-      messages: prev.messages.map((m) => (m.id === messageId ? { ...m, answers: { ...m.answers, ...recorded } } : m)),
+      messages: prev.messages.map((m) => (m.id === messageId ? withAnswers(m, recorded) : m)),
     }));
     postMessage(source.threadId, formatAnswers(answers), false, replyRef(source), source.id);
   });

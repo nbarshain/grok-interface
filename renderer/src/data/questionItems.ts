@@ -110,8 +110,19 @@ export function openQuestions(message: CardFields & Pick<Message, 'answers'>): Q
   return questionItems(message.text).filter((q) => !message.answers?.[q.key]);
 }
 
-/** Outbound text for one or more answers, numbered like the bot's list. */
+/** Outbound text for one or more answers, numbered like the bot's list; bold labels, since markdown would renumber a list. */
 export function formatAnswers(answers: Answer[]): string {
   const head = answers.length === 1 ? 'Answer to your question:' : 'Answers to your questions:';
-  return [head, ...answers.map((a) => `${a.label}. ${a.question}\n${a.answer.trim()}`)].join('\n\n');
+  return [head, ...answers.map((a) => `**${a.label}.** ${a.question}\n${a.answer.trim()}`)].join('\n\n');
+}
+
+/** Records answers by item key; answering the last open box also clears a manual flag, as the message is addressed. */
+export function withAnswers<M extends CardFields & Pick<Message, 'answers' | 'notAddressed'>>(
+  message: M,
+  answers: Record<string, string>,
+): M {
+  const next = { ...message, answers: { ...message.answers, ...answers } };
+  if (openQuestions(next).length > 0) return next;
+  const { notAddressed: _flag, ...addressed } = next;
+  return addressed as M;
 }

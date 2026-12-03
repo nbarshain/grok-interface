@@ -1,5 +1,24 @@
 // Run: node scripts/check-question-items.mjs
-import { formatAnswers, openQuestions, questionItems } from '../renderer/src/data/questionItems.ts';
+import { createRequire } from 'node:module';
+import { formatAnswers, openQuestions, questionItems, withAnswers } from '../renderer/src/data/questionItems.ts';
+import { isNotAddressed } from '../renderer/src/data/needsReply.ts';
+
+const require = createRequire(new URL('../renderer/package.json', import.meta.url));
+const { unified } = await import(require.resolve('unified'));
+const { default: remarkParse } = await import(require.resolve('remark-parse'));
+const { default: remarkGfm } = await import(require.resolve('remark-gfm'));
+const parser = unified().use(remarkParse).use(remarkGfm);
+/** How the answer message renders: whether markdown sees a list, and the bold labels it shows. */
+const rendered = (text) => {
+  const found = { lists: 0, labels: [] };
+  const walk = (n) => {
+    if (n.type === 'list') found.lists++;
+    if (n.type === 'strong') found.labels.push(n.children.map((c) => c.value).join(''));
+    n.children?.forEach(walk);
+  };
+  walk(parser.parse(text));
+  return found;
+};
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const qs = (text) => questionItems(text).map((q) => [q.label, q.question]);
@@ -31,6 +50,10 @@ const rollout = [
 const endedRow = "Should an ended row show the last day covered (Dec 31) or the day it came off (Jan 1), always in the company's time zone?";
 const indented = (n) => rollout.replaceAll('\n- ', `\n${' '.repeat(n)}- `);
 const long = `1. ${'Should the export include every archived widget from the old workspace '.repeat(3)}or only the active ones?`;
+
+const rolloutAnswers = questionItems(rollout).map((q, i) => ({ label: q.label, question: q.question, answer: `Answer ${i + 1}` }));
+const rolloutMsg = { author: 'bot', kind: 'chat', text: rollout, status: { type: 'chat' } };
+const flaggedRollout = { ...rolloutMsg, notAddressed: true };
 
 const cases = [
   ['rollout: boxes 1, 4, 5', qs(rollout), [['1', 'Which team should own the weekly export?'], ['4', 'Agree?'], ['5', endedRow]]],
@@ -64,9 +87,19 @@ const cases = [
   ['open questions skip answered keys', openQuestions({ author: 'bot', kind: 'chat', text: sixItems, answers: { i4: 'Yes' } }).map((q) => q.key), ['i6']],
   ['no boxes on Noah\'s messages', openQuestions({ author: 'me', kind: 'chat', text: sixItems }).length, 0],
   ['no boxes on decision cards', openQuestions({ author: 'bot', kind: 'decision', text: sixItems }).length, 0],
-  ['format one answer', formatAnswers([{ label: '4', question: 'Ship before the freeze?', answer: ' Yes, Dec 12. ' }]), 'Answer to your question:\n\n4. Ship before the freeze?\nYes, Dec 12.'],
+  ['format one answer', formatAnswers([{ label: '4', question: 'Ship before the freeze?', answer: ' Yes, Dec 12. ' }]), 'Answer to your question:\n\n**4.** Ship before the freeze?\nYes, Dec 12.'],
   ['format several answers', formatAnswers([{ label: '4', question: 'A?', answer: 'Yes' }, { label: '6', question: 'B?', answer: 'EX-100\nbecause it is older' }]),
-    'Answers to your questions:\n\n4. A?\nYes\n\n6. B?\nEX-100\nbecause it is older'],
+    'Answers to your questions:\n\n**4.** A?\nYes\n\n**6.** B?\nEX-100\nbecause it is older'],
+  ['Send all on 1, 4, 5 renders 1, 4, 5', rendered(formatAnswers(rolloutAnswers)), { lists: 0, labels: ['1.', '4.', '5.'] }],
+  ['single Send on 4 renders 4', rendered(formatAnswers(rolloutAnswers.slice(1, 2))), { lists: 0, labels: ['4.'] }],
+  ['raw text keeps 1, 4, 5', formatAnswers(rolloutAnswers).match(/^\*\*\d+\.\*\*/gm), ['**1.**', '**4.**', '**5.**']],
+  // withAnswers: answering every box addresses the message
+  ['partial answers keep the manual flag', withAnswers(flaggedRollout, { i4: 'Yes' }).notAddressed, true],
+  ['partial answers stay not addressed', isNotAddressed(withAnswers(rolloutMsg, { i4: 'Yes' }), false), true],
+  ['last box clears the manual flag', 'notAddressed' in withAnswers(withAnswers(flaggedRollout, { i1: 'Ops' }), { i4: 'Yes', i5: 'Dec 31' }), false],
+  ['all answered (mixed sends) is addressed', isNotAddressed(withAnswers(withAnswers(flaggedRollout, { i4: 'Yes' }), { i1: 'Ops', i5: 'Dec 31' }), false), false],
+  ['answers are merged', withAnswers(withAnswers(rolloutMsg, { i4: 'Yes' }), { i1: 'Ops' }).answers, { i4: 'Yes', i1: 'Ops' }],
+  ['re-flagging later still works', isNotAddressed({ ...withAnswers(flaggedRollout, { i1: 'a', i4: 'b', i5: 'c' }), notAddressed: true }, true), true],
 ];
 
 let failures = 0;
