@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} fileName bare ticket or PR file name; main re-validates it */
   openDiff: (fileName) => ipcRenderer.invoke('open-diff', fileName),
 
+  /** @param {string} fileName bare ticket or PR file name; main re-validates it */
+  readMarkdown: (fileName) => ipcRenderer.invoke('read-markdown', fileName),
+
+  /** @param {string} fileName must be the file last opened with readMarkdown @param {string} content */
+  saveMarkdown: (fileName, content) => ipcRenderer.invoke('save-markdown', fileName, content),
+
   /** @param {(update: object) => void} callback */
   onInboxUpdate: (callback) => {
     /** @param {unknown} _event @param {object} update */

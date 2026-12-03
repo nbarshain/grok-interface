@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 const { diffTarget, findCursorCli, OPEN_RESULT } = require('./diffTargets');
+const { createMarkdownFiles } = require('./markdownFiles');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -428,6 +429,18 @@ function start() {
   ipcMain.handle('send-to-bot', (_event, payload) => sendToBot(payload));
 
   ipcMain.handle('open-diff', (_event, fileName) => openDiff(fileName));
+
+  const markdownFiles = createMarkdownFiles(os.homedir());
+  ipcMain.handle('read-markdown', (_event, fileName) => {
+    const result = markdownFiles.read(fileName);
+    console.log(`[Electron] readMarkdown: ${result.path ?? 'rejected or missing'} (code ${result.code})`);
+    return result;
+  });
+  ipcMain.handle('save-markdown', (_event, fileName, content) => {
+    const result = markdownFiles.write(fileName, content);
+    console.log(`[Electron] saveMarkdown: ${fileName} ${result.ok ? 'saved' : `failed: ${result.error}`}`);
+    return result;
+  });
 
   app.whenReady().then(() => {
     loadStore();

@@ -1,8 +1,10 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { ThreadList } from './components/ThreadList';
 import { orderThreads } from './data/orderThreads';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
+import type { MarkdownFile } from './components/MarkdownDrawer';
+import { OPEN_RESULT, type OpenDiffResult } from './data/diffFiles';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { formatMultiAnswer } from './data/decisions';
@@ -13,6 +15,8 @@ import { useStableCallback } from './useStableCallback';
 import './App.css';
 
 const RECENT_CONTEXT = 10;
+
+const MarkdownDrawer = lazy(() => import('./components/MarkdownDrawer').then((m) => ({ default: m.MarkdownDrawer })));
 
 function appendNew<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
   const ids = new Set(existing.map((x) => x.id));
@@ -36,6 +40,13 @@ export function App() {
   const saveTimeoutRef = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [markdownFile, setMarkdownFile] = useState<MarkdownFile | null>(null);
+  // Remounts the drawer on every open, since MDXEditor only reads its markdown on mount.
+  const [markdownOpenCount, setMarkdownOpenCount] = useState(0);
+  const markdownDirtyRef = useRef(false);
+  const handleMarkdownDirty = useCallback((dirty: boolean) => {
+    markdownDirtyRef.current = dirty;
+  }, []);
   // The composer owns its text; App keeps drafts in a ref and only re-renders when a thread gains or loses one.
   const draftsRef = useRef<Drafts>(loadDrafts());
   const [draftThreads, setDraftThreads] = useState(() => new Set(Object.keys(draftsRef.current).filter((id) => draftsRef.current[id].trim())));
@@ -198,6 +209,21 @@ export function App() {
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
   const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
 
+  const handleOpenMarkdown = useStableCallback(async (fileName: string): Promise<OpenDiffResult> => {
+    if (!window.grok?.readMarkdown) return { code: OPEN_RESULT.INVALID };
+    if (markdownFile && markdownDirtyRef.current) {
+      if (markdownFile.fileName === fileName) return { code: OPEN_RESULT.OK };
+      if (!window.confirm(`Discard unsaved changes to ${markdownFile.fileName}?`)) return { code: OPEN_RESULT.OK };
+    }
+    const result = await window.grok.readMarkdown(fileName);
+    if (result.code === OPEN_RESULT.OK && result.path !== undefined && result.content !== undefined) {
+      markdownDirtyRef.current = false;
+      setMarkdownFile({ fileName, path: result.path, content: result.content });
+      setMarkdownOpenCount((n) => n + 1);
+    }
+    return result;
+  });
+
   const handleAnswerDecision = useStableCallback((messageId: string, picks: string[], other?: string) => {
     const decision = state.messages.find((m) => m.id === messageId);
     if (!decision || (!picks.length && !other)) return;
@@ -327,8 +353,22 @@ export function App() {
         onRetry={handleRetry}
         onSetNotAddressed={handleSetNotAddressed}
         onDiffFallback={handleDiffFallback}
+        onOpenMarkdown={handleOpenMarkdown}
         onActivate={handleActivate}
       />
+      {markdownFile && (
+        <Suspense fallback={null}>
+          <MarkdownDrawer
+            key={markdownOpenCount}
+            file={markdownFile}
+            onClose={() => {
+              markdownDirtyRef.current = false;
+              setMarkdownFile(null);
+            }}
+            onDirtyChange={handleMarkdownDirty}
+          />
+        </Suspense>
+      )}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>
   );
