@@ -111,7 +111,7 @@ To reset threads and messages, quit the app and delete `store.json`; on first la
 Clicking one of the file names below opens the proposed file (the `proposed-versions/` one, never the backup) in a drawer that slides in from the right, formatted and editable with [MDXEditor](https://mdxeditor.dev). If the file is missing, the click falls back to opening in Cursor as described in the next section.
 
 - Toolbar: undo/redo, block type (Paragraph, Heading 1–4, Quote), bold, italic, underline, inline code, lists, link, table, code block. Markdown shortcuts such as `# ` and `- ` work while typing
-- Drag the drawer's left edge to resize it (the width is saved in localStorage); close it with × or Escape
+- Drag the drawer's left edge to resize it (the width is saved in localStorage); close it with ×, Escape, or a click anywhere left of it (which still goes on to do what it clicked; editor popups, context menus and file links don't close it)
 - "Open in Cursor" in the header, and "Open diff in Cursor" when you right-click the file name in a message, do exactly what clicking the link used to do, fallback message included
 - Saving: every 10 seconds while there are unsaved edits, at once with Cmd+S (Ctrl+S), and when the drawer closes or another file replaces it. The header shows Saved, Unsaved changes, Saving… or Save failed. If saving fails on close, the app asks before discarding the edits
 - The main process only writes files that were opened in the drawer during this run, and builds the path itself from the file name, the same way as for Cursor
