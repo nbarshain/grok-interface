@@ -19,6 +19,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - FYI messages automatically mark as read when you open their thread
 - Unread threads (an unread FYI, or marked unread) show a bold title and a blue dot. Right-click a thread row for "Mark as unread" or "Mark as read". Marking the open thread unread keeps it unread until you click into it or come back to it from another thread. Unread doesn't count toward needs attention or the badges
 - Dock/taskbar badge shows the total that needs attention
+- The "Aa" button in the sidebar header picks the bot message text color, with a few high-contrast presets, the WCAG contrast ratio against the bot bubble, and a reset. It's saved in the app's localStorage
 
 ## Run it locally
 

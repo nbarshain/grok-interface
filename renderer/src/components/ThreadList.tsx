@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import type { Thread, ThreadActivity } from '../data/types';
 import { formatThreadTime } from '../data/formatThreadTime';
+import { AppearanceButton } from './AppearanceButton';
 
 const TIME_REFRESH_MS = 30_000;
 
@@ -128,6 +129,7 @@ export function ThreadList({
         <h2>Conversations</h2>
         <div className="thread-list-header-right">
           <div className="decision-badge">{totalDecisions} open</div>
+          <AppearanceButton />
           {onOpenSettings && (
             <button className="settings-btn" onClick={onOpenSettings} title="Settings" aria-label="Settings">
               ⚙
