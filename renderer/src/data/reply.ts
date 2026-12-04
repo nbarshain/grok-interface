@@ -1,17 +1,18 @@
 import { draftPreviewText } from './messageDrafts.ts';
 import type { Message, ReplyRef } from './types';
 
-export const REPLY_TEXT_MAX = 1500;
-const QUOTE_LINES = 3;
-const QUOTE_LINE_MAX = 200;
+/** Cap on the replied-to text, both in reply_to.text and in the quote, which is built from it. */
+export const REPLY_TEXT_MAX = 8000;
+export const TRUNCATED_MARK = '…(truncated)';
 
-const truncate = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+const capped = (text: string) =>
+  text.length > REPLY_TEXT_MAX ? `${text.slice(0, REPLY_TEXT_MAX - TRUNCATED_MARK.length - 1)}\n${TRUNCATED_MARK}` : text;
 
 export function replyRef(message: Pick<Message, 'id' | 'author' | 'from' | 'text'>): ReplyRef {
   return {
     id: message.id,
     from: message.author === 'me' ? 'Noah' : message.from || 'Bot',
-    text: truncate(message.text, REPLY_TEXT_MAX),
+    text: capped(message.text),
   };
 }
 
@@ -34,12 +35,13 @@ export function previewLines(text: string, count = 2): string[] {
   return contentLines(text).map(plainLine).filter(Boolean).slice(0, count);
 }
 
-/** Markdown quote of the first few lines, so a receiver that ignores reply_to still sees the context. */
+/**
+ * The whole replied-to message as a markdown quote. Chief of Staff reads only the message text, and the original
+ * may already be out of its recent context.
+ */
 export function quoteBlock(ref: ReplyRef): string {
-  const lines = contentLines(ref.text);
-  const quoted = lines.slice(0, QUOTE_LINES).map((l) => `> ${truncate(l, QUOTE_LINE_MAX)}`);
-  if (lines.length > QUOTE_LINES) quoted.push('> …');
-  return [`> ${ref.from} wrote:`, ...quoted].join('\n');
+  const lines = ref.text.replace(/^(?:[ \t]*\n)+/, '').trimEnd().split('\n');
+  return [`${ref.from} wrote:`, ...lines].map((line) => (line.trim() ? `> ${line}` : '>')).join('\n');
 }
 
 export function outboundMessage(text: string, ref?: ReplyRef): string {
