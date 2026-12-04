@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BlockTypeSelect,
   BoldItalicUnderlineToggles,
@@ -39,6 +39,8 @@ import {
 import { createCodec } from '../data/issueTags';
 import { drawerColorCss, isLightDrawer, loadDrawerTheme, saveDrawerTheme, type DrawerTheme } from '../data/drawerColors';
 import { DrawerAppearance } from './DrawerAppearance';
+import { MarkdownFind } from './MarkdownFind';
+import { isFindShortcut, type FindOptions } from '../data/findText';
 import { openInCursor, type DiffFallback } from './MessageText';
 import { useStableCallback } from '../useStableCallback';
 
@@ -67,8 +69,10 @@ const TO_MARKDOWN = { bullet: '-', rule: '-' } as const;
 
 const OUTSIDE_CLICK_IGNORED = '.mdxeditor-popup-container, .context-menu-backdrop, .diff-link';
 /** While one of these is open, Escape belongs to it (Radix and ContextMenu close themselves). */
-const OPEN_POPUP =
+const EDITOR_POPUPS =
   '.mdxeditor-popup-container [data-state="open"], .mdxeditor-popup-container [role="listbox"], .mdxeditor-popup-container [role="dialog"], .mdxeditor-popup-container [role="menu"], .context-menu-backdrop, .drawer-appearance-popover, .markdown-diff .find-widget.visible, .markdown-diff .suggest-widget.visible';
+/** The find bar closes on Escape too, but only once the popups above have had theirs. */
+const OPEN_POPUP = `${EDITOR_POPUPS}, .markdown-find`;
 /** Backstop in case animationend never fires (e.g. the window is hidden); the animation itself is 180ms. */
 const EXIT_FALLBACK_MS = 400;
 
@@ -99,6 +103,23 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   const light = isLightDrawer(theme);
   const colorCss = drawerColorCss(theme);
   const drawerRef = useRef<HTMLElement>(null);
+  const [find, setFind] = useState<{ prefill: string; count: number; top: number } | null>(null);
+  const getFindRoot = useCallback(() => drawerRef.current?.querySelector<HTMLElement>('.markdown-editor-content') ?? null, []);
+  const closeFind = useCallback(() => setFind(null), []);
+  const lastFind = useRef<{ query: string; opts: FindOptions }>({ query: '', opts: { matchCase: false, wholeWord: false, regex: false } });
+  const rememberFind = useCallback((query: string, opts: FindOptions) => {
+    lastFind.current = { query, opts };
+  }, []);
+  /** Cmd+F in the formatted view; false elsewhere, so the diff view's Monaco and the plain textarea keep theirs. */
+  const openFind = useStableCallback(() => {
+    const root = getFindRoot();
+    if (diff || plain || !root) return false;
+    const sel = window.getSelection();
+    const picked = sel && !sel.isCollapsed && root.contains(sel.anchorNode) ? sel.toString() : '';
+    const top = drawerRef.current?.querySelector<HTMLElement>('.markdown-drawer-body .mdxeditor-toolbar')?.offsetHeight ?? 0;
+    setFind((f) => ({ prefill: (!picked.includes('\n') && picked) || lastFind.current.query, count: (f?.count ?? 0) + 1, top }));
+    return true;
+  });
   const saver = useMemo(
     () =>
       createDocSaver(
@@ -129,6 +150,9 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
       if (isSaveShortcut(e)) {
         e.preventDefault();
         void saver.save();
+      } else if (isFindShortcut(e) && openFind()) {
+        e.preventDefault();
+        e.stopPropagation();
       } else if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(OPEN_POPUP)) {
         e.preventDefault();
         e.stopPropagation();
@@ -142,7 +166,7 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
       // Switching to another file unmounts the drawer without close().
       void saver.save();
     };
-  }, [saver, close]);
+  }, [saver, close, openFind]);
 
   useEffect(() => {
     const onResize = () => setWidth((w) => clampDrawerWidth(w, window.innerWidth));
@@ -194,6 +218,7 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
       return;
     }
     saver.rebase(result.text);
+    setFind(null);
     setDiff({ original: result.current, modified: result.text });
   };
   const showFile = async () => {
@@ -254,6 +279,18 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
         </div>
       )}
       <div className="markdown-drawer-body">
+        {find && !diff && !plain && (
+          <MarkdownFind
+            getRoot={getFindRoot}
+            prefill={find.prefill}
+            initialOptions={lastFind.current.opts}
+            onSearchChange={rememberFind}
+            openCount={find.count}
+            top={find.top}
+            otherPopups={EDITOR_POPUPS}
+            onClose={closeFind}
+          />
+        )}
         {diff ? (
           <Suspense fallback={<div className="markdown-drawer-loading">Loading diff…</div>}>
             <DiffView original={diff.original} modified={diff.modified} theme={theme} onChange={saver.edit} />

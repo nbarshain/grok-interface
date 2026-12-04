@@ -1881,10 +1881,119 @@ body {
 }
 
 .markdown-drawer-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* Markdown view's find bar, laid out and sized like Monaco's find widget in the diff view. */
+.markdown-find {
+  position: absolute;
+  right: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 33px;
+  padding: 0 4px 0 6px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border-radius: 0 0 4px 4px;
+  box-shadow: 0 0 8px 2px var(--drawer-shadow, rgba(0, 0, 0, 0.36));
+  font-size: 13px;
+}
+
+.markdown-find-input {
+  display: flex;
+  align-items: center;
+  width: 250px;
+  height: 25px;
+  padding: 0 2px 0 6px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+
+.markdown-find-input:focus-within {
+  border-color: var(--accent);
+}
+
+.markdown-find-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.markdown-find-input input::placeholder {
+  color: var(--text-muted);
+}
+
+.markdown-find-toggle,
+.markdown-find-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.markdown-find-toggle {
+  margin-left: 1px;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.markdown-find-word {
+  border-bottom: 1px solid currentColor;
+  line-height: 1;
+}
+
+.markdown-find-toggle:hover,
+.markdown-find-btn:not(:disabled):hover {
+  background: var(--bg-hover);
+}
+
+.markdown-find-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.markdown-find-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.markdown-find-count {
+  min-width: 69px;
+  padding: 0 4px 0 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.markdown-find.no-results .markdown-find-count {
+  color: var(--drawer-error, #f48771);
+}
+
+/* Monaco's find colors; the fallbacks are its dark theme's. */
+::highlight(drawer-find-match) {
+  background-color: var(--drawer-find-match, rgba(234, 92, 0, 0.33));
+}
+
+::highlight(drawer-find-current) {
+  background-color: var(--drawer-find-current, #9e6a03);
 }
 
 .markdown-drawer-body .markdown-editor {
