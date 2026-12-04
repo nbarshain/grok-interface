@@ -30,6 +30,8 @@ const cases = [
   ['closed: answered with a pick', decisionOpen({ ...card3, status: { type: 'decision', answered: true, choice: '6186' } }), false],
   ['open: answered in reply but marked Not addressed', decisionOpen({ ...card3, notAddressed: true, status: { type: 'decision', answered: true } }), true],
   ['closed: marked addressed stays closed', decisionOpen({ ...card3, markedAddressed: true, status: { type: 'decision', answered: true } }), false],
+  ['closed: unanswered but marked addressed', decisionOpen({ ...card3, markedAddressed: true }), false],
+  ['open: unanswered, marked Not addressed again', decisionOpen({ ...card3, notAddressed: true }), true],
 ];
 
 let failures = 0;
