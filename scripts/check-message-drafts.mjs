@@ -1,6 +1,6 @@
 // Run: node scripts/check-message-drafts.mjs
 import { draftDestination, draftDiscardText, draftPreviewText, draftSendText, parseDrafts, withDraftAction } from '../renderer/src/data/messageDrafts.ts';
-import { previewLines, quoteBlock } from '../renderer/src/data/reply.ts';
+import { outboundMessage, previewLines, quoteBlock, replyRef } from '../renderer/src/data/reply.ts';
 
 const one = parseDrafts([
   'Here is the update for the channel:',
@@ -50,6 +50,12 @@ const cases = [
   ['acting on one of two keeps the manual flag', [afterOne.draftActions, afterOne.notAddressed], [{ d1: { action: 'discard' } }, true]],
   ['preview of prose + draft is the prose', previewLines('Send it?\n\n```slack-draft\nto: @maria\nHi\n```', 3), ['Send it?']],
   ['preview of a draft-only message names it', draftPreviewText('```slack-draft\nto: @maria\nchannel: #eng\nHi\n```'), 'Slack draft to @maria in #eng'],
+  ['draft Send outbound: context quoted, body once, no fence', (() => {
+    const source = { id: 'b1', author: 'bot', from: 'Chief of Staff', text: one.rest.replace('Want changes?', '') + '\n\n```slack-draft\nto: @maria\nchannel: #widget-team\n\nHi team, the *export* fix ships Friday.\n\n- CSV first\n```\n\nWant changes?' };
+    const out = outboundMessage(draftSendText(parseDrafts(source.text).drafts[0], 'Hi team, the *export* fix ships Friday.\n\n- CSV first'), replyRef(source));
+    return [out.split('ships Friday').length - 1, out.includes('slack-draft'), out];
+  })(), [1, false, '> Chief of Staff wrote:\n> Here is the update for the channel:\n>\n> Want changes?\n\nSend this exact Slack message to @maria in #widget-team:\n\n> Hi team, the *export* fix ships Friday.\n>\n> - CSV first']],
+  ['draft-only message quotes its one-line summary', quoteBlock({ from: 'Chief of Staff', text: '```slack-draft\nto: @maria\nHi\n```' }), '> Chief of Staff wrote:\n> Slack draft to @maria'],
   ['reply quote skips the fence lines', quoteBlock({ from: 'Chief of Staff', text: 'Send it?\n\n```slack-draft\nto: @maria\nHi\n```' }), '> Chief of Staff wrote:\n> Send it?'],
   ['acting on the last clears the manual flag', [Object.keys(afterBoth.draftActions), 'notAddressed' in afterBoth], [['d1', 'd2'], false]],
 ];

@@ -37,10 +37,10 @@ export function previewLines(text: string, count = 2): string[] {
 
 /**
  * The whole replied-to message as a markdown quote. Chief of Staff reads only the message text, and the original
- * may already be out of its recent context.
+ * may already be out of its recent context. Draft blocks are left out: a draft Send quotes its own body.
  */
 export function quoteBlock(ref: ReplyRef): string {
-  const lines = ref.text.replace(/^(?:[ \t]*\n)+/, '').trimEnd().split('\n');
+  const lines = draftPreviewText(ref.text).replace(/^(?:[ \t]*\n)+/, '').trimEnd().split('\n');
   return [`${ref.from} wrote:`, ...lines].map((line) => (line.trim() ? `> ${line}` : '>')).join('\n');
 }
 
