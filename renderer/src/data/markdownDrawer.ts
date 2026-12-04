@@ -11,6 +11,8 @@ export interface MarkdownDoc {
   /** Thread the link was clicked in; "Open in Cursor" fallbacks post there. */
   threadId: string;
   text: string;
+  /** The backup's text when the file has a current/proposed pair; enables "See the diff". */
+  current?: string;
 }
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';

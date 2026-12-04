@@ -86,7 +86,8 @@ export interface GrokApi {
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
   onInboxUpdate: (callback: (update: StoredState) => void) => () => void;
   openDiff: (fileName: string) => Promise<OpenDiffResult>;
-  readMarkdown: (fileName: string) => Promise<OpenDiffResult & { text?: string }>;
+  /** `current` is the backup's text, present only when the file has a current/proposed pair. */
+  readMarkdown: (fileName: string) => Promise<OpenDiffResult & { text?: string; current?: string }>;
   saveMarkdown: (fileName: string, text: string) => Promise<{ ok: boolean }>;
 }
 

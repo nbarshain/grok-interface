@@ -1865,6 +1865,12 @@ body {
   min-height: 0;
 }
 
+.markdown-drawer-loading {
+  padding: 16px 24px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
 /* Applies to the editor and its popups (MDXEditor gives the popup container the same classes). */
 .markdown-editor.dark-theme {
   --basePageBg: var(--bg-secondary);
