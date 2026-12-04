@@ -1,7 +1,24 @@
 // Run: node scripts/check-markdown-drawer.mjs
 import {
-  DRAWER_MIN_WIDTH, clampDrawerWidth, createDocSaver, isMarkdownFile, isSaveShortcut, saveStatus, withFinalNewline,
+  DRAWER_DEFAULT_WIDTH, DRAWER_MIN_WIDTH, clampDrawerWidth, createDocSaver, isMarkdownFile, isSaveShortcut, loadDrawerWidth, saveDrawerWidth,
+  saveStatus, withFinalNewline,
 } from '../renderer/src/data/markdownDrawer.ts';
+
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+const widths = (win) => [loadDrawerWidth('markdown', win), loadDrawerWidth('diff', win)];
+const fresh = widths(1400);
+store.set('markdownDrawerWidth', '900');
+const migrated = widths(1400);
+store.set('markdownDrawerWidth', '1000');
+const wideMarkdown = widths(1400);
+store.clear();
+saveDrawerWidth('diff', 1010.4);
+const diffOnly = [...widths(1400), [...store.keys()]];
+saveDrawerWidth('markdown', 520);
+const both = [...widths(1400), widths(900)];
+store.set('markdownDrawerDiffWidth', 'oops');
+const badDiff = widths(1400);
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const key = (k, mods = {}) => ({ key: k, metaKey: false, ctrlKey: false, altKey: false, ...mods });
@@ -108,6 +125,12 @@ cases.push(
   ['width: leaves 320px for the chat', clampDrawerWidth(1300, 1400), 1080],
   ['width: narrow window keeps min', clampDrawerWidth(500, 500), DRAWER_MIN_WIDTH],
   ['width: rounds', clampDrawerWidth(600.6, 1400), 601],
+  ['widths: nothing saved: markdown default, diff 70%', fresh, [DRAWER_DEFAULT_WIDTH, 980]],
+  ['widths: the old single width is the markdown width', migrated, [900, 980]],
+  ['widths: unsaved diff is never narrower than markdown', wideMarkdown, [1000, 1000]],
+  ['widths: saving the diff leaves markdown alone', diffOnly, [DRAWER_DEFAULT_WIDTH, 1010, ['markdownDrawerDiffWidth']]],
+  ['widths: each view keeps its own, clamped to the window', both, [520, 1010, [520, 580]]],
+  ['widths: a bad saved value falls back to the default', badDiff, [520, 980]],
   ['newline: added when missing', withFinalNewline('# a'), '# a\n'],
   ['newline: kept when present', withFinalNewline('# a\n'), '# a\n'],
   ['newline: empty file stays empty', withFinalNewline(''), ''],
