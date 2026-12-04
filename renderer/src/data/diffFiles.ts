@@ -61,6 +61,25 @@ export function fallbackMessage(fileName: string, result: OpenDiffResult): strin
   return `/diff-tickets-and-pr-descriptions ${ref} (app: ${reason})`;
 }
 
+/** Where the link's own file lives; keep in sync with diffTarget's proposed path in electron/diffTargets.js. */
+export function proposedPath(fileName: string): string | null {
+  const parsed = parseDiffFile(fileName);
+  if (!parsed) return null;
+  return `~/rows/grok/${parsed.kind === 'pr' ? 'pr-descriptions' : 'tickets'}/proposed-versions/${fileName}`;
+}
+
+/**
+ * Asks the bot to put a missing link file back where the app reads it. Deliberately not the diff command, which
+ * makes the bot open Cursor; the app opens the file in its drawer once it's there.
+ */
+export function panelFetchMessage(fileName: string): string | null {
+  const ref = diffRef(fileName);
+  const at = proposedPath(fileName);
+  if (!ref || !at) return null;
+  const subject = ref === fileName ? fileName : `${ref}: ${fileName}`;
+  return `${subject} isn't on disk (app: proposed file missing). Please save it to ${at} and reply here. Don't open Cursor; the app opens it in its panel.`;
+}
+
 /** Returns a check that lets each key through at most once per window, measured from the first click. */
 export function createClickGate(windowMs: number) {
   const last = new Map<string, number>();

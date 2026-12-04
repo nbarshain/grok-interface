@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { BATCH_MS, RECHECK_MS, createFileExistence } from '../renderer/src/data/fileExistence.ts';
+import { FILE_WAIT_MS, createFileWaits } from '../renderer/src/data/fileWaits.ts';
 
 const { filesExist } = createRequire(import.meta.url)('../electron/diffTargets.js');
 
@@ -86,7 +87,24 @@ fx.request('c.md');
 await runTimers();
 const failRetry = calls.length - callsAfterFail;
 
+let waitClock = 0;
+const waits = createFileWaits(() => waitClock);
+waits.add('ticket-1-proposed-rewrite.md', 't1');
+waits.add('pr-2-body-proposed.md', 't2');
+const otherThread = waits.due(['t3']);
+const ownThread = waits.due(['t1', 't1']);
+waits.done('ticket-1-proposed-rewrite.md');
+const afterDone = waits.due(['t1']);
+waitClock = FILE_WAIT_MS - 1;
+const stillWaiting = waits.due(['t2']).length;
+waitClock = FILE_WAIT_MS;
+const expired = waits.due(['t2']).length;
+
 const cases = [
+  ['waits: a reply elsewhere looks for nothing', otherThread, []],
+  ['waits: a reply in the thread looks once per file', ownThread, [{ fileName: 'ticket-1-proposed-rewrite.md', threadId: 't1' }]],
+  ['waits: an opened file is not looked for again', afterDone, []],
+  ['waits: kept for 15 minutes, then dropped', [stillWaiting, expired], [1, 0]],
   ['disk: present proposed file exists', onDisk['ticket-1001-proposed-rewrite.md'], true],
   ['disk: deleted proposed file is missing (backup alone)', onDisk['ticket-1002-proposed-rewrite.md'], false],
   ['disk: URLs, raw paths and junk are never checked', Object.keys(onDisk).length, 2],
