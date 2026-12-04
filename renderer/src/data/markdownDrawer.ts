@@ -1,8 +1,12 @@
 export const AUTOSAVE_MS = 10_000;
 
-const WIDTH_KEY = 'markdownDrawerWidth';
+export type DrawerView = 'markdown' | 'diff';
+/** The markdown key is the single width saved before the diff view had its own, so that width carries over. */
+const WIDTH_KEYS: Record<DrawerView, string> = { markdown: 'markdownDrawerWidth', diff: 'markdownDrawerDiffWidth' };
 export const DRAWER_MIN_WIDTH = 360;
 export const DRAWER_DEFAULT_WIDTH = 640;
+/** Side-by-side panes want room: a diff with no saved width starts at this share of the window. */
+const DIFF_DEFAULT_SHARE = 0.7;
 /** Room left for the conversation when the drawer is dragged as wide as it goes. */
 const MIN_REST_WIDTH = 320;
 
@@ -26,13 +30,16 @@ export function clampDrawerWidth(width: number, windowWidth: number): number {
   return Math.round(Math.min(Math.max(width, DRAWER_MIN_WIDTH), max));
 }
 
-export function loadDrawerWidth(): number {
-  const saved = Number(localStorage.getItem(WIDTH_KEY));
-  return Number.isFinite(saved) && saved > 0 ? saved : DRAWER_DEFAULT_WIDTH;
+/** The view's saved width, clamped to the window; an unsaved diff width is never narrower than the markdown one. */
+export function loadDrawerWidth(view: DrawerView, windowWidth: number): number {
+  const saved = Number(localStorage.getItem(WIDTH_KEYS[view]));
+  if (Number.isFinite(saved) && saved > 0) return clampDrawerWidth(saved, windowWidth);
+  if (view === 'markdown') return clampDrawerWidth(DRAWER_DEFAULT_WIDTH, windowWidth);
+  return clampDrawerWidth(Math.max(loadDrawerWidth('markdown', windowWidth), windowWidth * DIFF_DEFAULT_SHARE), windowWidth);
 }
 
-export function saveDrawerWidth(width: number) {
-  localStorage.setItem(WIDTH_KEY, String(Math.round(width)));
+export function saveDrawerWidth(view: DrawerView, width: number) {
+  localStorage.setItem(WIDTH_KEYS[view], String(Math.round(width)));
 }
 
 /** A save in flight wins over everything; a failure shows until the next save succeeds. */

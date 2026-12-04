@@ -1669,6 +1669,12 @@ body {
   border-left: 1px solid var(--border);
   box-shadow: -12px 0 32px rgba(0, 0, 0, 0.4);
   animation: markdown-drawer-in var(--drawer-slide);
+  /* The markdown and diff views keep their own widths; switching eases between them like the slide. */
+  transition: width var(--drawer-slide);
+}
+
+.markdown-drawer.resizing {
+  transition: none;
 }
 
 .markdown-drawer.closing {

@@ -34,6 +34,7 @@ import {
   saveStatus,
   withFinalNewline,
   type MarkdownDoc,
+  type DrawerView,
   type SaverState,
 } from '../data/markdownDrawer';
 import { createCodec } from '../data/issueTags';
@@ -92,8 +93,13 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   const [state, setState] = useState<SaverState>({ dirty: false, saving: false, failed: false });
   const [plain, setPlain] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [width, setWidth] = useState(() => clampDrawerWidth(loadDrawerWidth(), window.innerWidth));
   const [diff, setDiff] = useState<{ original: string; modified: string } | null>(null);
+  const view: DrawerView = diff ? 'diff' : 'markdown';
+  const [widths, setWidths] = useState<Record<DrawerView, number>>(() => ({
+    markdown: loadDrawerWidth('markdown', window.innerWidth),
+    diff: loadDrawerWidth('diff', window.innerWidth),
+  }));
+  const [resizing, setResizing] = useState(false);
   const [fileView, setFileView] = useState(0);
   const [theme, setTheme] = useState(loadDrawerTheme);
   const changeTheme = (next: DrawerTheme) => {
@@ -169,7 +175,8 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   }, [saver, close, openFind]);
 
   useEffect(() => {
-    const onResize = () => setWidth((w) => clampDrawerWidth(w, window.innerWidth));
+    const onResize = () =>
+      setWidths((w) => ({ markdown: clampDrawerWidth(w.markdown, window.innerWidth), diff: clampDrawerWidth(w.diff, window.innerWidth) }));
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -195,15 +202,18 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
     e.preventDefault();
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
-    let next = width;
+    const resized = view;
+    let next = widths[resized];
+    setResizing(true);
     const move = (ev: PointerEvent) => {
       next = clampDrawerWidth(window.innerWidth - ev.clientX, window.innerWidth);
-      setWidth(next);
+      setWidths((w) => ({ ...w, [resized]: next }));
     };
     const up = () => {
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', up);
-      saveDrawerWidth(next);
+      setResizing(false);
+      saveDrawerWidth(resized, next);
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
@@ -232,8 +242,8 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   return (
     <aside
       ref={drawerRef}
-      className={`markdown-drawer${closing ? ' closing' : ''}`}
-      style={{ width }}
+      className={`markdown-drawer${closing ? ' closing' : ''}${resizing ? ' resizing' : ''}`}
+      style={{ width: widths[view] }}
       aria-label={`Markdown file ${fileName}`}
       onAnimationEnd={(e) => e.target === e.currentTarget && closing && finishClose()}
     >
