@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_DRAWER_COLORS, isDefaultDrawerColors, type DrawerColors } from '../data/drawerColors';
+import { DEFAULT_DRAWER_COLORS, type DrawerColors } from '../data/drawerColors';
+import { ColorGroup, type ColorField } from './ColorGroup';
 
 interface DrawerAppearanceProps {
   colors: DrawerColors;
@@ -23,14 +24,12 @@ export function DrawerAppearance({ colors, onChange }: DrawerAppearanceProps) {
     };
   }, [open]);
 
-  const picker = (key: keyof DrawerColors, label: string) => (
-    <div className="appearance-row">
-      <label>
-        <input type="color" aria-label={label} value={colors[key]} onChange={(e) => onChange({ ...colors, [key]: e.target.value })} />
-        {label}
-      </label>
-    </div>
-  );
+  const field = (key: keyof DrawerColors, label: string): ColorField => ({
+    label,
+    value: colors[key],
+    defaultValue: DEFAULT_DRAWER_COLORS[key],
+    onChange: (value) => onChange({ ...colors, [key]: value }),
+  });
 
   return (
     <div className="appearance drawer-appearance" ref={ref}>
@@ -39,14 +38,7 @@ export function DrawerAppearance({ colors, onChange }: DrawerAppearanceProps) {
       </button>
       {open && (
         <div className="appearance-popover drawer-appearance-popover" role="dialog" aria-label="Drawer colors">
-          <section className="appearance-group">
-            <div className="appearance-group-title">Drawer colors</div>
-            {picker('background', 'Background')}
-            {picker('text', 'Text')}
-            <button type="button" className="appearance-reset" disabled={isDefaultDrawerColors(colors)} onClick={() => onChange(DEFAULT_DRAWER_COLORS)}>
-              Reset to default
-            </button>
-          </section>
+          <ColorGroup title="Drawer colors" text={field('text', 'Text')} surface={field('background', 'Background')} />
         </div>
       )}
     </div>
