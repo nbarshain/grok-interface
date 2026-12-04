@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_DRAWER_COLORS, type DrawerColors } from '../data/drawerColors';
+import {
+  DRAWER_PRESETS, drawerColors, withDrawerColor, withDrawerPreset, type DrawerColors, type DrawerPreset, type DrawerTheme,
+} from '../data/drawerColors';
 import { ColorGroup, type ColorField } from './ColorGroup';
 
 interface DrawerAppearanceProps {
-  colors: DrawerColors;
-  onChange: (colors: DrawerColors) => void;
+  theme: DrawerTheme;
+  onChange: (theme: DrawerTheme) => void;
 }
 
-export function DrawerAppearance({ colors, onChange }: DrawerAppearanceProps) {
+const PRESETS = Object.keys(DRAWER_PRESETS) as DrawerPreset[];
+
+export function DrawerAppearance({ theme, onChange }: DrawerAppearanceProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -24,11 +28,12 @@ export function DrawerAppearance({ colors, onChange }: DrawerAppearanceProps) {
     };
   }, [open]);
 
+  const colors = drawerColors(theme);
   const field = (key: keyof DrawerColors, label: string): ColorField => ({
     label,
     value: colors[key],
-    defaultValue: DEFAULT_DRAWER_COLORS[key],
-    onChange: (value) => onChange({ ...colors, [key]: value }),
+    defaultValue: DRAWER_PRESETS[theme.preset].colors[key],
+    onChange: (value) => onChange(withDrawerColor(theme, key, value)),
   });
 
   return (
@@ -38,6 +43,13 @@ export function DrawerAppearance({ colors, onChange }: DrawerAppearanceProps) {
       </button>
       {open && (
         <div className="appearance-popover drawer-appearance-popover" role="dialog" aria-label="Drawer colors">
+          <div className="appearance-presets" role="group" aria-label="Theme">
+            {PRESETS.map((p) => (
+              <button key={p} type="button" aria-pressed={theme.preset === p} onClick={() => onChange(withDrawerPreset(p))}>
+                {DRAWER_PRESETS[p].label}
+              </button>
+            ))}
+          </div>
           <ColorGroup title="Drawer colors" text={field('text', 'Text')} surface={field('background', 'Background')} />
         </div>
       )}

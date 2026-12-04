@@ -1428,6 +1428,32 @@ body {
   cursor: default;
 }
 
+.appearance-presets {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-tertiary);
+}
+
+.appearance-presets button {
+  flex: 1;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.appearance-presets button[aria-pressed='true'] {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
 .settings-overlay {
   position: fixed;
   inset: 0;
@@ -1774,17 +1800,21 @@ body {
   font-size: 13px;
 }
 
-/* Applies to the editor and its popups (MDXEditor gives the popup container the same classes). */
-.markdown-editor.dark-theme {
+/* Applies to the editor and its popups (MDXEditor gives the popup container the same classes), in both themes.
+   The --drawer-* colors come from the drawer's theme; their fallbacks are the Dark preset. */
+:is(.mdxeditor, .mdxeditor-popup-container).markdown-editor {
   --basePageBg: var(--bg-secondary);
   --baseBase: var(--bg-primary);
   --baseBgSubtle: var(--bg-secondary);
   --baseBg: var(--bg-tertiary);
   --baseBgHover: var(--bg-hover);
-  --baseBgActive: #3a3a4a;
+  --baseBgActive: var(--drawer-active, #3a3a4a);
   --baseLine: var(--border);
+  --baseBorder: var(--drawer-border-strong, var(--slate-7));
+  --baseBorderHover: var(--drawer-border-strong, var(--slate-8));
   --baseText: var(--text-secondary);
   --baseTextContrast: var(--text-primary);
+  --accentText: var(--drawer-link, var(--blue-11));
   --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 
@@ -1835,7 +1865,7 @@ body {
 }
 
 .markdown-editor-content a {
-  color: var(--link-on-bot);
+  color: var(--drawer-link, var(--link-on-bot));
 }
 
 .markdown-editor-content blockquote {
@@ -1883,7 +1913,7 @@ body {
 
 .markdown-editor-content .cm-editor .cm-activeLine,
 .markdown-editor-content .cm-editor .cm-activeLineGutter {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--drawer-active-line, rgba(255, 255, 255, 0.04));
 }
 
 .markdown-editor-content .cm-editor .cm-cursor {
@@ -1892,7 +1922,7 @@ body {
 
 .markdown-editor-content .cm-editor .cm-selectionBackground,
 .markdown-editor-content .cm-editor.cm-focused .cm-selectionBackground {
-  background: rgba(79, 124, 255, 0.35);
+  background: var(--drawer-selection, rgba(79, 124, 255, 0.35));
 }
 
 .markdown-drawer-plain {

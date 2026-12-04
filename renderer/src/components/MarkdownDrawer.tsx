@@ -37,7 +37,7 @@ import {
   type SaverState,
 } from '../data/markdownDrawer';
 import { createCodec } from '../data/issueTags';
-import { drawerColorVars, loadDrawerColors, saveDrawerColors, type DrawerColors } from '../data/drawerColors';
+import { drawerColorCss, isLightDrawer, loadDrawerTheme, saveDrawerTheme, type DrawerTheme } from '../data/drawerColors';
 import { DrawerAppearance } from './DrawerAppearance';
 import { openInCursor, type DiffFallback } from './MessageText';
 import { useStableCallback } from '../useStableCallback';
@@ -91,11 +91,13 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   const [width, setWidth] = useState(() => clampDrawerWidth(loadDrawerWidth(), window.innerWidth));
   const [diff, setDiff] = useState<{ original: string; modified: string } | null>(null);
   const [fileView, setFileView] = useState(0);
-  const [colors, setColors] = useState(loadDrawerColors);
-  const changeColors = (next: DrawerColors) => {
-    setColors(next);
-    saveDrawerColors(next);
+  const [theme, setTheme] = useState(loadDrawerTheme);
+  const changeTheme = (next: DrawerTheme) => {
+    setTheme(next);
+    saveDrawerTheme(next);
   };
+  const light = isLightDrawer(theme);
+  const colorCss = drawerColorCss(theme);
   const drawerRef = useRef<HTMLElement>(null);
   const saver = useMemo(
     () =>
@@ -206,10 +208,11 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
     <aside
       ref={drawerRef}
       className={`markdown-drawer${closing ? ' closing' : ''}`}
-      style={{ width, ...drawerColorVars(colors) }}
+      style={{ width }}
       aria-label={`Markdown file ${fileName}`}
       onAnimationEnd={(e) => e.target === e.currentTarget && closing && finishClose()}
     >
+      {colorCss && <style>{colorCss}</style>}
       <div className="markdown-drawer-resize" onPointerDown={startResize} title="Drag to resize" />
       <div className="markdown-drawer-header">
         <span className="markdown-drawer-title" title={fileName}>
@@ -218,7 +221,7 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
         <span className={`markdown-drawer-status ${status}`} role="status">
           {SAVE_STATUS_LABELS[status]}
         </span>
-        <DrawerAppearance colors={colors} onChange={changeColors} />
+        <DrawerAppearance theme={theme} onChange={changeTheme} />
         {diff ? (
           <button type="button" className="markdown-drawer-cursor" onClick={() => void showFile()}>
             Back to file
@@ -253,13 +256,13 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
       <div className="markdown-drawer-body">
         {diff ? (
           <Suspense fallback={<div className="markdown-drawer-loading">Loading diff…</div>}>
-            <DiffView original={diff.original} modified={diff.modified} colors={colors} onChange={saver.edit} />
+            <DiffView original={diff.original} modified={diff.modified} theme={theme} onChange={saver.edit} />
           </Suspense>
         ) : plain ? (
           <PlainEditor key={fileView} text={saver.text()} onChange={saver.edit} />
         ) : (
           <EditorBoundary key={fileView} onError={() => setPlain(true)}>
-            <RichEditor text={saver.text()} onChange={saver.edit} onNormalize={saver.rebase} onParseError={() => setPlain(true)} />
+            <RichEditor text={saver.text()} light={light} onChange={saver.edit} onNormalize={saver.rebase} onParseError={() => setPlain(true)} />
           </EditorBoundary>
         )}
       </div>
@@ -278,13 +281,15 @@ function PlainEditor({ text, onChange }: { text: string; onChange: (text: string
 
 interface RichEditorProps {
   text: string;
+  /** Without dark-theme, MDXEditor's own light scales apply to anything the drawer's colors don't cover. */
+  light: boolean;
   onChange: (text: string) => void;
   onNormalize: (text: string) => void;
   onParseError: () => void;
 }
 
 // Memoized so save status updates don't re-render the editor; it only reads `text` on mount.
-const RichEditor = memo(function RichEditor({ text, onChange, onNormalize, onParseError }: RichEditorProps) {
+const RichEditor = memo(function RichEditor({ text, light, onChange, onNormalize, onParseError }: RichEditorProps) {
   const codec = useMemo(() => createCodec(text), []);
   const plugins = useMemo(
     () => [
@@ -321,7 +326,7 @@ const RichEditor = memo(function RichEditor({ text, onChange, onNormalize, onPar
   );
   return (
     <MDXEditor
-      className="dark-theme mdxeditor-full-height markdown-editor"
+      className={`${light ? '' : 'dark-theme '}mdxeditor-full-height markdown-editor`}
       contentEditableClassName="markdown-editor-content"
       markdown={codec.markdown}
       plugins={plugins}

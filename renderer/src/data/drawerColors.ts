@@ -1,42 +1,97 @@
-import { luminance } from './colors.ts';
+import { contrastRatio, luminance } from './colors.ts';
 
 export interface DrawerColors {
   background: string;
   text: string;
 }
 
-/** The drawer's normal look; keep in sync with --bg-secondary and --text-primary in App.css. */
-export const DEFAULT_DRAWER_COLORS: DrawerColors = { background: '#1a1a22', text: '#e8e8f0' };
+export type DrawerPreset = 'dark' | 'light';
+
+/** A preset, plus the colors Noah changed on top of it. */
+export interface DrawerTheme {
+  preset: DrawerPreset;
+  overrides: Partial<DrawerColors>;
+}
+
+/** Colors the drawer's CSS reads; App.css falls back to today's dark look for any that aren't set. */
+export type DrawerVars = Record<string, string>;
+
+/**
+ * Designed themes. Dark is today's look (App.css's own values), so it sets no variables at all; Light sets every one.
+ * `vars` is used as-is while no color is overridden.
+ */
+export const DRAWER_PRESETS: Record<DrawerPreset, { label: string; colors: DrawerColors; vars: DrawerVars }> = {
+  dark: { label: 'Dark', colors: { background: '#1a1a22', text: '#e8e8f0' }, vars: {} },
+  light: {
+    label: 'Light',
+    colors: { background: '#ffffff', text: '#1f2330' },
+    vars: {
+      '--bg-secondary': '#ffffff',
+      '--bg-primary': '#f6f7f9',
+      '--bg-tertiary': '#f0f1f4',
+      '--bg-hover': '#e4e7ec',
+      '--border': '#dcdfe6',
+      '--text-primary': '#1f2330',
+      '--text-secondary': '#4a5060',
+      '--text-muted': '#6b7180',
+      '--accent': '#3a63d8',
+      '--drawer-active': '#c4ccdb',
+      '--drawer-border-strong': '#b3b9c6',
+      '--drawer-link': '#1d55c9',
+      '--drawer-selection': 'rgba(58, 99, 216, 0.22)',
+      '--drawer-active-line': 'rgba(0, 0, 0, 0.035)',
+    },
+  },
+};
+
+export const DEFAULT_DRAWER_THEME: DrawerTheme = { preset: 'dark', overrides: {} };
 
 const STORAGE_KEY = 'grok-drawer-colors';
 const HEX = /^#[0-9a-f]{6}$/i;
+const KEYS = ['background', 'text'] as const;
+/** WCAG AA for body text; links and the accent are pushed until they reach it. */
+const MIN_CONTRAST = 4.5;
 
-export const isDefaultDrawerColors = (c: DrawerColors) =>
-  c.background === DEFAULT_DRAWER_COLORS.background && c.text === DEFAULT_DRAWER_COLORS.text;
+export const drawerColors = (t: DrawerTheme): DrawerColors => ({ ...DRAWER_PRESETS[t.preset].colors, ...t.overrides });
 
-/** Saved colors over the defaults; anything malformed is ignored. */
-export function parseDrawerColors(saved: string | null): DrawerColors {
+export const isDefaultDrawerTheme = (t: DrawerTheme) => t.preset === 'dark' && !Object.keys(t.overrides).length;
+
+/** Sets one color; a value equal to the preset's drops the override, so Reset leaves nothing behind. */
+export function withDrawerColor(t: DrawerTheme, key: keyof DrawerColors, value: string): DrawerTheme {
+  const { [key]: _old, ...rest } = t.overrides;
+  const v = value.toLowerCase();
+  return { ...t, overrides: v === DRAWER_PRESETS[t.preset].colors[key] ? rest : { ...rest, [key]: v } };
+}
+
+/** A preset is a whole theme, so picking one starts over from its colors. */
+export const withDrawerPreset = (preset: DrawerPreset): DrawerTheme => ({ preset, overrides: {} });
+
+/**
+ * Saved theme over the defaults; anything malformed is ignored. The first version saved only
+ * `{ background, text }`, which reads as Dark with those overrides.
+ */
+export function parseDrawerTheme(saved: string | null): DrawerTheme {
   let parsed: unknown = null;
   try {
     parsed = saved ? JSON.parse(saved) : null;
   } catch {
     parsed = null;
   }
-  const colors = { ...DEFAULT_DRAWER_COLORS };
-  if (parsed && typeof parsed === 'object') {
-    for (const k of ['background', 'text'] as const) {
-      const v = (parsed as Record<string, unknown>)[k];
-      if (typeof v === 'string' && HEX.test(v)) colors[k] = v.toLowerCase();
-    }
+  if (!parsed || typeof parsed !== 'object') return DEFAULT_DRAWER_THEME;
+  const p = parsed as Record<string, unknown>;
+  let theme: DrawerTheme = { preset: p.preset === 'light' ? 'light' : 'dark', overrides: {} };
+  for (const k of KEYS) {
+    const v = p[k];
+    if (typeof v === 'string' && HEX.test(v)) theme = withDrawerColor(theme, k, v);
   }
-  return colors;
+  return theme;
 }
 
-export const loadDrawerColors = () => parseDrawerColors(localStorage.getItem(STORAGE_KEY));
+export const loadDrawerTheme = () => parseDrawerTheme(localStorage.getItem(STORAGE_KEY));
 
-export function saveDrawerColors(colors: DrawerColors) {
-  if (isDefaultDrawerColors(colors)) localStorage.removeItem(STORAGE_KEY);
-  else localStorage.setItem(STORAGE_KEY, JSON.stringify(colors));
+export function saveDrawerTheme(t: DrawerTheme) {
+  if (isDefaultDrawerTheme(t)) localStorage.removeItem(STORAGE_KEY);
+  else localStorage.setItem(STORAGE_KEY, JSON.stringify({ preset: t.preset, ...t.overrides }));
 }
 
 /** `a` moved `t` of the way to `b`, as #rrggbb. */
@@ -47,40 +102,87 @@ export function mixHex(a: string, b: string, t: number): string {
   return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`;
 }
 
-/** A background brighter than its text gets light editor themes, so syntax and diff colors stay readable. */
-export const isLightDrawer = (c: DrawerColors) => luminance(c.background) > luminance(c.text);
+/** `color` darkened (light background) or lightened (dark background) in small steps until it reads on `bg`. */
+export function readableOn(color: string, bg: string, min = MIN_CONTRAST): string {
+  const toward = luminance(bg) > 0.18 ? '#000000' : '#ffffff';
+  for (let t = 0; t <= 1; t += 0.05) {
+    const c = mixHex(color, toward, t);
+    if (contrastRatio(c, bg) >= min) return c;
+  }
+  return toward;
+}
+
+const rgba = (hex: string, alpha: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+};
+
+/** A background brighter than its text gets light editor themes, so syntax, diff and toolbar colors stay readable. */
+export const isLightDrawer = (t: DrawerTheme) => {
+  const c = drawerColors(t);
+  return luminance(c.background) > luminance(c.text);
+};
 
 /**
- * Overrides for the app's color variables inside the drawer (MDXEditor's theme reads them), with the other
- * shades derived from the two colors. Empty for the defaults, so App.css stays the source of truth.
+ * Every drawer color for the theme. A preset with no overrides uses its designed values; otherwise the shades,
+ * the toolbar's active state, links and selection are derived from the two colors so they follow the background.
  */
-export function drawerColorVars(c: DrawerColors): Record<string, string> {
-  if (isDefaultDrawerColors(c)) return {};
-  const { background: bg, text } = c;
+export function drawerColorVars(t: DrawerTheme): DrawerVars {
+  if (!Object.keys(t.overrides).length) return DRAWER_PRESETS[t.preset].vars;
+  const { background: bg, text } = drawerColors(t);
+  const light = isLightDrawer(t);
+  // Shades move away from the background toward black or white, not toward the text, so the toolbar's
+  // active state and borders stay visible even while the text color itself reads poorly.
+  const ink = light ? '#000000' : '#ffffff';
+  const accent = readableOn(light ? '#3a63d8' : '#4f7cff', bg, 3);
   return {
     '--bg-secondary': bg,
-    '--bg-primary': mixHex(bg, isLightDrawer(c) ? '#ffffff' : '#000000', 0.35),
-    '--bg-tertiary': mixHex(bg, text, 0.08),
-    '--bg-hover': mixHex(bg, text, 0.12),
-    '--border': mixHex(bg, text, 0.16),
+    '--bg-primary': mixHex(bg, light ? ink : '#000000', light ? 0.025 : 0.35),
+    '--bg-tertiary': mixHex(bg, ink, light ? 0.04 : 0.06),
+    '--bg-hover': mixHex(bg, ink, light ? 0.08 : 0.1),
+    '--border': mixHex(bg, ink, light ? 0.12 : 0.13),
     '--text-primary': text,
     '--text-secondary': mixHex(text, bg, 0.25),
     '--text-muted': mixHex(text, bg, 0.45),
+    '--accent': accent,
+    '--drawer-active': mixHex(bg, ink, light ? 0.2 : 0.17),
+    '--drawer-border-strong': mixHex(bg, ink, 0.28),
+    '--drawer-link': readableOn(light ? '#1d55c9' : '#a8c7ff', bg),
+    '--drawer-selection': rgba(accent, light ? 0.22 : 0.35),
+    '--drawer-active-line': rgba(ink, light ? 0.035 : 0.04),
   };
 }
 
-/** Monaco theme: the base theme keeps its diff and syntax colors; only the surface follows the drawer. */
-export function monacoDrawerTheme(c: DrawerColors) {
+/** The variables as one CSS rule, so the editor's popups (rendered outside the drawer) get them too. */
+export function drawerColorCss(t: DrawerTheme): string {
+  const decls = Object.entries(drawerColorVars(t)).map(([k, v]) => `${k}: ${v};`).join(' ');
+  if (!decls) return '';
+  return `.markdown-drawer, .mdxeditor-popup-container.markdown-editor { ${decls} }
+.markdown-editor-content ::selection { background: var(--drawer-selection); }`;
+}
+
+/** Monaco theme: the base theme keeps its syntax colors; the surface follows the drawer, light gets darker diff tints. */
+export function monacoDrawerTheme(t: DrawerTheme) {
+  const { background: bg, text } = drawerColors(t);
+  const light = isLightDrawer(t);
   return {
-    base: isLightDrawer(c) ? ('vs' as const) : ('vs-dark' as const),
+    base: light ? ('vs' as const) : ('vs-dark' as const),
     inherit: true,
     rules: [],
     colors: {
-      'editor.background': c.background,
-      'editorGutter.background': c.background,
-      'editor.foreground': c.text,
-      'editorLineNumber.foreground': mixHex(c.background, c.text, 0.4),
-      'diffEditor.border': mixHex(c.background, c.text, 0.16),
+      'editor.background': bg,
+      'editorGutter.background': bg,
+      'editor.foreground': text,
+      'editorLineNumber.foreground': mixHex(bg, text, 0.4),
+      'diffEditor.border': mixHex(bg, text, 0.16),
+      ...(light && {
+        'diffEditor.insertedLineBackground': '#1a7f3722',
+        'diffEditor.insertedTextBackground': '#1a7f3740',
+        'diffEditor.removedLineBackground': '#cf222e1c',
+        'diffEditor.removedTextBackground': '#cf222e3a',
+        'diffEditorGutter.insertedLineBackground': '#1a7f3730',
+        'diffEditorGutter.removedLineBackground': '#cf222e28',
+      }),
     },
   };
 }
