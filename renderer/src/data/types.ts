@@ -1,4 +1,5 @@
 import type { OpenDiffResult } from './diffFiles';
+import type { DraftAction } from './messageDrafts';
 
 export interface Thread {
   id: string;
@@ -36,6 +37,8 @@ export interface Message {
   answers?: Record<string, string>;
   /** On Noah's message: sent from the question card of this bot message, so it doesn't count as a later reply. */
   answersFor?: string;
+  /** What Noah did with each draft card in this bot message, by draft key (`d1` is the first). */
+  draftActions?: Record<string, DraftAction>;
 }
 
 export interface ReplyRef {

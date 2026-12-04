@@ -12,6 +12,8 @@ import { continueList } from './continueList';
 import type { MarkdownDoc } from '../data/markdownDrawer';
 import { useStableCallback } from '../useStableCallback';
 import { QuestionCard } from './QuestionCard';
+import { DraftCard } from './DraftCard';
+import { parseDrafts, type DraftAction } from '../data/messageDrafts';
 import type { KeyedAnswer } from '../data/questionItems';
 import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsReply';
 
@@ -31,6 +33,7 @@ interface ThreadViewProps {
   onRetry: (messageId: string) => void;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
+  onDraftAction: (messageId: string, key: string, action: DraftAction) => void;
   onDiffFallback: (threadId: string, text: string) => void;
   onOpenMarkdown: (doc: MarkdownDoc) => void;
   /** Noah clicked or tabbed into the open thread. */
@@ -49,6 +52,7 @@ export function ThreadView({
   onRetry,
   onSetNotAddressed,
   onAnswerQuestions,
+  onDraftAction,
   onDiffFallback,
   onOpenMarkdown,
   onActivate,
@@ -175,6 +179,7 @@ export function ThreadView({
                   notAddressed={flaggedSet.has(msg.id)}
                   onSetNotAddressed={onSetNotAddressed}
                   onAnswerQuestions={onAnswerQuestions}
+                  onDraftAction={onDraftAction}
                   showQuestions={questionCardShown(msg, repliedSince(replies, msg))}
                   onDiffFallback={onDiffFallback}
                   onOpenMarkdown={onOpenMarkdown}
@@ -348,6 +353,7 @@ interface MessageItemProps {
   notAddressed: boolean;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
+  onDraftAction: (messageId: string, key: string, action: DraftAction) => void;
   /** See questionCardShown. */
   showQuestions: boolean;
   onDiffFallback: (threadId: string, text: string) => void;
@@ -358,7 +364,7 @@ interface MessageItemProps {
 }
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo }: MessageItemProps) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -369,6 +375,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
     ...(isBot ? [{ label: flagLabel, onSelect: toggleFlag }] : []),
   ];
   const isDecision = message.kind === 'decision';
+  const { drafts, rest } = useMemo(() => (isBot ? parseDrafts(message.text) : { drafts: [], rest: message.text }), [isBot, message.text]);
   const isFyi = message.kind === 'fyi';
   const isAnswered = !decisionOpen(message);
   const isRead = message.status.type === 'fyi' && message.status.read;
@@ -416,7 +423,10 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           <span className="message-quote-text">{previewLines(message.replyTo.text, 3).join('\n')}</span>
         </button>
       )}
-      <MessageText text={message.text} threadId={message.threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />
+      {rest && <MessageText text={rest} threadId={message.threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />}
+      {drafts.map((d) => (
+        <DraftCard key={d.key} draft={d} done={message.draftActions?.[d.key]} onAct={(action) => onDraftAction(message.id, d.key, action)} />
+      ))}
       {isBot && !isDecision && showQuestions && <QuestionCard message={message} onSend={onAnswerQuestions} />}
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
       {showDelivered && <div className="delivery">Delivered</div>}

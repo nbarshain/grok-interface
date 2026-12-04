@@ -12,6 +12,7 @@ import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread';
 import { outboundMessage, replyRef } from './data/reply';
 import { formatAnswers, withAnswers, type KeyedAnswer } from './data/questionItems';
+import { draftDiscardText, draftSendText, parseDrafts, withDraftAction, type DraftAction } from './data/messageDrafts';
 import { useStableCallback } from './useStableCallback';
 import './App.css';
 
@@ -282,6 +283,20 @@ export function App() {
     postMessage(source.threadId, formatAnswers(answers), false, replyRef(source), source.id);
   });
 
+  const handleDraftAction = useStableCallback((messageId: string, key: string, action: DraftAction) => {
+    const source = state.messages.find((m) => m.id === messageId);
+    if (!source || source.draftActions?.[key]) return;
+    const { drafts } = parseDrafts(source.text);
+    const draft = drafts.find((d) => d.key === key);
+    if (!draft) return;
+    setState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) => (m.id === messageId ? withDraftAction(m, key, action) : m)),
+    }));
+    const text = action.action === 'send' ? draftSendText(draft, action.text) : draftDiscardText(draft, drafts.length);
+    postMessage(source.threadId, text, false, replyRef(source));
+  });
+
   const handleRenameThread = useStableCallback((threadId: string, title: string) => {
     setState((prev) => ({
       ...prev,
@@ -358,6 +373,7 @@ export function App() {
         onRetry={handleRetry}
         onSetNotAddressed={handleSetNotAddressed}
         onAnswerQuestions={handleAnswerQuestions}
+        onDraftAction={handleDraftAction}
         onDiffFallback={handleDiffFallback}
         onOpenMarkdown={handleOpenMarkdown}
         onActivate={handleActivate}

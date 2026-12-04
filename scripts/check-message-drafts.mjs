@@ -1,0 +1,60 @@
+// Run: node scripts/check-message-drafts.mjs
+import { draftDestination, draftDiscardText, draftSendText, parseDrafts, withDraftAction } from '../renderer/src/data/messageDrafts.ts';
+
+const one = parseDrafts([
+  'Here is the update for the channel:',
+  '',
+  '```slack-draft',
+  'to: @maria',
+  'channel: #widget-team',
+  'thread: 1712345678.000100',
+  '',
+  'Hi team, the *export* fix ships Friday.',
+  '',
+  '- CSV first',
+  '- XLSX next week',
+  '```',
+  '',
+  'Want changes?',
+].join('\n'));
+const d = one.drafts[0];
+
+const fenced = parseDrafts('````slack-draft\nchannel: #eng\n\nRun this:\n```\nnpm ci\n```\n````');
+const two = parseDrafts('```slack-draft\nto: @maria\nHi Maria\n```\n\n~~~message-draft\nvia: Email\nto: ops@example.com\n\nHello ops\n~~~');
+const none = parseDrafts('Plain text\n```js\nconst a = 1;\n```');
+const msg = { text: '```slack-draft\nto: @a\nA\n```\n```slack-draft\nto: @b\nB\n```', notAddressed: true };
+const afterOne = withDraftAction(msg, 'd1', { action: 'discard' });
+const afterBoth = withDraftAction(afterOne, 'd2', { action: 'send', text: 'B' });
+const unquote = (text) => text.split('\n\n').slice(1).join('\n\n').split('\n').map((l) => l.replace(/^> ?/, '')).join('\n');
+
+const cases = [
+  ['fields parsed', [d.key, d.via, d.to, d.channel, d.thread], ['d1', 'Slack', '@maria', '#widget-team', '1712345678.000100']],
+  ['body kept exactly (blank lines, list, *bold*)', d.body, 'Hi team, the *export* fix ships Friday.\n\n- CSV first\n- XLSX next week'],
+  ['rest drops the block, keeps the prose', one.rest, 'Here is the update for the channel:\n\nWant changes?'],
+  ['destination: to in channel, thread', draftDestination(d), '@maria in #widget-team, in thread 1712345678.000100'],
+  ['destination: channel only', draftDestination({ channel: '#eng' }), '#eng'],
+  ['destination: none given', draftDestination({}), 'an unspecified recipient'],
+  ['send text: header then quoted body', draftSendText(d, d.body),
+    'Send this exact Slack message to @maria in #widget-team, in thread 1712345678.000100:\n\n> Hi team, the *export* fix ships Friday.\n>\n> - CSV first\n> - XLSX next week'],
+  ['quoted body unquotes to the exact text', unquote(draftSendText(d, d.body)), d.body],
+  ['edited body is what gets sent', draftSendText(d, 'Edited line 1\nline 2').endsWith('\n\n> Edited line 1\n> line 2'), true],
+  ['longer fence allows ``` inside the body', [fenced.drafts[0].channel, fenced.drafts[0].body], ['#eng', 'Run this:\n```\nnpm ci\n```']],
+  ['no blank line needed after fields', two.drafts[0].body, 'Hi Maria'],
+  ['message-draft with via:, ~~~ fence', [two.drafts[1].key, two.drafts[1].via, two.drafts[1].to, two.drafts[1].body], ['d2', 'Email', 'ops@example.com', 'Hello ops']],
+  ['send text uses via', draftSendText(two.drafts[1], 'Hello ops').split('\n')[0], 'Send this exact Email message to ops@example.com:'],
+  ['only drafts: rest is empty', two.rest, ''],
+  ['other code blocks untouched', [none.drafts.length, none.rest], [0, 'Plain text\n```js\nconst a = 1;\n```']],
+  ['discard text, single draft', draftDiscardText(d, 1), 'Discard this draft.'],
+  ['discard text names the draft when there are several', draftDiscardText(two.drafts[0], 2), 'Discard this draft (to @maria).'],
+  ['acting on one of two keeps the manual flag', [afterOne.draftActions, afterOne.notAddressed], [{ d1: { action: 'discard' } }, true]],
+  ['acting on the last clears the manual flag', [Object.keys(afterBoth.draftActions), 'notAddressed' in afterBoth], [['d1', 'd2'], false]],
+];
+
+let failures = 0;
+for (const [name, actual, expected] of cases) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(52)} → ${JSON.stringify(actual)}${ok ? '' : ` (expected ${JSON.stringify(expected)})`}`);
+}
+console.log(`\n${cases.length - failures}/${cases.length} passed`);
+process.exit(failures ? 1 : 0);

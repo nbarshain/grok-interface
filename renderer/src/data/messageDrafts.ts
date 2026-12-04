@@ -1,0 +1,68 @@
+import type { Message } from './types';
+
+/** An outgoing message the bot drafted for Noah to approve, from a `slack-draft` or `message-draft` fenced block. */
+export interface MessageDraft {
+  /** By position in the message: `d1` is the first draft. */
+  key: string;
+  /** "Slack" for slack-draft blocks, else the block's `via:` (default "outgoing"). */
+  via: string;
+  to?: string;
+  channel?: string;
+  thread?: string;
+  body: string;
+}
+
+export type DraftAction = { action: 'send'; text: string } | { action: 'discard' };
+
+// The closing fence must match the opening one exactly, so a body with ``` lines can use a ```` fence.
+const BLOCK = /^(`{3,}|~{3,})[ \t]*(slack|message)-draft[ \t]*\r?\n([\s\S]*?)^\1[ \t]*$\n?/gm;
+const FIELD = /^(to|channel|thread|via):[ \t]*(.*?)[ \t]*$/i;
+
+function parseBlock(kind: string, content: string, key: string): MessageDraft {
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const fields: Record<string, string> = {};
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const m = lines[i].match(FIELD);
+    if (!m) break;
+    if (m[2]) fields[m[1].toLowerCase()] = m[2];
+  }
+  const body = lines.slice(i).join('\n').replace(/^\n+/, '').replace(/\s+$/, '');
+  const via = kind === 'slack' ? 'Slack' : fields.via || 'outgoing';
+  return { key, via, body, ...(fields.to && { to: fields.to }), ...(fields.channel && { channel: fields.channel }), ...(fields.thread && { thread: fields.thread }) };
+}
+
+/** The message's drafts, and its text without the draft blocks (rendered as usual above the cards). */
+export function parseDrafts(text: string): { drafts: MessageDraft[]; rest: string } {
+  const drafts: MessageDraft[] = [];
+  const rest = text.replace(BLOCK, (_all, _fence, kind: string, content: string) => {
+    drafts.push(parseBlock(kind, content, `d${drafts.length + 1}`));
+    return '';
+  });
+  return { drafts, rest: drafts.length ? rest.replace(/\n{3,}/g, '\n\n').trim() : text };
+}
+
+/** "@maria in #eng, in thread 1712.33"; whatever of to/channel/thread the block gave. */
+export function draftDestination(draft: Pick<MessageDraft, 'to' | 'channel' | 'thread'>): string {
+  const where = draft.to && draft.channel ? `${draft.to} in ${draft.channel}` : draft.to || draft.channel || 'an unspecified recipient';
+  return draft.thread ? `${where}, in thread ${draft.thread}` : where;
+}
+
+/** Every body line quoted with "> ", so stripping one "> " (or a bare ">") per line gives the exact text back. */
+export function draftSendText(draft: MessageDraft, body: string): string {
+  const quoted = body.split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n');
+  return `Send this exact ${draft.via} message to ${draftDestination(draft)}:\n\n${quoted}`;
+}
+
+/** Names the destination only when the message has several drafts, so the bot knows which one. */
+export function draftDiscardText(draft: MessageDraft, draftCount: number): string {
+  return draftCount > 1 ? `Discard this draft (to ${draftDestination(draft)}).` : 'Discard this draft.';
+}
+
+/** Records what Noah did with a draft; acting on the last open draft also clears a manual Not addressed flag. */
+export function withDraftAction<M extends Pick<Message, 'text' | 'draftActions' | 'notAddressed'>>(message: M, key: string, action: DraftAction): M {
+  const next = { ...message, draftActions: { ...message.draftActions, [key]: action } };
+  if (parseDrafts(message.text).drafts.some((d) => !next.draftActions[d.key])) return next;
+  const { notAddressed: _flag, ...addressed } = next;
+  return addressed as M;
+}
