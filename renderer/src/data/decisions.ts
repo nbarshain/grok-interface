@@ -30,9 +30,14 @@ export function decisionQuestion(text: string): string {
   return question.length > QUESTION_MAX ? `${question.slice(0, QUESTION_MAX - 1).trimEnd()}…` : question;
 }
 
-/** Options and Other… stay clickable until answered; Noah's manual Not addressed mark reopens an answered card. */
-export function decisionOpen(decision: Pick<Message, 'status' | 'notAddressed'>): boolean {
-  return decision.notAddressed === true || !(decision.status.type === 'decision' && decision.status.answered);
+/**
+ * Options and Other… stay clickable until answered. Noah's manual marks win: Not addressed reopens an answered
+ * card, Mark addressed closes an unanswered one (the app keeps at most one of the two).
+ */
+export function decisionOpen(decision: Pick<Message, 'status' | 'notAddressed' | 'markedAddressed'>): boolean {
+  if (decision.notAddressed === true) return true;
+  if (decision.markedAddressed === true) return false;
+  return !(decision.status.type === 'decision' && decision.status.answered);
 }
 
 /** `Answer to "<question>": B) Label` or `…: Other: <typed text>`, so the answer names its question even as plain text. */

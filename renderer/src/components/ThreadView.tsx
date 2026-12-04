@@ -478,7 +478,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           )}
           {isAnswered && otherAnswer && <div className="decision-other-answer">✓ Other: {otherAnswer}</div>}
           {isAnswered && !choice && !choices && !otherAnswer && (
-            <div className="answered-in-reply">Answered in reply</div>
+            <div className="answered-in-reply">{message.status.type === 'decision' && message.status.answered ? 'Answered in reply' : 'Marked addressed'}</div>
           )}
         </div>
       )}
