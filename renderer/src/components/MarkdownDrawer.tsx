@@ -1,4 +1,4 @@
-import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BlockTypeSelect,
   BoldItalicUnderlineToggles,
@@ -40,6 +40,9 @@ import { createCodec } from '../data/issueTags';
 import { openInCursor, type DiffFallback } from './MessageText';
 import { useStableCallback } from '../useStableCallback';
 
+// Monaco is large; load it only when Noah opens a diff.
+const DiffView = lazy(() => import('./DiffView'));
+
 const CODE_LANGUAGES = {
   '': 'Plain text',
   txt: 'Plain text',
@@ -63,7 +66,7 @@ const TO_MARKDOWN = { bullet: '-', rule: '-' } as const;
 const OUTSIDE_CLICK_IGNORED = '.mdxeditor-popup-container, .context-menu-backdrop, .diff-link';
 /** While one of these is open, Escape belongs to it (Radix and ContextMenu close themselves). */
 const OPEN_POPUP =
-  '.mdxeditor-popup-container [data-state="open"], .mdxeditor-popup-container [role="listbox"], .mdxeditor-popup-container [role="dialog"], .mdxeditor-popup-container [role="menu"], .context-menu-backdrop';
+  '.mdxeditor-popup-container [data-state="open"], .mdxeditor-popup-container [role="listbox"], .mdxeditor-popup-container [role="dialog"], .mdxeditor-popup-container [role="menu"], .context-menu-backdrop, .markdown-diff .find-widget.visible, .markdown-diff .suggest-widget.visible';
 /** Backstop in case animationend never fires (e.g. the window is hidden); the animation itself is 180ms. */
 const EXIT_FALLBACK_MS = 400;
 
@@ -84,6 +87,8 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   const [plain, setPlain] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [width, setWidth] = useState(() => clampDrawerWidth(loadDrawerWidth(), window.innerWidth));
+  const [diff, setDiff] = useState<{ original: string; modified: string } | null>(null);
+  const [fileView, setFileView] = useState(0);
   const drawerRef = useRef<HTMLElement>(null);
   const saver = useMemo(
     () =>
@@ -169,6 +174,23 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
     handle.addEventListener('pointerup', up);
   };
 
+  // Each switch saves first, so the diff starts from the file exactly as on disk and neither view drops unsaved edits.
+  const showDiff = async () => {
+    if (!(await saver.save())) return;
+    const result = await window.grok?.readMarkdown(fileName).catch(() => null);
+    if (typeof result?.text !== 'string' || typeof result.current !== 'string') {
+      setNotice(`Couldn't load the diff for ${fileName}.`);
+      return;
+    }
+    saver.rebase(result.text);
+    setDiff({ original: result.current, modified: result.text });
+  };
+  const showFile = async () => {
+    if (!(await saver.save())) return;
+    setDiff(null);
+    setFileView((n) => n + 1);
+  };
+
   const status = saveStatus(state.dirty, state.saving, state.failed);
 
   return (
@@ -187,6 +209,17 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
         <span className={`markdown-drawer-status ${status}`} role="status">
           {SAVE_STATUS_LABELS[status]}
         </span>
+        {diff ? (
+          <button type="button" className="markdown-drawer-cursor" onClick={() => void showFile()}>
+            Back to file
+          </button>
+        ) : (
+          doc.current !== undefined && (
+            <button type="button" className="markdown-drawer-cursor" title="Compare with the current version" onClick={() => void showDiff()}>
+              See the diff
+            </button>
+          )
+        )}
         <button
           type="button"
           className="markdown-drawer-cursor"
@@ -208,11 +241,15 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
         </div>
       )}
       <div className="markdown-drawer-body">
-        {plain ? (
-          <PlainEditor text={saver.text()} onChange={saver.edit} />
+        {diff ? (
+          <Suspense fallback={<div className="markdown-drawer-loading">Loading diff…</div>}>
+            <DiffView original={diff.original} modified={diff.modified} onChange={saver.edit} />
+          </Suspense>
+        ) : plain ? (
+          <PlainEditor key={fileView} text={saver.text()} onChange={saver.edit} />
         ) : (
-          <EditorBoundary onError={() => setPlain(true)}>
-            <RichEditor text={doc.text} onChange={saver.edit} onNormalize={saver.rebase} onParseError={() => setPlain(true)} />
+          <EditorBoundary key={fileView} onError={() => setPlain(true)}>
+            <RichEditor text={saver.text()} onChange={saver.edit} onNormalize={saver.rebase} onParseError={() => setPlain(true)} />
           </EditorBoundary>
         )}
       </div>
