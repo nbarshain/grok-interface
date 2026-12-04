@@ -86,6 +86,8 @@ export interface GrokApi {
   /** `current` is the backup's text, present only when the file has a current/proposed pair. */
   readMarkdown: (fileName: string) => Promise<OpenDiffResult & { text?: string; current?: string }>;
   saveMarkdown: (fileName: string, text: string) => Promise<{ ok: boolean }>;
+  /** Names that aren't ticket/PR files are left out of the result. */
+  filesExist: (fileNames: string[]) => Promise<Record<string, boolean>>;
 }
 
 declare global {

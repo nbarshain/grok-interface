@@ -18,6 +18,8 @@
   --chat-width: calc(var(--chat-pct) / 100 * var(--screen-width));
   --chat-inset: calc((100% - min(100%, max(var(--chat-width), 320px))) / 2 + 20px);
   --link-on-bot: #a8c7ff;
+  /* A file link whose file is gone from disk; muted so it reads as a hint, not an error. */
+  --link-missing: #ffa3a3;
   --option-bg: #52555e;
   --option-border: #6c6f78;
   --option-hover-bg: #5d6069;
@@ -1109,6 +1111,18 @@ body {
 .message.not-addressed .message-text a,
 .message.not-addressed .diff-link {
   color: inherit;
+}
+
+.diff-link.missing {
+  color: var(--link-missing);
+}
+
+.message.me .diff-link.missing {
+  color: #ffe8e8;
+}
+
+.message.not-addressed .diff-link.missing {
+  color: #a3221a;
 }
 
 .message.not-addressed .message-text blockquote {

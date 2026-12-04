@@ -1,0 +1,112 @@
+// Run: node scripts/check-file-existence.mjs
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { BATCH_MS, RECHECK_MS, createFileExistence } from '../renderer/src/data/fileExistence.ts';
+
+const { filesExist } = createRequire(import.meta.url)('../electron/diffTargets.js');
+
+// A fake home with one proposed file present and one deleted; the backup alone doesn't count.
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'check-file-existence-'));
+const proposed = path.join(home, 'rows', 'grok', 'tickets', 'proposed-versions');
+const backups = path.join(home, 'rows', 'grok', 'tickets', 'backups');
+fs.mkdirSync(proposed, { recursive: true });
+fs.mkdirSync(backups, { recursive: true });
+fs.writeFileSync(path.join(proposed, 'ticket-1001-proposed-rewrite.md'), '# Fake\n');
+fs.writeFileSync(path.join(backups, 'ticket-1002-current.md'), '# Fake\n');
+const onDisk = await filesExist(
+  ['ticket-1001-proposed-rewrite.md', 'ticket-1002-proposed-rewrite.md', 'https://example.com/a.md', '/etc/passwd', '../ticket-1-new.md', 7],
+  home,
+);
+const notArray = await filesExist('ticket-1001-proposed-rewrite.md', home);
+fs.rmSync(home, { recursive: true, force: true });
+
+// Fake clock, timers and lookup, so batching and staleness are deterministic.
+let clock = 0;
+const timers = [];
+const runTimers = async () => {
+  while (timers.length) timers.shift()();
+  await new Promise((r) => setTimeout(r, 0));
+};
+const calls = [];
+let disk = { 'a.md': true, 'b.md': false };
+let fail = false;
+const fx = createFileExistence(
+  async (names) => {
+    calls.push([...names]);
+    if (fail) throw new Error('no ipc');
+    return Object.fromEntries(names.filter((n) => n in disk).map((n) => [n, disk[n]]));
+  },
+  () => clock,
+  (run, ms) => timers.push(() => (ms === BATCH_MS ? run() : null)),
+);
+let notified = 0;
+fx.subscribe(() => notified++);
+
+const unmountA = fx.mount('a.md');
+fx.mount('b.md');
+fx.request('a.md');
+fx.request('b.md');
+fx.request('a.md');
+const pending = [fx.exists('a.md'), fx.exists('b.md'), calls.length];
+await runTimers();
+const firstBatch = [calls.length, calls[0], fx.exists('a.md'), fx.exists('b.md'), notified];
+
+clock = RECHECK_MS - 1;
+fx.request('a.md');
+fx.onFocus();
+await runTimers();
+const fresh = calls.length;
+
+disk = { 'a.md': false, 'b.md': false };
+await fx.recheck('a.md');
+const clicked = [calls.length, calls.at(-1), fx.exists('a.md'), timers.length];
+
+clock = 2 * RECHECK_MS;
+unmountA();
+fx.onFocus();
+await runTimers();
+const focus = calls.at(-1);
+
+const before = notified;
+clock = 4 * RECHECK_MS;
+fx.request('b.md');
+await runTimers();
+const unchanged = notified - before;
+
+fail = true;
+clock = 6 * RECHECK_MS;
+fx.request('b.md');
+fx.request('c.md');
+await runTimers();
+const failed = [fx.exists('b.md'), fx.exists('c.md')];
+const callsAfterFail = calls.length;
+fx.request('c.md');
+await runTimers();
+const failRetry = calls.length - callsAfterFail;
+
+const cases = [
+  ['disk: present proposed file exists', onDisk['ticket-1001-proposed-rewrite.md'], true],
+  ['disk: deleted proposed file is missing (backup alone)', onDisk['ticket-1002-proposed-rewrite.md'], false],
+  ['disk: URLs, raw paths and junk are never checked', Object.keys(onDisk).length, 2],
+  ['disk: a non-array asks nothing', notArray, {}],
+  ['pending: unknown, not missing, before the answer', pending, [null, null, 0]],
+  ['batch: one lookup, deduped, answers both', firstBatch, [1, ['a.md', 'b.md'], true, false, 1]],
+  ['fresh: no re-check on render or focus within 60s', fresh, 1],
+  ['click: re-checks now even when fresh', clicked, [2, ['a.md'], false, 0]],
+  ['focus: re-checks only stale links still on screen', focus, ['b.md']],
+  ['unchanged answer re-renders nothing', unchanged, 0],
+  ['failed lookup stays unknown (normal color)', failed, [null, null]],
+  ['failed lookup waits 60s before asking again', failRetry, 0],
+];
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+let failures = 0;
+for (const [name, actual, expected] of cases) {
+  const ok = same(actual === undefined ? null : actual, expected);
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(54)} → ${JSON.stringify(actual)}${ok ? '' : ` (expected ${JSON.stringify(expected)})`}`);
+}
+console.log(`\n${cases.length - failures}/${cases.length} passed`);
+process.exit(failures ? 1 : 0);

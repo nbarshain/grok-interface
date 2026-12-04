@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 
 /** Keep in sync with renderer/src/data/diffFiles.ts. @type {[string, RegExp][]} */
@@ -49,6 +50,28 @@ function diffTarget(fileName, home) {
   return null;
 }
 
+const FILES_EXIST_MAX = 500;
+
+/**
+ * Whether each link's file (the proposed one, which the link opens) is on disk. Names are resolved exactly
+ * like openDiff, so the renderer can't probe other paths; names that aren't ticket/PR files are left out.
+ * @param {unknown} fileNames
+ * @param {string} home
+ * @returns {Promise<Record<string, boolean>>}
+ */
+async function filesExist(fileNames, home) {
+  if (!Array.isArray(fileNames)) return {};
+  const checked = await Promise.all(
+    fileNames.slice(0, FILES_EXIST_MAX).map(async (fileName) => {
+      const target = diffTarget(fileName, home);
+      if (!target) return null;
+      const exists = await fs.promises.access(target.proposed).then(() => true, () => false);
+      return /** @type {[string, boolean]} */ ([fileName, exists]);
+    }),
+  );
+  return Object.fromEntries(checked.filter((entry) => entry !== null));
+}
+
 /**
  * Apps opened from Finder usually get a minimal PATH, hence the fixed fallbacks.
  * @param {string | undefined} pathEnv
@@ -63,4 +86,4 @@ function findCursorCli(pathEnv, isExecutable) {
   return [...fromPath, ...CURSOR_FALLBACKS].find(isExecutable) ?? null;
 }
 
-module.exports = { diffTarget, findCursorCli, CURSOR_FALLBACKS, OPEN_RESULT };
+module.exports = { diffTarget, filesExist, findCursorCli, CURSOR_FALLBACKS, OPEN_RESULT };

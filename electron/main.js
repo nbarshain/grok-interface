@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
-const { diffTarget, findCursorCli, OPEN_RESULT } = require('./diffTargets');
+const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -490,6 +490,8 @@ function start() {
   ipcMain.handle('open-diff', (_event, fileName) => openDiff(fileName));
 
   ipcMain.handle('read-markdown', (_event, fileName) => readMarkdown(fileName));
+
+  ipcMain.handle('files-exist', (_event, fileNames) => filesExist(fileNames, os.homedir()));
 
   ipcMain.handle('save-markdown', (_event, fileName, text) => saveMarkdown(fileName, text));
 

@@ -5,6 +5,7 @@ import type { Link, Nodes, PhrasingContent, Root } from 'mdast';
 import type { Element, Root as HastRoot } from 'hast';
 import { createClickGate, fallbackMessage, OPEN_RESULT, splitDiffFiles } from '../data/diffFiles';
 import { isMarkdownFile, type MarkdownDoc } from '../data/markdownDrawer';
+import { fileExistence, useFileExists } from '../useFileExists';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
@@ -73,6 +74,36 @@ function DiffIcon() {
   );
 }
 
+interface FileLinkProps {
+  fileName: string;
+  onOpen: (fileName: string) => void;
+  onMenu: (fileName: string, e: React.MouseEvent) => void;
+  children: React.ReactNode;
+}
+
+function FileLink({ fileName, onOpen, onMenu, children }: FileLinkProps) {
+  const missing = useFileExists(fileName) === false;
+  return (
+    <button
+      type="button"
+      className={`diff-link${missing ? ' missing' : ''}`}
+      title={missing ? 'File not found on disk' : `Open ${fileName}`}
+      onClick={() => {
+        void fileExistence.recheck(fileName);
+        onOpen(fileName);
+      }}
+      // Stops the message's own Reply menu from opening too.
+      onContextMenu={(e) => {
+        e.stopPropagation();
+        onMenu(fileName, e);
+      }}
+    >
+      <DiffIcon />
+      {children}
+    </button>
+  );
+}
+
 const CLICK_DEBOUNCE_MS = 5000;
 const clickGate = createClickGate(CLICK_DEBOUNCE_MS);
 
@@ -125,25 +156,15 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
       }
       await openInCursor(fileName, threadId, fallbackRef.current, setNotice);
     };
+    const showMenu = (fileName: string, e: React.MouseEvent) => setMenu({ fileName, at: menuPosition(e, 1) });
     return {
       a: ({ href, children, node }) => {
         const fileName = node?.properties?.dataDiffFile;
         if (typeof fileName === 'string') {
           return (
-            <button
-              type="button"
-              className="diff-link"
-              title={`Open ${fileName}`}
-              onClick={() => open(fileName)}
-              // Stops the message's own Reply menu from opening too.
-              onContextMenu={(e) => {
-                e.stopPropagation();
-                setMenu({ fileName, at: menuPosition(e, 1) });
-              }}
-            >
-              <DiffIcon />
+            <FileLink fileName={fileName} onOpen={(name) => void open(name)} onMenu={showMenu}>
               {children}
-            </button>
+            </FileLink>
           );
         }
         return href ? (
