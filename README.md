@@ -13,6 +13,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
   - The thread header shows "N not addressed"; click it to jump to each one in turn
 - Between the sidebar and the conversation, a "Not addressed" panel lists a card for each not addressed message in the open thread, oldest first; other threads' messages never show there. A card is the sender and time above a bubble with the message's first lines, in the same colors, shape and font as the message's bubble. Click a card to jump to and highlight the message; right-click it for Reply or Mark addressed. A card that becomes addressed (marked from the panel or the message, or by your reply) stays for 5 seconds, dimmed with a ✓, then fades out; flagging it again within those 5 seconds keeps it. The toggle at its top left collapses the panel to a narrow rail: the toggle at the top and the title with the open count, reading bottom to top; the collapsed state is saved in localStorage
 - When a bot message's top-level list items (numbered or bulleted) ask something, a card under the message gives each such item one answer box, numbered as the list renders (so a list starting at 4 is 4, 5, …). An item asks something when it has a `?` anywhere (its nested bullets included, ignoring code and link URLs), two or more lettered option lines (`A)`, `A.`, `(a)`, upper or lower case), or a first line ending in `:` followed by at least one option; a plain `Done.` item or a colon-ended intro without options doesn't. The box is headed by the item's question sentences (shortened when long), or by its first line without the colon when it only offers options. An item with two or more lettered options is multiple choice instead of a text box: one button per option (letter and text, the same look as decision cards), single select (clicking another changes the pick), plus an optional "Other…" field for a custom answer; picking doesn't send, the item's Send or Send all does, as one line like `**6.** B, Email and SMS` or `**6.** Other: …`. A message can mix both kinds, with its own Send, plus "Send all". A bulleted list right after a numbered item, even unindented, counts as part of that item. Enter moves to the next box (from the last box, to Send all); Shift+Enter adds a line and continues a list like the composer. Sending posts one message as you in that thread, as a reply to the bot message, reading `Answers to your questions:` followed by a bold `**4.** <question>` label (bold, so markdown can't renumber it to 1, 2, 3) and your answer for each. Answered questions collapse to a ✓ with your answer; the rest stay open. The card shows while it has open boxes and the message still needs addressing: until you send a normal message later in that thread or mark it addressed, or while it's manually flagged "Not addressed" (flagging an old message brings its card back). Answers sent from the boxes don't count as a later message, so the other questions stay open; once every box is answered (any mix of single Sends and Send all) the card is gone and the message is addressed, which also clears a manual "Not addressed" flag on it. A message with a card is automatically "Not addressed" while its card shows because of open boxes with no later reply, so answering every box (or a normal reply) addresses it. While the card shows, it counts 1 per open box toward needs attention instead of 1 for the message; once hidden, it counts 1 only if it's still not addressed (manually flagged). While boxes are open, the message counts only its boxes (being "Not addressed" or a question adds nothing); once all are answered, it counts 1 if it's still flagged "Not addressed". Unsent box text survives switching threads but not a restart
+- Slack (and other outgoing) drafts the bot writes as a `slack-draft` block show as a draft card with Send, Edit and Discard; see [Draft cards](#draft-cards-slack-and-other-outgoing-messages)
 - Click a thread to view its messages; click the title at the top of the thread to rename it
 - Delete a discussion that has no messages with the × on its sidebar row or the Delete button in its header; threads with messages can't be deleted
 - Create new discussions with the "New discussion" button
@@ -90,7 +91,7 @@ electron/           Electron main process
 renderer/           React + Vite renderer
   src/
     data/           types.ts (data model), store.ts (sample data and helpers)
-    components/     ThreadList, ThreadView, SettingsPanel, MarkdownDrawer
+    components/     ThreadList, ThreadView, SettingsPanel, MarkdownDrawer, DraftCard
     App.tsx         Main app component
 ```
 
@@ -183,11 +184,44 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 - `status`: optional, `building` or `researching`. While the thread's last message is a bot message with a status, its sidebar row shows crossed tools, a wrench and screwdriver ("Building"), or an open book with a magnifier ("Researching"); the next bot message without a status clears it. Unknown values are ignored, not rejected. If your own message is last, the row shows the waiting hourglass instead.
 - `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title. If it matches a thread that still has a default name ("New discussion" or "New thread"), that thread is renamed to `title`. Threads with any other name, and threads you renamed yourself (even back to "New discussion"), are never renamed.
 
+## Draft cards (Slack and other outgoing messages)
+
+The inbox carries only message text, so Grok Bot's native draft cards don't reach the app. Instead, Chief of Staff puts the draft in a fenced block in the reply's `text`; the app shows it as a card. Give Chief of Staff this format:
+
+````markdown
+Here's the reply for the widget thread:
+
+```slack-draft
+to: @maria
+channel: #widget-team
+thread: 1712345678.000100
+
+Hi Maria, the *export* fix ships Friday.
+
+- CSV first
+- XLSX next week
+```
+````
+
+- Open the block with ```` ```slack-draft ```` on its own line and close it with ```` ``` ````. If the body itself contains a ```` ``` ```` line, use a longer fence (```` ````slack-draft ```` … ```` ```` ````); the block ends at the first line that is exactly the opening fence. `~~~` fences work too.
+- Fields come first, one per line: `to:` (person), `channel:`, `thread:` (thread timestamp or link). All are optional; give at least `to:` or `channel:`. Unknown lines end the fields, so the body may start right after them; a blank line after the fields is optional and not part of the body.
+- Everything after the fields is the body, sent exactly as written (Slack formatting included). Leading and trailing blank lines are dropped.
+- For other channels use `message-draft` with a `via:` field, for example `via: Email` and `to: ops@example.com`. Without `via:` it reads "outgoing".
+- A message can hold several drafts, plus normal text around them. The text renders as usual and the cards follow it, in order.
+
+The card shows the destination and the body, with:
+
+- **Send**: posts a reply to the bot message (with `reply_to`) reading `Send this exact Slack message to @maria in #widget-team, in thread 1712345678.000100:`, a blank line, then the body with every line quoted as `> line` (an empty line is a bare `>`). Removing one `> ` (or a bare `>`) from each line gives the exact text back. If you edited the draft, the edited text is sent.
+- **Edit**: turns the body into a text box. Shift+Enter adds a line; Enter or Done ends editing. The card shows "Edited" while the text differs from the bot's.
+- **Discard**: posts `Discard this draft.` as a reply to the bot message. When the message has several drafts it names the one: `Discard this draft (to @maria).`
+
+After Send or Discard the card shows "Send requested" or "Discarded" and its buttons are disabled; that is saved on the message (`draftActions`), so it survives restarts. The app never sends anything to Slack itself; Chief of Staff does when it gets the reply. Draft replies don't count as answering open decisions. Acting on the message's last open draft clears a manual "Not addressed" flag on it.
+
 ## Data model
 
 **Thread**: id, title, createdAt, named? (true once you rename it; inbox titles then leave it alone), markedUnread? (set by "Mark as unread", removed when you open the thread)
 
-**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field), replyTo? ({ id, from, text } of the message you answered), notAddressed? (true while you have a bot message marked "Not addressed"), markedAddressed? (true after "Mark addressed"; the automatic not-addressed rules skip it), answers? (answers you sent from the question boxes, by list item: `{ i4: "…" }` where `i4` is the 4th top-level item), answersFor? (on your message: the id of the bot message whose question boxes it answered; such messages don't count as a later reply)
+**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field), replyTo? ({ id, from, text } of the message you answered), notAddressed? (true while you have a bot message marked "Not addressed"), markedAddressed? (true after "Mark addressed"; the automatic not-addressed rules skip it), answers? (answers you sent from the question boxes, by list item: `{ i4: "…" }` where `i4` is the 4th top-level item), answersFor? (on your message: the id of the bot message whose question boxes it answered; such messages don't count as a later reply), draftActions? (what you did with each draft card in a bot message, by draft: `{ d1: { action: 'send', text } }` or `{ d2: { action: 'discard' } }`, where `d1` is the first draft)
 
 **Status**:
 - FYI: `{type: 'fyi', read: boolean}`
