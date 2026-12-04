@@ -1737,6 +1737,7 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--bg-secondary);
+  color: var(--text-primary);
   border-left: 1px solid var(--border);
   box-shadow: -12px 0 32px rgba(0, 0, 0, 0.4);
   animation: markdown-drawer-in var(--drawer-slide);
@@ -2017,4 +2018,8 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
   line-height: 1.55;
+}
+
+.drawer-appearance-popover .appearance-reset {
+  align-self: flex-start;
 }
