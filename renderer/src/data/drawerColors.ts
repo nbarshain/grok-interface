@@ -40,6 +40,10 @@ export const DRAWER_PRESETS: Record<DrawerPreset, { label: string; colors: Drawe
       '--drawer-link': '#1d55c9',
       '--drawer-selection': 'rgba(58, 99, 216, 0.22)',
       '--drawer-active-line': 'rgba(0, 0, 0, 0.035)',
+      '--drawer-shadow': 'rgba(0, 0, 0, 0.16)',
+      '--drawer-error': '#a1260d',
+      '--drawer-find-match': 'rgba(234, 92, 0, 0.33)',
+      '--drawer-find-current': '#a8ac94',
     },
   },
 };
@@ -150,6 +154,11 @@ export function drawerColorVars(t: DrawerTheme): DrawerVars {
     '--drawer-link': readableOn(light ? '#1d55c9' : '#a8c7ff', bg),
     '--drawer-selection': rgba(accent, light ? 0.22 : 0.35),
     '--drawer-active-line': rgba(ink, light ? 0.035 : 0.04),
+    '--drawer-shadow': light ? 'rgba(0, 0, 0, 0.16)' : 'rgba(0, 0, 0, 0.36)',
+    '--drawer-error': readableOn(light ? '#a1260d' : '#f48771', bg),
+    // Monaco's find colors for its light and dark themes.
+    '--drawer-find-match': 'rgba(234, 92, 0, 0.33)',
+    '--drawer-find-current': light ? '#a8ac94' : '#9e6a03',
   };
 }
 
