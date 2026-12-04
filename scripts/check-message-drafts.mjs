@@ -1,5 +1,6 @@
 // Run: node scripts/check-message-drafts.mjs
-import { draftDestination, draftDiscardText, draftSendText, parseDrafts, withDraftAction } from '../renderer/src/data/messageDrafts.ts';
+import { draftDestination, draftDiscardText, draftPreviewText, draftSendText, parseDrafts, withDraftAction } from '../renderer/src/data/messageDrafts.ts';
+import { previewLines, quoteBlock } from '../renderer/src/data/reply.ts';
 
 const one = parseDrafts([
   'Here is the update for the channel:',
@@ -47,6 +48,9 @@ const cases = [
   ['discard text, single draft', draftDiscardText(d, 1), 'Discard this draft.'],
   ['discard text names the draft when there are several', draftDiscardText(two.drafts[0], 2), 'Discard this draft (to @maria).'],
   ['acting on one of two keeps the manual flag', [afterOne.draftActions, afterOne.notAddressed], [{ d1: { action: 'discard' } }, true]],
+  ['preview of prose + draft is the prose', previewLines('Send it?\n\n```slack-draft\nto: @maria\nHi\n```', 3), ['Send it?']],
+  ['preview of a draft-only message names it', draftPreviewText('```slack-draft\nto: @maria\nchannel: #eng\nHi\n```'), 'Slack draft to @maria in #eng'],
+  ['reply quote skips the fence lines', quoteBlock({ from: 'Chief of Staff', text: 'Send it?\n\n```slack-draft\nto: @maria\nHi\n```' }), '> Chief of Staff wrote:\n> Send it?'],
   ['acting on the last clears the manual flag', [Object.keys(afterBoth.draftActions), 'notAddressed' in afterBoth], [['d1', 'd2'], false]],
 ];
 

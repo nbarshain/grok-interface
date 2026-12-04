@@ -207,7 +207,7 @@ Hi Maria, the *export* fix ships Friday.
 - Fields come first, one per line: `to:` (person), `channel:`, `thread:` (thread timestamp or link). All are optional; give at least `to:` or `channel:`. Unknown lines end the fields, so the body may start right after them; a blank line after the fields is optional and not part of the body.
 - Everything after the fields is the body, sent exactly as written (Slack formatting included). Leading and trailing blank lines are dropped.
 - For other channels use `message-draft` with a `via:` field, for example `via: Email` and `to: ops@example.com`. Without `via:` it reads "outgoing".
-- A message can hold several drafts, plus normal text around them. The text renders as usual and the cards follow it, in order.
+- A message can hold several drafts, plus normal text around them. The text renders as usual and the cards follow it, in order. Previews (the "Not addressed" panel, reply quotes) show that text, or "Slack draft to @maria" when the message is only drafts.
 
 The card shows the destination and the body, with:
 

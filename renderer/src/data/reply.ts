@@ -1,3 +1,4 @@
+import { draftPreviewText } from './messageDrafts.ts';
 import type { Message, ReplyRef } from './types';
 
 export const REPLY_TEXT_MAX = 1500;
@@ -14,7 +15,11 @@ export function replyRef(message: Pick<Message, 'id' | 'author' | 'from' | 'text
   };
 }
 
-const contentLines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean);
+const contentLines = (text: string) =>
+  draftPreviewText(text)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
 
 const plainLine = (line: string) =>
   line

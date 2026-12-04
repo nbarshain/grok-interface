@@ -42,6 +42,12 @@ export function parseDrafts(text: string): { drafts: MessageDraft[]; rest: strin
   return { drafts, rest: drafts.length ? rest.replace(/\n{3,}/g, '\n\n').trim() : text };
 }
 
+/** Text for previews and quotes: the prose around the drafts, or "Slack draft to …" lines when there is none. */
+export function draftPreviewText(text: string): string {
+  const { drafts, rest } = parseDrafts(text);
+  return rest || drafts.map((d) => `${d.via} draft to ${draftDestination(d)}`).join('\n');
+}
+
 /** "@maria in #eng, in thread 1712.33"; whatever of to/channel/thread the block gave. */
 export function draftDestination(draft: Pick<MessageDraft, 'to' | 'channel' | 'thread'>): string {
   const where = draft.to && draft.channel ? `${draft.to} in ${draft.channel}` : draft.to || draft.channel || 'an unspecified recipient';

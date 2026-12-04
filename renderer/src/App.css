@@ -957,6 +957,7 @@ body {
 }
 
 .draft-card-input {
+  flex: none;
   max-height: calc(12 * 19px + 16px);
 }
 
