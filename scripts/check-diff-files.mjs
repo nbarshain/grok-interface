@@ -1,7 +1,7 @@
 // Run: node scripts/check-diff-files.mjs
 import { createRequire } from 'node:module';
 import {
-  OPEN_RESULT, createClickGate, diffRef, fallbackMessage, parseDiffFile, splitDiffFiles,
+  OPEN_RESULT, createClickGate, diffRef, fallbackMessage, panelFetchMessage, parseDiffFile, proposedPath, splitDiffFiles,
 } from '../renderer/src/data/diffFiles.ts';
 
 const require = createRequire(import.meta.url);
@@ -98,7 +98,19 @@ const samples = [
 ];
 for (const s of samples) {
   cases.push([`renderer and main agree: ${s}`, (parseDiffFile(s) === null) === (diffTarget(s, HOME) === null), true]);
+  const at = proposedPath(s);
+  cases.push([`proposed path matches main: ${s}`, at && at.replace('~', HOME), diffTarget(s, HOME)?.proposed ?? null]);
 }
+const ASK = "Don't open Cursor; the app opens it in its panel.";
+cases.push(
+  ['panel fetch: ticket names the path and skips the diff command', panelFetchMessage('ticket-9102-proposed-rewrite.md'),
+    `ROWS-9102: ticket-9102-proposed-rewrite.md isn't on disk (app: proposed file missing). Please save it to ~/rows/grok/tickets/proposed-versions/ticket-9102-proposed-rewrite.md and reply here. ${ASK}`],
+  ['panel fetch: PR', panelFetchMessage('pr-1467-body-proposed.md'),
+    `PR-1467: pr-1467-body-proposed.md isn't on disk (app: proposed file missing). Please save it to ~/rows/grok/pr-descriptions/proposed-versions/pr-1467-body-proposed.md and reply here. ${ASK}`],
+  ['panel fetch: new ticket is named once', panelFetchMessage('ticket-ab1-x-new.md'),
+    `ticket-ab1-x-new.md isn't on disk (app: proposed file missing). Please save it to ~/rows/grok/tickets/proposed-versions/ticket-ab1-x-new.md and reply here. ${ASK}`],
+  ['panel fetch: invalid name sends nothing', panelFetchMessage('../x.md'), null],
+);
 
 let failures = 0;
 for (const [name, actual, expected] of cases) {

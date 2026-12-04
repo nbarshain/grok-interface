@@ -13,6 +13,9 @@ import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread'
 import { outboundMessage, replyRef } from './data/reply';
 import { formatAnswers, withAnswers, type KeyedAnswer } from './data/questionItems';
 import { draftDiscardText, draftSendText, parseDrafts, withDraftAction, type DraftAction } from './data/messageDrafts';
+import { OPEN_RESULT } from './data/diffFiles';
+import { fileWaits } from './data/fileWaits';
+import { fileExistence } from './useFileExists';
 import { useStableCallback } from './useStableCallback';
 import './App.css';
 
@@ -86,6 +89,7 @@ export function App() {
         threads: upsertThreads(prev.threads, update.threads),
         messages: appendNew(prev.messages, update.messages),
       }));
+      void openFetchedFiles(update.messages);
     });
   }, []);
 
@@ -204,6 +208,20 @@ export function App() {
 
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
   const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
+
+  // A bot reply in a thread that asked for a missing file is the cue to look for it once. It opens in the drawer only
+  // while Noah is still in that thread and no other file is open; otherwise its link just turns back to normal.
+  const openFetchedFiles = useStableCallback(async (messages: Message[]) => {
+    const replied = messages.filter((m) => m.author !== 'me').map((m) => m.threadId);
+    for (const { fileName, threadId } of fileWaits.due(replied)) {
+      const result = await window.grok?.readMarkdown(fileName).catch(() => null);
+      if (result?.code !== OPEN_RESULT.OK || typeof result.text !== 'string') continue;
+      fileWaits.done(fileName);
+      void fileExistence.recheck(fileName);
+      const busy = drawer && !drawer.closing && drawer.doc.fileName !== fileName;
+      if (state.selectedThreadId === threadId && !busy) handleOpenMarkdown({ fileName, threadId, text: result.text, current: result.current });
+    }
+  });
 
   // Clicking the file that's already open keeps its unsaved edits instead of reloading it.
   // A drawer that's sliding out was already saved, so reopening it mounts a fresh one with the text just read.

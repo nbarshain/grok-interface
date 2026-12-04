@@ -3,7 +3,8 @@ import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Link, Nodes, PhrasingContent, Root } from 'mdast';
 import type { Element, Root as HastRoot } from 'hast';
-import { createClickGate, fallbackMessage, OPEN_RESULT, splitDiffFiles } from '../data/diffFiles';
+import { createClickGate, fallbackMessage, OPEN_RESULT, panelFetchMessage, splitDiffFiles } from '../data/diffFiles';
+import { fileWaits } from '../data/fileWaits';
 import { isMarkdownFile, type MarkdownDoc } from '../data/markdownDrawer';
 import { fileExistence, useFileExists } from '../useFileExists';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
@@ -145,13 +146,20 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
   openMarkdownRef.current = onOpenMarkdown;
 
   const components = useMemo<Components>(() => {
-    // A missing file goes through Cursor too, which reports it and asks the bot for the diff.
+    // A missing file is requested from the bot and opens here when its reply lands; other failures go through Cursor.
     const open = async (fileName: string) => {
       if (isMarkdownFile(fileName) && openMarkdownRef.current && window.grok?.readMarkdown) {
         const result = await window.grok.readMarkdown(fileName).catch(() => null);
         if (result?.code === OPEN_RESULT.OK && typeof result.text === 'string') {
           setNotice(null);
           return openMarkdownRef.current({ fileName, threadId, text: result.text, current: result.current });
+        }
+        const request = result?.code === OPEN_RESULT.MISSING ? panelFetchMessage(fileName) : null;
+        if (request && fallbackRef.current) {
+          if (!clickGate(`${threadId}\n${fileName}`, Date.now())) return;
+          fileWaits.add(fileName, threadId);
+          setNotice("It isn't on disk, so the bot was asked for it. It opens here once the bot saves it.");
+          return fallbackRef.current(threadId, request);
         }
       }
       await openInCursor(fileName, threadId, fallbackRef.current, setNotice);
