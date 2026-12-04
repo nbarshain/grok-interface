@@ -1,9 +1,10 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
+const { restoreWindowState } = require('./windowState');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -26,6 +27,7 @@ let store = null;
 const storePath = () => path.join(app.getPath('userData'), 'store.json');
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
 const inboxDir = () => path.join(app.getPath('userData'), 'inbox');
+const windowStatePath = () => path.join(app.getPath('userData'), 'window-state.json');
 const rejectedDir = () => path.join(inboxDir(), 'rejected');
 
 /**
@@ -404,10 +406,32 @@ function saveMarkdown(fileName, text) {
   return { ok: true };
 }
 
+const WINDOW_SAVE_DELAY_MS = 500;
+
+/** Saves the window's normal (unmaximized) bounds plus whether it's maximized or full screen. */
+function saveWindowState(/** @type {BrowserWindow} */ w) {
+  if (w.isDestroyed() || w.isMinimized()) return;
+  const state = { ...w.getNormalBounds(), maximized: w.isMaximized(), fullScreen: w.isFullScreen() };
+  try {
+    writeJsonAtomic(windowStatePath(), state);
+    console.log(`[Electron] window: saved ${JSON.stringify(state)}`);
+  } catch (err) {
+    console.log(`[Electron] window: save failed: ${err instanceof Error ? err.message : err}`);
+  }
+}
+
 function createWindow() {
+  const restored = restoreWindowState(
+    readJson(windowStatePath()),
+    screen.getAllDisplays().map((d) => d.workArea),
+    screen.getPrimaryDisplay().workArea,
+  );
+  console.log(`[Electron] window: restoring ${JSON.stringify(restored)}`);
   win = new BrowserWindow({
-    width: 1280,
-    height: 860,
+    x: restored.x,
+    y: restored.y,
+    width: restored.width,
+    height: restored.height,
     title: 'Grok Interface',
     backgroundColor: '#0f0f14',
     webPreferences: {
@@ -415,6 +439,27 @@ function createWindow() {
       nodeIntegration: false,
       preload: path.join(__dirname, 'preload.js'),
     },
+  });
+
+  if (restored.maximized) win.maximize();
+  if (restored.fullScreen) win.setFullScreen(true);
+
+  const w = win;
+  /** @type {NodeJS.Timeout | undefined} */
+  let saveTimer;
+  const saveSoon = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveWindowState(w), WINDOW_SAVE_DELAY_MS);
+  };
+  w.on('resize', saveSoon);
+  w.on('move', saveSoon);
+  w.on('maximize', saveSoon);
+  w.on('unmaximize', saveSoon);
+  w.on('enter-full-screen', saveSoon);
+  w.on('leave-full-screen', saveSoon);
+  w.on('close', () => {
+    clearTimeout(saveTimer);
+    saveWindowState(w);
   });
 
   win.on('page-title-updated', (e) => e.preventDefault());

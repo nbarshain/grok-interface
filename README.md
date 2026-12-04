@@ -103,6 +103,7 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 | --- | --- |
 | `store.json` | Threads and messages |
 | `config.json` | `{ "webhookUrl": "...", "webhookKey": "..." }`, edited with the gear button |
+| `window-state.json` | Window position and size, and whether it was maximized or full screen; saved half a second after a move or resize and on close. Saved bounds whose center isn't on a connected display (a monitor unplugged) open at the default 1280×860 centered on the main display instead |
 | `inbox/` | Incoming bot replies, one JSON file each |
 | `inbox/rejected/` | Inbox files that failed validation |
 
