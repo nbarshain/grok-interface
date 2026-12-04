@@ -359,7 +359,7 @@ const openedMarkdown = new Set();
 /**
  * Opens the proposed file (the one Noah edits), never the backup.
  * @param {unknown} fileName
- * @returns {{ code: number, missing?: 'proposed', text?: string }}
+ * @returns {{ code: number, missing?: 'proposed', text?: string, current?: string }}
  */
 function readMarkdown(fileName) {
   const target = diffTarget(fileName, os.homedir());
@@ -376,7 +376,12 @@ function readMarkdown(fileName) {
   }
   openedMarkdown.add(target.proposed);
   console.log(`[Electron] markdown: opened ${target.proposed}`);
-  return { code: OPEN_RESULT.OK, text };
+  // The same pair as "Open diff in Cursor"; the drawer offers its diff view only when the backup exists.
+  let current;
+  try {
+    if (target.current !== null) current = fs.readFileSync(target.current, 'utf8');
+  } catch {}
+  return { code: OPEN_RESULT.OK, text, ...(current !== undefined && { current }) };
 }
 
 /**

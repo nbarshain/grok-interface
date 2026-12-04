@@ -120,7 +120,7 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
         const result = await window.grok.readMarkdown(fileName).catch(() => null);
         if (result?.code === OPEN_RESULT.OK && typeof result.text === 'string') {
           setNotice(null);
-          return openMarkdownRef.current({ fileName, threadId, text: result.text });
+          return openMarkdownRef.current({ fileName, threadId, text: result.text, current: result.current });
         }
       }
       await openInCursor(fileName, threadId, fallbackRef.current, setNotice);
