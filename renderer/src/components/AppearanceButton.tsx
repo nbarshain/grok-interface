@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_COLORS, applyColors, contrastRatio, formatContrast, loadColors, type ColorKey, type Colors } from '../data/colors';
+import { DEFAULT_COLORS, applyColors, loadColors, type ColorKey, type Colors } from '../data/colors';
 import { CHAT_WIDTH, applyChatWidth, clampChatWidth, loadChatWidth } from '../data/chatWidth';
+import { ColorGroup, type ColorField } from './ColorGroup';
 
 const GROUPS: { title: string; text: ColorKey; bubble: ColorKey }[] = [
   { title: 'Bot messages', text: 'botText', bubble: 'botBubble' },
@@ -34,19 +35,12 @@ export function AppearanceButton() {
     setChatWidth(width);
     applyChatWidth(width);
   };
-  const isDefault = (k: ColorKey) => colors[k] === DEFAULT_COLORS[k];
-
-  const picker = (k: ColorKey, label: string) => (
-    <div className="appearance-row">
-      <label>
-        <input type="color" value={colors[k]} onChange={(e) => update({ ...colors, [k]: e.target.value })} />
-        {label}
-      </label>
-      <button className="appearance-reset" onClick={() => update({ ...colors, [k]: DEFAULT_COLORS[k] })} disabled={isDefault(k)}>
-        Reset
-      </button>
-    </div>
-  );
+  const field = (k: ColorKey, label: string): ColorField => ({
+    label,
+    value: colors[k],
+    defaultValue: DEFAULT_COLORS[k],
+    onChange: (value) => update({ ...colors, [k]: value }),
+  });
 
   return (
     <div className="appearance" ref={ref}>
@@ -56,16 +50,7 @@ export function AppearanceButton() {
       {open && (
         <div className="appearance-popover" role="dialog" aria-label="Appearance">
           {GROUPS.map((g) => (
-            <section key={g.title} className="appearance-group">
-              <div className="appearance-group-title">
-                {g.title}
-                <span className="appearance-contrast" title="Text against bubble (WCAG contrast)">
-                  {formatContrast(contrastRatio(colors[g.text], colors[g.bubble]))}
-                </span>
-              </div>
-              {picker(g.text, 'Text')}
-              {picker(g.bubble, 'Bubble')}
-            </section>
+            <ColorGroup key={g.title} title={g.title} text={field(g.text, 'Text')} surface={field(g.bubble, 'Bubble')} />
           ))}
           <section className="appearance-group">
             <div className="appearance-group-title">
