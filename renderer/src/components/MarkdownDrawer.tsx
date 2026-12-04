@@ -37,6 +37,8 @@ import {
   type SaverState,
 } from '../data/markdownDrawer';
 import { createCodec } from '../data/issueTags';
+import { drawerColorVars, loadDrawerColors, saveDrawerColors, type DrawerColors } from '../data/drawerColors';
+import { DrawerAppearance } from './DrawerAppearance';
 import { openInCursor, type DiffFallback } from './MessageText';
 import { useStableCallback } from '../useStableCallback';
 
@@ -66,7 +68,7 @@ const TO_MARKDOWN = { bullet: '-', rule: '-' } as const;
 const OUTSIDE_CLICK_IGNORED = '.mdxeditor-popup-container, .context-menu-backdrop, .diff-link';
 /** While one of these is open, Escape belongs to it (Radix and ContextMenu close themselves). */
 const OPEN_POPUP =
-  '.mdxeditor-popup-container [data-state="open"], .mdxeditor-popup-container [role="listbox"], .mdxeditor-popup-container [role="dialog"], .mdxeditor-popup-container [role="menu"], .context-menu-backdrop, .markdown-diff .find-widget.visible, .markdown-diff .suggest-widget.visible';
+  '.mdxeditor-popup-container [data-state="open"], .mdxeditor-popup-container [role="listbox"], .mdxeditor-popup-container [role="dialog"], .mdxeditor-popup-container [role="menu"], .context-menu-backdrop, .drawer-appearance-popover, .markdown-diff .find-widget.visible, .markdown-diff .suggest-widget.visible';
 /** Backstop in case animationend never fires (e.g. the window is hidden); the animation itself is 180ms. */
 const EXIT_FALLBACK_MS = 400;
 
@@ -89,6 +91,11 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   const [width, setWidth] = useState(() => clampDrawerWidth(loadDrawerWidth(), window.innerWidth));
   const [diff, setDiff] = useState<{ original: string; modified: string } | null>(null);
   const [fileView, setFileView] = useState(0);
+  const [colors, setColors] = useState(loadDrawerColors);
+  const changeColors = (next: DrawerColors) => {
+    setColors(next);
+    saveDrawerColors(next);
+  };
   const drawerRef = useRef<HTMLElement>(null);
   const saver = useMemo(
     () =>
@@ -148,6 +155,8 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
       const drawer = drawerRef.current;
       const target = e.target as Element | null;
       if (e.button !== 0 || !drawer || !target || drawer.contains(target)) return;
+      // An open colors popover takes the click to close itself, like Escape.
+      if (document.querySelector('.drawer-appearance-popover')) return;
       if (target.closest(OUTSIDE_CLICK_IGNORED)) return;
       if (e.clientX >= drawer.getBoundingClientRect().left) return;
       void close();
@@ -197,7 +206,7 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
     <aside
       ref={drawerRef}
       className={`markdown-drawer${closing ? ' closing' : ''}`}
-      style={{ width }}
+      style={{ width, ...drawerColorVars(colors) }}
       aria-label={`Markdown file ${fileName}`}
       onAnimationEnd={(e) => e.target === e.currentTarget && closing && finishClose()}
     >
@@ -209,6 +218,7 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
         <span className={`markdown-drawer-status ${status}`} role="status">
           {SAVE_STATUS_LABELS[status]}
         </span>
+        <DrawerAppearance colors={colors} onChange={changeColors} />
         {diff ? (
           <button type="button" className="markdown-drawer-cursor" onClick={() => void showFile()}>
             Back to file
@@ -243,7 +253,7 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
       <div className="markdown-drawer-body">
         {diff ? (
           <Suspense fallback={<div className="markdown-drawer-loading">Loading diff…</div>}>
-            <DiffView original={diff.original} modified={diff.modified} onChange={saver.edit} />
+            <DiffView original={diff.original} modified={diff.modified} colors={colors} onChange={saver.edit} />
           </Suspense>
         ) : plain ? (
           <PlainEditor key={fileView} text={saver.text()} onChange={saver.edit} />

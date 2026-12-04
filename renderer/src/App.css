@@ -1920,3 +1920,7 @@ body {
   font-size: 13px;
   line-height: 1.55;
 }
+
+.drawer-appearance-popover .appearance-reset {
+  align-self: flex-start;
+}

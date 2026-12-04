@@ -1,25 +1,16 @@
+import { useEffect, useMemo } from 'react';
 import { DiffEditor, loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor/editor/editor.api';
 import 'monaco-editor/features/register.all';
 import 'monaco-editor/languages/definitions/markdown/register';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
+import { monacoDrawerTheme, type DrawerColors } from '../data/drawerColors';
 
 // Bundled with the app instead of @monaco-editor/react's default CDN loader, so the diff works offline.
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
 
-monaco.editor.defineTheme('grok-dark', {
-  base: 'vs-dark',
-  inherit: true,
-  rules: [],
-  colors: {
-    'editor.background': '#1a1a22',
-    'editorGutter.background': '#1a1a22',
-    'editor.foreground': '#e8e8f0',
-    'editorLineNumber.foreground': '#5c5c6e',
-    'diffEditor.border': '#2f2f3c',
-  },
-});
+const THEME = 'grok-drawer';
 
 const OPTIONS: monaco.editor.IDiffEditorConstructionOptions = {
   renderSideBySide: true,
@@ -41,17 +32,21 @@ interface DiffViewProps {
   original: string;
   /** The proposed file as on disk (right, editable). */
   modified: string;
+  colors: DrawerColors;
   onChange: (text: string) => void;
 }
 
-export default function DiffView({ original, modified, onChange }: DiffViewProps) {
+export default function DiffView({ original, modified, colors, onChange }: DiffViewProps) {
+  // Defined before the editor mounts; redefining a theme doesn't repaint, so it's set again on each change.
+  useMemo(() => monaco.editor.defineTheme(THEME, monacoDrawerTheme(colors)), [colors]);
+  useEffect(() => monaco.editor.setTheme(THEME), [colors]);
   return (
     <DiffEditor
       className="markdown-diff"
       original={original}
       modified={modified}
       language="markdown"
-      theme="grok-dark"
+      theme={THEME}
       options={OPTIONS}
       onMount={(editor) => {
         const right = editor.getModifiedEditor();
