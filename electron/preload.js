@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} fileName same names as openDiff; reads the proposed file */
   readMarkdown: (fileName) => ipcRenderer.invoke('read-markdown', fileName),
 
+  /** @param {string[]} fileNames same names as openDiff; resolves to { [fileName]: exists } */
+  filesExist: (fileNames) => ipcRenderer.invoke('files-exist', fileNames),
+
   /** @param {string} fileName @param {string} text main only writes files opened with readMarkdown */
   saveMarkdown: (fileName, text) => ipcRenderer.invoke('save-markdown', fileName, text),
 
