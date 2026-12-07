@@ -41,6 +41,8 @@ interface ThreadViewProps {
   /** Starts a new thread with the history up to and including this message. */
   onForkThread: (messageId: string) => void;
   onOpenThread: (threadId: string) => void;
+  /** A search result to scroll to and flash; seq changes on every click, even on the same message. */
+  jumpTo: { messageId: string; seq: number } | null;
 }
 
 export function ThreadView({
@@ -61,6 +63,7 @@ export function ThreadView({
   onActivate,
   onForkThread,
   onOpenThread,
+  jumpTo: jumpRequest,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
   const listRef = useRef<HTMLDivElement>(null);
@@ -133,6 +136,11 @@ export function ThreadView({
     el.classList.add('message-flash');
     window.setTimeout(() => el.classList.remove('message-flash'), FLASH_MS);
   });
+
+  // After the thread-switch layout effect above, which scrolls to the bottom.
+  useEffect(() => {
+    if (jumpRequest) jumpTo(jumpRequest.messageId);
+  }, [jumpRequest, jumpTo]);
 
   const handleAnswer = useStableCallback((messageId: string, picks: string[], other?: string) => {
     forceScrollRef.current = true;

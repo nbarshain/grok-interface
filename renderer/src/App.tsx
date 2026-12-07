@@ -147,6 +147,12 @@ export function App() {
     setState((prev) => ({ ...setThreadUnread(prev, threadId, false), selectedThreadId: threadId }));
   };
 
+  const [jump, setJump] = useState<{ messageId: string; seq: number } | null>(null);
+  const handleOpenResult = (threadId: string, messageId: string) => {
+    handleSelectThread(threadId);
+    setJump((prev) => ({ messageId, seq: (prev?.seq ?? 0) + 1 }));
+  };
+
   const handleSetUnread = (threadId: string, unread: boolean) => {
     setState((prev) => setThreadUnread(prev, threadId, unread));
   };
@@ -381,6 +387,8 @@ export function App() {
         isUnread={(threadId) => isThreadUnread(state, threadId)}
         onSetUnread={handleSetUnread}
         totalDecisions={totalDecisions}
+        messages={state.messages}
+        onOpenResult={handleOpenResult}
       />
       <ThreadView
         thread={selectedThread}
@@ -400,6 +408,7 @@ export function App() {
         onActivate={handleActivate}
         onForkThread={handleForkThread}
         onOpenThread={handleSelectThread}
+        jumpTo={jump}
       />
       {drawer && (
         <MarkdownDrawer

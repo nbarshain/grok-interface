@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
-import type { Thread, ThreadActivity } from '../data/types';
+import type { Message, Thread, ThreadActivity } from '../data/types';
 import { formatThreadTime } from '../data/formatThreadTime';
 import { orderThreads } from '../data/orderThreads';
 import { AppearanceButton } from './AppearanceButton';
+import { ThreadSearch } from './ThreadSearch';
 
 const TIME_REFRESH_MS = 30_000;
 
@@ -36,6 +37,8 @@ interface ThreadListProps {
   isUnread: (threadId: string) => boolean;
   onSetUnread: (threadId: string, unread: boolean) => void;
   totalDecisions: number;
+  messages: Message[];
+  onOpenResult: (threadId: string, messageId: string) => void;
 }
 
 export function ThreadList({
@@ -53,6 +56,8 @@ export function ThreadList({
   isUnread,
   onSetUnread,
   totalDecisions,
+  messages,
+  onOpenResult,
 }: ThreadListProps) {
   const [menu, setMenu] = useState<{ threadId: string; at: MenuPosition } | null>(null);
   const openMenu = (threadId: string, e: MouseEvent) => setMenu({ threadId, at: menuPosition(e, 1) });
@@ -101,24 +106,26 @@ export function ThreadList({
           )}
         </div>
       </div>
-      <button className="new-thread-btn" onClick={onNewThread}>
-        + New discussion
-      </button>
-      <div className="thread-items">
-        {threadsWithDecisions.length > 0 && (
-          <div className="thread-group">
-            <div className="thread-group-title">Needs attention</div>
-            {threadsWithDecisions.map(renderItem)}
-          </div>
-        )}
-        {threadsWithoutDecisions.length > 0 && threadsWithDecisions.length > 0 && (
-          <div className="thread-group">
-            <div className="thread-group-title">Other threads</div>
-            {threadsWithoutDecisions.map(renderItem)}
-          </div>
-        )}
-        {threadsWithDecisions.length === 0 && threadsWithoutDecisions.map(renderItem)}
-      </div>
+      <ThreadSearch threads={threads} messages={messages} onOpenResult={onOpenResult}>
+        <button className="new-thread-btn" onClick={onNewThread}>
+          + New discussion
+        </button>
+        <div className="thread-items">
+          {threadsWithDecisions.length > 0 && (
+            <div className="thread-group">
+              <div className="thread-group-title">Needs attention</div>
+              {threadsWithDecisions.map(renderItem)}
+            </div>
+          )}
+          {threadsWithoutDecisions.length > 0 && threadsWithDecisions.length > 0 && (
+            <div className="thread-group">
+              <div className="thread-group-title">Other threads</div>
+              {threadsWithoutDecisions.map(renderItem)}
+            </div>
+          )}
+          {threadsWithDecisions.length === 0 && threadsWithoutDecisions.map(renderItem)}
+        </div>
+      </ThreadSearch>
       {menu && (
         <ContextMenu
           at={menu.at}
