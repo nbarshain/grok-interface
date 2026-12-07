@@ -9,7 +9,19 @@ export interface Thread {
   named?: boolean;
   /** Set by "Mark as unread"; cleared when Noah opens or clicks into the thread. */
   markedUnread?: boolean;
+  /** Set on a thread made with "Fork thread": the history it was forked with, shown read-only above its own messages. */
+  forkedFrom?: ForkOrigin;
 }
+
+export interface ForkOrigin {
+  threadId: string;
+  /** The original's title when it was forked. */
+  title: string;
+  messages: ForkedMessage[];
+}
+
+/** A copy, outside the store's messages, so decisions, flags and unread FYIs in it don't count twice. */
+export type ForkedMessage = Pick<Message, 'id' | 'author' | 'from' | 'text' | 'createdAt'>;
 
 export interface Message {
   id: string;

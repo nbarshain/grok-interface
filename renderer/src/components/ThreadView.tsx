@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { Message, ReplyRef, Thread } from '../data/types';
+import type { ForkedMessage, Message, ReplyRef, Thread } from '../data/types';
 import { previewLines, replyRef } from '../data/reply';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
@@ -38,6 +38,9 @@ interface ThreadViewProps {
   onOpenMarkdown: (doc: MarkdownDoc) => void;
   /** Noah clicked or tabbed into the open thread. */
   onActivate: () => void;
+  /** Starts a new thread with the history up to and including this message. */
+  onForkThread: (messageId: string) => void;
+  onOpenThread: (threadId: string) => void;
 }
 
 export function ThreadView({
@@ -56,6 +59,8 @@ export function ThreadView({
   onDiffFallback,
   onOpenMarkdown,
   onActivate,
+  onForkThread,
+  onOpenThread,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
   const listRef = useRef<HTMLDivElement>(null);
@@ -135,6 +140,7 @@ export function ThreadView({
   });
 
   const hasMessages = messages.length > 0;
+  const fork = thread?.forkedFrom;
   const latestDeliveredId = messages.filter((m) => m.author === 'me' && m.delivery === 'sent').pop()?.id;
   const flaggedSet = useMemo(() => flaggedIds(messages, threadId), [messages, threadId]);
   const replies = useMemo(() => lastReplyTimes(messages), [messages]);
@@ -168,6 +174,22 @@ export function ThreadView({
         )}
         <div className="messages-wrap">
           <div className="messages" ref={listRef} onScroll={handleScroll}>
+            {fork && (
+              <>
+                {fork.messages.map((m) => (
+                  <ForkedMessageItem key={m.id} message={m} threadId={thread.id} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />
+                ))}
+                <div className="fork-divider" role="separator">
+                  <span>
+                    Forked from{' '}
+                    <button type="button" className="fork-divider-link" title="Open the original thread" onClick={() => onOpenThread(fork.threadId)}>
+                      {fork.title}
+                    </button>
+                    {' · '}copied above
+                  </span>
+                </div>
+              </>
+            )}
             {hasMessages ? (
               messages.map((msg) => (
                 <MessageItem
@@ -185,9 +207,10 @@ export function ThreadView({
                   onOpenMarkdown={onOpenMarkdown}
                   onReply={startReply}
                   onJumpTo={jumpTo}
+                  onFork={onForkThread}
                 />
               ))
-            ) : (
+            ) : fork ? null : (
               <div className="empty-state">
                 <p>Start a new conversation by typing a message below</p>
               </div>
@@ -360,11 +383,33 @@ interface MessageItemProps {
   onOpenMarkdown: (doc: MarkdownDoc) => void;
   onReply: (message: Message) => void;
   onJumpTo: (messageId: string) => void;
+  onFork: (messageId: string) => void;
   showDelivered: boolean;
 }
 
+interface ForkedMessageItemProps {
+  message: ForkedMessage;
+  threadId: string;
+  onDiffFallback: (threadId: string, text: string) => void;
+  onOpenMarkdown: (doc: MarkdownDoc) => void;
+}
+
+/** Read-only: the history a fork was made with. Its links still open, but it has no actions. */
+const ForkedMessageItem = memo(function ForkedMessageItem({ message, threadId, onDiffFallback, onOpenMarkdown }: ForkedMessageItemProps) {
+  const isBot = message.author === 'bot';
+  return (
+    <div className={`message ${isBot ? 'bot' : 'me'} forked`}>
+      <div className="message-header">
+        <span className="message-author">{isBot ? message.from || 'Bot' : 'Me'}</span>
+        <span className="message-time">{formatMessageTime(message.createdAt)}</span>
+      </div>
+      <MessageText text={message.text} threadId={threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />
+    </div>
+  );
+});
+
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork }: MessageItemProps) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -373,6 +418,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
   const menuItems = [
     { label: 'Reply', onSelect: () => onReply(message) },
     ...(isBot ? [{ label: flagLabel, onSelect: toggleFlag }] : []),
+    { label: 'Fork thread', onSelect: () => onFork(message.id) },
   ];
   const isDecision = message.kind === 'decision';
   const { drafts, rest } = useMemo(() => (isBot ? parseDrafts(message.text) : { drafts: [], rest: message.text }), [isBot, message.text]);

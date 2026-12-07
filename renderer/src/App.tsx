@@ -11,6 +11,7 @@ import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread';
 import { outboundMessage, replyRef } from './data/reply';
+import { forkThread, needsForkContext, withForkContext } from './data/fork';
 import { formatAnswers, withAnswers, type KeyedAnswer } from './data/questionItems';
 import { draftDiscardText, draftSendText, parseDrafts, withDraftAction, type DraftAction } from './data/messageDrafts';
 import { OPEN_RESULT } from './data/diffFiles';
@@ -32,7 +33,9 @@ function upsertThreads(existing: Thread[], incoming: Thread[]): Thread[] {
   return appendNew(
     existing.map((t) => {
       const next = byId.get(t.id);
-      return t.named || !next ? t : keepLocalUnread(t, next);
+      if (t.named || !next) return t;
+      const merged = keepLocalUnread(t, next);
+      return t.forkedFrom ? { ...merged, forkedFrom: t.forkedFrom } : merged;
     }),
     incoming
   );
@@ -130,7 +133,9 @@ export function App() {
     const result = await window.grok
       .sendToBot({
         thread_id: message.threadId,
-        message: outboundMessage(message.text, message.replyTo),
+        message: needsForkContext(thread, state.messages, message.id)
+          ? withForkContext(outboundMessage(message.text, message.replyTo), thread!.forkedFrom!)
+          : outboundMessage(message.text, message.replyTo),
         context: { thread_title: thread?.title ?? '', recent },
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
       })
@@ -152,18 +157,16 @@ export function App() {
     if (threadId && isThreadUnread(state, threadId)) handleSetUnread(threadId, false);
   });
 
-  const handleNewThread = () => {
-    const newThread = {
-      id: `t${Date.now()}`,
-      title: 'New discussion',
-      createdAt: Date.now(),
-    };
-    setState((prev) => ({
-      ...prev,
-      threads: [...prev.threads, newThread],
-      selectedThreadId: newThread.id,
-    }));
+  const openNewThread = (thread: Thread) => {
+    setState((prev) => ({ ...prev, threads: [...prev.threads, thread], selectedThreadId: thread.id }));
   };
+
+  const handleNewThread = () => openNewThread({ id: `t${Date.now()}`, title: 'New discussion', createdAt: Date.now() });
+
+  const handleForkThread = useStableCallback((messageId: string) => {
+    const fork = forkThread(state, messageId, Date.now());
+    if (fork) openNewThread(fork);
+  });
 
   const postMessage = (threadId: string, text: string, answersDecisions: boolean, replyTo?: ReplyRef, answersFor?: string) => {
     const newMessage: Message = {
@@ -395,6 +398,8 @@ export function App() {
         onDiffFallback={handleDiffFallback}
         onOpenMarkdown={handleOpenMarkdown}
         onActivate={handleActivate}
+        onForkThread={handleForkThread}
+        onOpenThread={handleSelectThread}
       />
       {drawer && (
         <MarkdownDrawer

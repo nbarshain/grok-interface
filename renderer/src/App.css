@@ -530,6 +530,37 @@ body {
   animation: slideIn 0.2s ease-out;
 }
 
+.message.forked {
+  opacity: 0.6;
+  animation: none;
+}
+
+.fork-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.fork-divider::before,
+.fork-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed var(--text-muted);
+}
+
+.fork-divider-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--link-on-bot);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 @keyframes slideIn {
   from {
     opacity: 0;
