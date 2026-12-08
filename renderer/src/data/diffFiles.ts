@@ -80,6 +80,13 @@ export function panelFetchMessage(fileName: string): string | null {
   return `${subject} isn't on disk (app: proposed file missing). Please save it to ${at} and reply here. Don't open Cursor; the app opens it in its panel.`;
 }
 
+/** Asks the bot for a ticket rewrite's missing backup, so the drawer can show the diff. */
+export function backupFetchMessage(fileName: string, backupPath: string): string | null {
+  const ref = parseDiffFile(fileName)?.kind === 'ticket' ? diffRef(fileName) : null;
+  if (!ref) return null;
+  return `The backup for ${ref} is missing. Please fetch the current ${ref} description from Linear and save it, unchanged, to ${backupPath}, then reply in this thread when it's saved.`;
+}
+
 /** Returns a check that lets each key through at most once per window, measured from the first click. */
 export function createClickGate(windowMs: number) {
   const last = new Map<string, number>();

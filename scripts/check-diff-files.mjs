@@ -1,7 +1,7 @@
 // Run: node scripts/check-diff-files.mjs
 import { createRequire } from 'node:module';
 import {
-  OPEN_RESULT, createClickGate, diffRef, fallbackMessage, panelFetchMessage, parseDiffFile, proposedPath, splitDiffFiles,
+  OPEN_RESULT, backupFetchMessage, createClickGate, diffRef, fallbackMessage, panelFetchMessage, parseDiffFile, proposedPath, splitDiffFiles,
 } from '../renderer/src/data/diffFiles.ts';
 
 const require = createRequire(import.meta.url);
@@ -110,6 +110,11 @@ cases.push(
   ['panel fetch: new ticket is named once', panelFetchMessage('ticket-ab1-x-new.md'),
     `ticket-ab1-x-new.md isn't on disk (app: proposed file missing). Please save it to ~/rows/grok/tickets/proposed-versions/ticket-ab1-x-new.md and reply here. ${ASK}`],
   ['panel fetch: invalid name sends nothing', panelFetchMessage('../x.md'), null],
+  ['backup fetch: ticket rewrite names the exact path', backupFetchMessage('ticket-9102-proposed-rewrite.md', `${G}/tickets/backups/ticket-9102-current.md`),
+    `The backup for ROWS-9102 is missing. Please fetch the current ROWS-9102 description from Linear and save it, unchanged, to ${G}/tickets/backups/ticket-9102-current.md, then reply in this thread when it's saved.`],
+  ['backup fetch: PR bodies are not fetched from Linear', backupFetchMessage('pr-1467-body-proposed.md', '/x'), null],
+  ['backup fetch: new tickets have no backup', backupFetchMessage('ticket-ab1-x-new.md', '/x'), null],
+  ['backup fetch: invalid name sends nothing', backupFetchMessage('../x.md', '/x'), null],
 );
 
 let failures = 0;

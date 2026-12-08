@@ -27,3 +27,9 @@ export function createFileWaits(now: () => number = Date.now) {
 }
 
 export const fileWaits = createFileWaits();
+
+/** How long "See the diff" waits for a requested backup before it can ask again. */
+export const BACKUP_WAIT_MS = 3 * 60_000;
+
+/** Backup requests in flight, by file name; outside the drawer so closing and reopening it doesn't ask twice. */
+export const backupWaits = new Map<string, Promise<boolean>>();

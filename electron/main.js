@@ -361,7 +361,7 @@ const openedMarkdown = new Set();
 /**
  * Opens the proposed file (the one Noah edits), never the backup.
  * @param {unknown} fileName
- * @returns {{ code: number, missing?: 'proposed', text?: string, current?: string }}
+ * @returns {{ code: number, missing?: 'proposed', text?: string, current?: string, backupPath?: string }}
  */
 function readMarkdown(fileName) {
   const target = diffTarget(fileName, os.homedir());
@@ -383,7 +383,33 @@ function readMarkdown(fileName) {
   try {
     if (target.current !== null) current = fs.readFileSync(target.current, 'utf8');
   } catch {}
-  return { code: OPEN_RESULT.OK, text, ...(current !== undefined && { current }) };
+  // A ticket rewrite still offers the diff without its backup: the drawer asks the bot to save it here.
+  const backupPath = current === undefined && target.kind === 'ticket' ? target.current : undefined;
+  return { code: OPEN_RESULT.OK, text, ...(current !== undefined && { current }), ...(backupPath && { backupPath }) };
+}
+
+const BACKUP_POLL_MS = 1000;
+const BACKUP_WAIT_MAX_MS = 10 * 60_000;
+
+/**
+ * Resolves true once the ticket rewrite's backup exists, or false after waitMs. Checks only while someone waits.
+ * @param {unknown} fileName
+ * @param {unknown} waitMs
+ * @returns {Promise<boolean>}
+ */
+function waitForBackup(fileName, waitMs) {
+  const target = diffTarget(fileName, os.homedir());
+  const backup = target?.kind === 'ticket' ? target.current : null;
+  if (!backup) return Promise.resolve(false);
+  const until = Date.now() + Math.min(Math.max(Number(waitMs) || 0, 0), BACKUP_WAIT_MAX_MS);
+  return new Promise((resolve) => {
+    const check = () => {
+      if (fs.existsSync(backup)) return resolve(true);
+      if (Date.now() >= until) return resolve(false);
+      setTimeout(check, BACKUP_POLL_MS);
+    };
+    check();
+  });
 }
 
 /**
@@ -535,6 +561,8 @@ function start() {
   ipcMain.handle('open-diff', (_event, fileName) => openDiff(fileName));
 
   ipcMain.handle('read-markdown', (_event, fileName) => readMarkdown(fileName));
+
+  ipcMain.handle('wait-for-backup', (_event, fileName, waitMs) => waitForBackup(fileName, waitMs));
 
   ipcMain.handle('files-exist', (_event, fileNames) => filesExist(fileNames, os.homedir()));
 

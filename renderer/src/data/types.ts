@@ -99,7 +99,8 @@ export interface GrokApi {
   onInboxUpdate: (callback: (update: StoredState) => void) => () => void;
   openDiff: (fileName: string) => Promise<OpenDiffResult>;
   /** `current` is the backup's text, present only when the file has a current/proposed pair. */
-  readMarkdown: (fileName: string) => Promise<OpenDiffResult & { text?: string; current?: string }>;
+  readMarkdown: (fileName: string) => Promise<OpenDiffResult & { text?: string; current?: string; backupPath?: string }>;
+  waitForBackup: (fileName: string, waitMs: number) => Promise<boolean>;
   saveMarkdown: (fileName: string, text: string) => Promise<{ ok: boolean }>;
   /** Names that aren't ticket/PR files are left out of the result. */
   filesExist: (fileNames: string[]) => Promise<Record<string, boolean>>;

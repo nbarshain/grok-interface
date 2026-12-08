@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} fileName same names as openDiff; reads the proposed file */
   readMarkdown: (fileName) => ipcRenderer.invoke('read-markdown', fileName),
 
+  /** @param {string} fileName a ticket rewrite name @param {number} waitMs resolves true once its backup exists */
+  waitForBackup: (fileName, waitMs) => ipcRenderer.invoke('wait-for-backup', fileName, waitMs),
+
   /** @param {string[]} fileNames same names as openDiff; resolves to { [fileName]: exists } */
   filesExist: (fileNames) => ipcRenderer.invoke('files-exist', fileNames),
 

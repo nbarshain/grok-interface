@@ -44,6 +44,8 @@ import { FindBar } from './FindBar';
 import { isFindShortcut, type FindOptions } from '../data/findText';
 import { openInCursor, type DiffFallback } from './MessageText';
 import { useStableCallback } from '../useStableCallback';
+import { backupFetchMessage, diffRef } from '../data/diffFiles';
+import { BACKUP_WAIT_MS, backupWaits } from '../data/fileWaits';
 
 // Monaco is large; load it only when Noah opens a diff.
 const DiffView = lazy(() => import('./DiffView'));
@@ -97,6 +99,8 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   const [plain, setPlain] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ original: string; modified: string } | null>(null);
+  const [hasBackup, setHasBackup] = useState(doc.current !== undefined);
+  const [fetchingBackup, setFetchingBackup] = useState(() => backupWaits.has(fileName));
   const view: DrawerView = diff ? 'diff' : 'markdown';
   const [widths, setWidths] = useState<Record<DrawerView, number>>(() => ({
     markdown: loadDrawerWidth('markdown', window.innerWidth),
@@ -223,7 +227,7 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   };
 
   // Each switch saves first, so the diff starts from the file exactly as on disk and neither view drops unsaved edits.
-  const showDiff = async () => {
+  const showDiff = useStableCallback(async () => {
     if (!(await saver.save())) return;
     const result = await window.grok?.readMarkdown(fileName).catch(() => null);
     if (typeof result?.text !== 'string' || typeof result.current !== 'string') {
@@ -233,7 +237,40 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
     saver.rebase(result.text);
     setFind(null);
     setDiff({ original: result.current, modified: result.text });
+  });
+
+  // Registered before the first await, so further clicks (here or in a reopened drawer) send nothing.
+  const requestBackup = () => {
+    const grok = window.grok;
+    const message = doc.backupPath && backupFetchMessage(fileName, doc.backupPath);
+    if (!message || !grok?.waitForBackup || backupWaits.has(fileName)) return;
+    const wait = (async () => {
+      if (await grok.waitForBackup(fileName, 0)) return true;
+      onDiffFallback(threadId, message);
+      return grok.waitForBackup(fileName, BACKUP_WAIT_MS);
+    })()
+      .catch(() => false)
+      .finally(() => backupWaits.delete(fileName));
+    backupWaits.set(fileName, wait);
+    setNotice(null);
+    setFetchingBackup(true);
   };
+
+  useEffect(() => {
+    const wait = fetchingBackup ? backupWaits.get(fileName) : undefined;
+    if (!wait) return;
+    let live = true;
+    void wait.then((found) => {
+      if (!live) return;
+      setFetchingBackup(false);
+      if (!found) return setNotice(`The backup for ${diffRef(fileName)} hasn't arrived yet. See the diff asks for it again.`);
+      setHasBackup(true);
+      void showDiff();
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetchingBackup, fileName, showDiff]);
   const showFile = async () => {
     if (!(await saver.save())) return;
     setDiff(null);
@@ -265,9 +302,15 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
             Back to file
           </button>
         ) : (
-          doc.current !== undefined && (
-            <button type="button" className="markdown-drawer-cursor" title="Compare with the current version" onClick={() => void showDiff()}>
-              See the diff
+          (hasBackup || doc.backupPath) && (
+            <button
+              type="button"
+              className="markdown-drawer-cursor"
+              title={hasBackup ? 'Compare with the current version' : 'Ask Chief of Staff for the current version, then compare'}
+              disabled={fetchingBackup}
+              onClick={() => (hasBackup ? void showDiff() : requestBackup())}
+            >
+              {fetchingBackup ? 'Fetching current version…' : 'See the diff'}
             </button>
           )
         )}

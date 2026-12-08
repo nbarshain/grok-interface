@@ -1968,9 +1968,14 @@ body {
   cursor: pointer;
 }
 
-.markdown-drawer-cursor:hover {
+.markdown-drawer-cursor:hover:not(:disabled) {
   color: var(--text-primary);
   border-color: var(--text-muted);
+}
+
+.markdown-drawer-cursor:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .markdown-drawer-close {

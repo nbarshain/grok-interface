@@ -17,6 +17,8 @@ export interface MarkdownDoc {
   text: string;
   /** The backup's text when the file has a current/proposed pair; enables "See the diff". */
   current?: string;
+  /** Where a ticket rewrite's missing backup belongs; "See the diff" asks the bot to save it there. */
+  backupPath?: string;
 }
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';

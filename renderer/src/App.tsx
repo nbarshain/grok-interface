@@ -228,7 +228,7 @@ export function App() {
       fileWaits.done(fileName);
       void fileExistence.recheck(fileName);
       const busy = drawer && !drawer.closing && drawer.doc.fileName !== fileName;
-      if (state.selectedThreadId === threadId && !busy) handleOpenMarkdown({ fileName, threadId, text: result.text, current: result.current });
+      if (state.selectedThreadId === threadId && !busy) handleOpenMarkdown({ fileName, threadId, text: result.text, current: result.current, backupPath: result.backupPath });
     }
   });
 

@@ -152,7 +152,7 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
         const result = await window.grok.readMarkdown(fileName).catch(() => null);
         if (result?.code === OPEN_RESULT.OK && typeof result.text === 'string') {
           setNotice(null);
-          return openMarkdownRef.current({ fileName, threadId, text: result.text, current: result.current });
+          return openMarkdownRef.current({ fileName, threadId, text: result.text, current: result.current, backupPath: result.backupPath });
         }
         const request = result?.code === OPEN_RESULT.MISSING ? panelFetchMessage(fileName) : null;
         if (request && fallbackRef.current) {
