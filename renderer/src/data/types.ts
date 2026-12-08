@@ -1,5 +1,5 @@
 import type { OpenDiffResult } from './diffFiles';
-import type { DraftAction } from './messageDrafts';
+import type { DraftAction, DraftEdit } from './messageDrafts';
 import type { FileState } from './fileExistence';
 
 export interface Thread {
@@ -52,6 +52,8 @@ export interface Message {
   answersFor?: string;
   /** What Noah did with each draft card in this bot message, by draft key (`d1` is the first). */
   draftActions?: Record<string, DraftAction>;
+  /** Noah's unsent edits to draft cards in this bot message, by draft key; the original body stays in text. */
+  draftEdits?: Record<string, DraftEdit>;
 }
 
 export interface ReplyRef {

@@ -1,5 +1,5 @@
 // Run: node scripts/check-message-drafts.mjs
-import { draftDestination, draftDiscardText, draftPreviewText, draftSendText, parseDrafts, withDraftAction } from '../renderer/src/data/messageDrafts.ts';
+import { draftDestination, draftDiscardText, draftEditBlock, draftPreviewText, draftSendText, parseDrafts, unsharedDraftEdits, withDraftAction, withDraftEdit } from '../renderer/src/data/messageDrafts.ts';
 import { outboundMessage, previewLines, quoteBlock, replyRef } from '../renderer/src/data/reply.ts';
 
 const one = parseDrafts([
@@ -26,6 +26,16 @@ const none = parseDrafts('Plain text\n```js\nconst a = 1;\n```');
 const msg = { text: '```slack-draft\nto: @a\nA\n```\n```slack-draft\nto: @b\nB\n```', notAddressed: true };
 const afterOne = withDraftAction(msg, 'd1', { action: 'discard' });
 const afterBoth = withDraftAction(afterOne, 'd2', { action: 'send', text: 'B' });
+const card = { id: 'b1', threadId: 't1', author: 'bot', text: msg.text };
+const edited = withDraftEdit(card, 'd1', 'A, edited');
+const shared = withDraftEdit(edited, 'd1', 'A, edited', true);
+const autosavedAgain = withDraftEdit(shared, 'd1', 'A, edited');
+const reEdited = withDraftEdit(shared, 'd1', 'A, edited twice');
+const reverted = withDraftEdit(edited, 'd1', 'A');
+const discarded = withDraftAction(edited, 'd1', { action: 'discard' });
+const sent = withDraftAction(edited, 'd1', { action: 'send', text: 'A, edited' });
+const afterSend = withDraftEdit(sent, 'd1', 'late autosave');
+const thread = [edited, { ...withDraftEdit(card, 'd2', 'B2'), id: 'b2' }, { ...edited, id: 'b3', threadId: 't2' }, { ...edited, id: 'm1', author: 'me' }];
 const unquote = (text) => text.split('\n\n').slice(1).join('\n\n').split('\n').map((l) => l.replace(/^> ?/, '')).join('\n');
 
 const cases = [
@@ -57,6 +67,16 @@ const cases = [
   })(), [1, false, '> Chief of Staff wrote:\n> Here is the update for the channel:\n>\n> Want changes?\n\nSend this exact Slack message to @maria in #widget-team:\n\n> Hi team, the *export* fix ships Friday.\n>\n> - CSV first']],
   ['draft-only message quotes its one-line summary', quoteBlock({ from: 'Chief of Staff', text: '```slack-draft\nto: @maria\nHi\n```' }), '> Chief of Staff wrote:\n> Slack draft to @maria'],
   ['reply quote skips the fence lines', quoteBlock({ from: 'Chief of Staff', text: 'Send it?\n\n```slack-draft\nto: @maria\nHi\n```' }), '> Chief of Staff wrote:\n> Send it?'],
+  ['edit: saved, original body kept', [edited.draftEdits, edited.text === msg.text], [{ d1: { text: 'A, edited' } }, true]],
+  ['edit: shared, and an unchanged autosave keeps it shared', [shared.draftEdits.d1.shared, autosavedAgain === shared], [true, true]],
+  ['edit: a new change is unshared again', reEdited.draftEdits, { d1: { text: 'A, edited twice' } }],
+  ['edit: back to the original body drops it', 'draftEdits' in reverted, false],
+  ['edit: survives Discard', discarded.draftEdits, { d1: { text: 'A, edited' } }],
+  ['edit: Send clears it and later saves do nothing', ['draftEdits' in sent, afterSend === sent], [false, true]],
+  ['unshared: this thread, bot cards, not shared or sent', unsharedDraftEdits(thread, 't1').map((e) => [e.messageId, e.key, e.text]), [['b1', 'd1', 'A, edited'], ['b2', 'd2', 'B2']]],
+  ['unshared: shared and sent edits are skipped', [unsharedDraftEdits([shared], 't1').length, unsharedDraftEdits([sent], 't1').length], [0, 0]],
+  ['block: header, then the exact text fenced', draftEditBlock('Hi\n\n- one'), 'Current edited version of the draft card, not approved to send yet:\n\n```\nHi\n\n- one\n```'],
+  ['block: fence outgrows backticks in the text', draftEditBlock('run:\n```\nnpm ci\n```').split('\n')[2], '````'],
   ['acting on the last clears the manual flag', [Object.keys(afterBoth.draftActions), 'notAddressed' in afterBoth], [['d1', 'd2'], false]],
 ];
 

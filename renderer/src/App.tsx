@@ -13,7 +13,7 @@ import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread'
 import { outboundMessage, replyRef } from './data/reply';
 import { forkThread, needsForkContext, withForkContext } from './data/fork';
 import { formatAnswers, withAnswers, type KeyedAnswer } from './data/questionItems';
-import { draftDiscardText, draftSendText, parseDrafts, withDraftAction, type DraftAction } from './data/messageDrafts';
+import { draftDiscardText, draftEditBlock, draftSendText, parseDrafts, unsharedDraftEdits, withDraftAction, withDraftEdit, type DraftAction } from './data/messageDrafts';
 import { OPEN_RESULT } from './data/diffFiles';
 import { fileWaits } from './data/fileWaits';
 import { fileExistence } from './useFileExists';
@@ -213,7 +213,15 @@ export function App() {
   const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef) => {
     if (!state.selectedThreadId || !text.trim()) return;
     setDraft(state.selectedThreadId, '');
-    postMessage(state.selectedThreadId, text.trim(), true, replyTo);
+    const edits = unsharedDraftEdits(state.messages, state.selectedThreadId);
+    if (edits.length) {
+      setState((prev) => ({
+        ...prev,
+        messages: prev.messages.map((m) => edits.reduce((msg, e) => (e.messageId === msg.id ? withDraftEdit(msg, e.key, e.text, true) : msg), m)),
+      }));
+    }
+    const blocks = edits.map((e) => `${draftEditBlock(e.text)}\n\n`).join('');
+    postMessage(state.selectedThreadId, blocks + text.trim(), true, replyTo);
   });
 
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
@@ -326,6 +334,24 @@ export function App() {
     postMessage(source.threadId, text, false, replyRef(source));
   });
 
+  const handleDraftEdit = useStableCallback((messageId: string, key: string, text: string) => {
+    setState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) => (m.id === messageId ? withDraftEdit(m, key, text) : m)),
+    }));
+  });
+
+  // Only shows Chief of Staff the edit; never a send.
+  const handleShareDraftEdit = useStableCallback((messageId: string, key: string, text: string) => {
+    const source = state.messages.find((m) => m.id === messageId);
+    if (!source || source.draftActions?.[key]?.action === 'send') return;
+    setState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) => (m.id === messageId ? withDraftEdit(m, key, text, true) : m)),
+    }));
+    postMessage(source.threadId, draftEditBlock(text), false);
+  });
+
   const handleRenameThread = useStableCallback((threadId: string, title: string) => {
     setState((prev) => ({
       ...prev,
@@ -405,6 +431,8 @@ export function App() {
         onSetNotAddressed={handleSetNotAddressed}
         onAnswerQuestions={handleAnswerQuestions}
         onDraftAction={handleDraftAction}
+        onDraftEdit={handleDraftEdit}
+        onShareDraftEdit={handleShareDraftEdit}
         onDiffFallback={handleDiffFallback}
         onOpenMarkdown={handleOpenMarkdown}
         onActivate={handleActivate}

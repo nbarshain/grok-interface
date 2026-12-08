@@ -221,8 +221,10 @@ Hi Maria, the *export* fix ships Friday.
 
 The card shows the destination and the body, with:
 
-- **Send**: posts a reply to the bot message (with `reply_to`) reading `Send this exact Slack message to @maria in #widget-team, in thread 1712345678.000100:`, a blank line, then the body with every line quoted as `> line` (an empty line is a bare `>`). Removing one `> ` (or a bare `>`) from each line gives the exact text back. If you edited the draft, the edited text is sent.
-- **Edit**: turns the body into a text box. Shift+Enter adds a line; Enter or Done ends editing. The card shows "Edited" while the text differs from the bot's.
+- **Send**: posts the card's current text (edited or not) as a reply to the bot message (with `reply_to`) reading `Send this exact Slack message to @maria in #widget-team, in thread 1712345678.000100:`, a blank line, then the body with every line quoted as `> line` (an empty line is a bare `>`). Removing one `> ` (or a bare `>`) from each line gives the exact text back. If you edited the draft, the edited text is sent.
+- **Edit**: turns the body into a text box. Shift+Enter adds a line; Enter or Done ends editing. The edited text is saved with the message (`draftEdits`, next to the untouched original in `text`) as you type and on blur, so it survives new messages, a restart and a Discard. Until it's sent the card shows "Edited, not sent".
+- **Share edit** (only while the edit is unsent and Chief of Staff hasn't seen it): posts just `Current edited version of the draft card, not approved to send yet:`, a blank line and the edited text in a fenced block. It never sends anything to Slack.
+- Your next normal chat message in the thread starts with that same block for each unsent, unshared edit, then a blank line and your message, exactly as shown in your bubble. A shared edit isn't attached again until you change it.
 - **Discard**: posts `Discard this draft.` as a reply to the bot message. When the message has several drafts it names the one: `Discard this draft (to @maria).`
 
 After Send or Discard the card shows "Send requested" or "Discarded" and its buttons are disabled; that is saved on the message (`draftActions`), so it survives restarts. The app never sends anything to Slack itself; Chief of Staff does when it gets the reply. Draft replies don't count as answering open decisions. Acting on the message's last open draft clears a manual "Not addressed" flag on it.

@@ -14,6 +14,14 @@ export interface MessageDraft {
 
 export type DraftAction = { action: 'send'; text: string } | { action: 'discard' };
 
+/** shared: Chief of Staff has seen this exact text (attached to a message, or via Share edit). */
+export interface DraftEdit {
+  text: string;
+  shared?: boolean;
+}
+
+type DraftMessage = Pick<Message, 'text' | 'draftActions' | 'draftEdits' | 'notAddressed'>;
+
 // The closing fence must match the opening one exactly, so a body with ``` lines can use a ```` fence.
 const BLOCK = /^(`{3,}|~{3,})[ \t]*(slack|message)-draft[ \t]*\r?\n([\s\S]*?)^\1[ \t]*$\n?/gm;
 const FIELD = /^(to|channel|thread|via):[ \t]*(.*?)[ \t]*$/i;
@@ -65,10 +73,47 @@ export function draftDiscardText(draft: MessageDraft, draftCount: number): strin
   return draftCount > 1 ? `Discard this draft (to ${draftDestination(draft)}).` : 'Discard this draft.';
 }
 
-/** Records what Noah did with a draft; acting on the last open draft also clears a manual Not addressed flag. */
-export function withDraftAction<M extends Pick<Message, 'text' | 'draftActions' | 'notAddressed'>>(message: M, key: string, action: DraftAction): M {
-  const next = { ...message, draftActions: { ...message.draftActions, [key]: action } };
+function withEdits<M extends DraftMessage>(message: M, edits: Record<string, DraftEdit>): M {
+  const { draftEdits: _, ...rest } = message;
+  return (Object.keys(edits).length ? { ...rest, draftEdits: edits } : rest) as M;
+}
+
+/**
+ * Records what Noah did with a draft; acting on the last open draft also clears a manual Not addressed flag.
+ * Sending clears the draft's edit, since the sent text is kept in the action.
+ */
+export function withDraftAction<M extends DraftMessage>(message: M, key: string, action: DraftAction): M {
+  const { [key]: _edit, ...edits } = message.draftEdits ?? {};
+  const next = { ...(action.action === 'send' ? withEdits(message, edits) : message), draftActions: { ...message.draftActions, [key]: action } };
   if (parseDrafts(message.text).drafts.some((d) => !next.draftActions[d.key])) return next;
   const { notAddressed: _flag, ...addressed } = next;
   return addressed as M;
+}
+
+/** Saves Noah's edited text for a draft; a changed text is unshared again, and the original body drops the edit. */
+export function withDraftEdit<M extends DraftMessage>(message: M, key: string, text: string, shared = false): M {
+  const draft = parseDrafts(message.text).drafts.find((d) => d.key === key);
+  const prev = message.draftEdits?.[key];
+  if (!draft || message.draftActions?.[key]?.action === 'send' || (prev?.text === text && (prev.shared || !shared))) return message;
+  const { [key]: _, ...others } = message.draftEdits ?? {};
+  return withEdits(message, text === draft.body ? others : { ...others, [key]: shared ? { text, shared } : { text } });
+}
+
+export const DRAFT_EDIT_HEADER = 'Current edited version of the draft card, not approved to send yet:';
+
+/** The header and the text in a fence longer than any backtick run in it, so the text comes back exactly. */
+export function draftEditBlock(text: string): string {
+  const fence = '`'.repeat(Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  return `${DRAFT_EDIT_HEADER}\n\n${fence}\n${text}\n${fence}`;
+}
+
+/** Edits in the thread that are neither sent nor already shared, oldest first. */
+export function unsharedDraftEdits(messages: Message[], threadId: string): { messageId: string; key: string; text: string }[] {
+  return messages
+    .filter((m) => m.threadId === threadId && m.author !== 'me' && m.draftEdits)
+    .flatMap((m) =>
+      Object.entries(m.draftEdits!)
+        .filter(([key, e]) => !e.shared && m.draftActions?.[key]?.action !== 'send')
+        .map(([key, e]) => ({ messageId: m.id, key, text: e.text })),
+    );
 }

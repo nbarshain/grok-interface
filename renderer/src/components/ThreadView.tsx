@@ -43,6 +43,8 @@ interface ThreadViewProps {
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
   onDraftAction: (messageId: string, key: string, action: DraftAction) => void;
+  onDraftEdit: (messageId: string, key: string, text: string) => void;
+  onShareDraftEdit: (messageId: string, key: string, text: string) => void;
   onDiffFallback: (threadId: string, text: string) => void;
   onOpenMarkdown: (doc: MarkdownDoc) => void;
   /** Noah clicked or tabbed into the open thread. */
@@ -67,6 +69,8 @@ export function ThreadView({
   onSetNotAddressed,
   onAnswerQuestions,
   onDraftAction,
+  onDraftEdit,
+  onShareDraftEdit,
   onDiffFallback,
   onOpenMarkdown,
   onActivate,
@@ -250,6 +254,8 @@ export function ThreadView({
                   onSetNotAddressed={onSetNotAddressed}
                   onAnswerQuestions={onAnswerQuestions}
                   onDraftAction={onDraftAction}
+                  onDraftEdit={onDraftEdit}
+                  onShareDraftEdit={onShareDraftEdit}
                   showQuestions={questionCardShown(msg, repliedSince(replies, msg))}
                   onDiffFallback={onDiffFallback}
                   onOpenMarkdown={onOpenMarkdown}
@@ -425,6 +431,8 @@ interface MessageItemProps {
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
   onDraftAction: (messageId: string, key: string, action: DraftAction) => void;
+  onDraftEdit: (messageId: string, key: string, text: string) => void;
+  onShareDraftEdit: (messageId: string, key: string, text: string) => void;
   /** See questionCardShown. */
   showQuestions: boolean;
   onDiffFallback: (threadId: string, text: string) => void;
@@ -457,7 +465,7 @@ const ForkedMessageItem = memo(function ForkedMessageItem({ message, threadId, o
 });
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork }: MessageItemProps) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -519,7 +527,15 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
       )}
       {rest && <MessageText text={rest} threadId={message.threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />}
       {drafts.map((d) => (
-        <DraftCard key={d.key} draft={d} done={message.draftActions?.[d.key]} onAct={(action) => onDraftAction(message.id, d.key, action)} />
+        <DraftCard
+          key={d.key}
+          draft={d}
+          done={message.draftActions?.[d.key]}
+          edit={message.draftEdits?.[d.key]}
+          onAct={(action) => onDraftAction(message.id, d.key, action)}
+          onEdit={(text) => onDraftEdit(message.id, d.key, text)}
+          onShare={(text) => onShareDraftEdit(message.id, d.key, text)}
+        />
       ))}
       {isBot && !isDecision && showQuestions && <QuestionCard message={message} onSend={onAnswerQuestions} />}
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
