@@ -12,8 +12,8 @@ interface ThreadSearchProps {
   children: React.ReactNode;
 }
 
-const isSearchShortcut = (e: KeyboardEvent) =>
-  (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'k');
+/** Cmd+F is the open thread's find bar. */
+const isSearchShortcut = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
 
 export function ThreadSearch({ threads, messages, onOpenResult, children }: ThreadSearchProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -25,7 +25,6 @@ export function ThreadSearch({ threads, messages, onOpenResult, children }: Thre
     return () => clearTimeout(timer);
   }, [text]);
 
-  // Bubble phase, so the drawer's find bar and Monaco keep Cmd+F while they handle it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !isSearchShortcut(e)) return;
@@ -47,7 +46,7 @@ export function ThreadSearch({ threads, messages, onOpenResult, children }: Thre
           ref={inputRef}
           className="thread-search-input"
           type="search"
-          placeholder="Search messages (⌘F)"
+          placeholder="Search messages (⌘K)"
           aria-label="Search messages"
           value={text}
           onChange={(e) => setText(e.target.value)}

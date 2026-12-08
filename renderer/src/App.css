@@ -2003,7 +2003,7 @@ body {
   flex-direction: column;
 }
 
-/* Markdown view's find bar, laid out and sized like Monaco's find widget in the diff view. */
+/* Find bar for the drawer's Markdown view and the open thread, laid out and sized like Monaco's find widget in the diff view. */
 .markdown-find {
   position: absolute;
   right: 14px;
@@ -2109,6 +2109,14 @@ body {
 
 ::highlight(drawer-find-current) {
   background-color: var(--drawer-find-current, #9e6a03);
+}
+
+::highlight(thread-find-match) {
+  background-color: rgba(234, 92, 0, 0.33);
+}
+
+::highlight(thread-find-current) {
+  background-color: #9e6a03;
 }
 
 .markdown-drawer-body .markdown-editor {

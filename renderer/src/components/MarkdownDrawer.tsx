@@ -40,7 +40,7 @@ import {
 import { createCodec } from '../data/issueTags';
 import { drawerColorCss, isLightDrawer, loadDrawerTheme, saveDrawerTheme, type DrawerTheme } from '../data/drawerColors';
 import { DrawerAppearance } from './DrawerAppearance';
-import { MarkdownFind } from './MarkdownFind';
+import { FindBar } from './FindBar';
 import { isFindShortcut, type FindOptions } from '../data/findText';
 import { openInCursor, type DiffFallback } from './MessageText';
 import { useStableCallback } from '../useStableCallback';
@@ -72,8 +72,11 @@ const OUTSIDE_CLICK_IGNORED = '.mdxeditor-popup-container, .context-menu-backdro
 /** While one of these is open, Escape belongs to it (Radix and ContextMenu close themselves). */
 const EDITOR_POPUPS =
   '.mdxeditor-popup-container [data-state="open"], .mdxeditor-popup-container [role="listbox"], .mdxeditor-popup-container [role="dialog"], .mdxeditor-popup-container [role="menu"], .context-menu-backdrop, .drawer-appearance-popover, .markdown-diff .find-widget.visible, .markdown-diff .suggest-widget.visible';
+/** The thread's find bar has Escape while it has focus. */
+const FIND_POPUPS = `${EDITOR_POPUPS}, .messages-wrap .markdown-find:focus-within`;
 /** The find bar closes on Escape too, but only once the popups above have had theirs. */
-const OPEN_POPUP = `${EDITOR_POPUPS}, .markdown-find`;
+const OPEN_POPUP = `${FIND_POPUPS}, .markdown-drawer .markdown-find`;
+const FIND_HIGHLIGHTS = { match: 'drawer-find-match', current: 'drawer-find-current' };
 /** Backstop in case animationend never fires (e.g. the window is hidden); the animation itself is 180ms. */
 const EXIT_FALLBACK_MS = 400;
 
@@ -290,14 +293,15 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
       )}
       <div className="markdown-drawer-body">
         {find && !diff && !plain && (
-          <MarkdownFind
+          <FindBar
+            highlights={FIND_HIGHLIGHTS}
             getRoot={getFindRoot}
             prefill={find.prefill}
             initialOptions={lastFind.current.opts}
             onSearchChange={rememberFind}
             openCount={find.count}
             top={find.top}
-            otherPopups={EDITOR_POPUPS}
+            otherPopups={FIND_POPUPS}
             onClose={closeFind}
           />
         )}

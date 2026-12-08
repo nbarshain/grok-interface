@@ -1,25 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { findMatches, joinPieces, locate, matchCountLabel, stepMatch, type FindOptions } from '../data/findText';
 
-/** Highlight names; App.css and the drawer theme color them with ::highlight(). */
-const MATCH = 'drawer-find-match';
-const CURRENT = 'drawer-find-current';
+const DEBOUNCE_MS = 100;
 /** Editor UI inside the content (code block language picker, line numbers), not document text. */
 const NOT_TEXT = 'button, select, [role="combobox"], .cm-gutters, [aria-hidden="true"]';
 const BLOCK = 'p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote, pre, .cm-line';
 
-/** The document's visible text nodes, in order. */
-function textNodes(root: HTMLElement): Text[] {
+/** The document's visible text nodes, in order; with `scope`, only those inside elements matching it. */
+function textNodes(root: HTMLElement, scope?: string): Text[] {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement?.closest(NOT_TEXT) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    acceptNode: (n) => {
+      const el = n.parentElement;
+      return !el || el.closest(NOT_TEXT) || (scope && !el.closest(scope)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+    },
   });
   const nodes: Text[] = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
   return nodes;
 }
 
-function searchRanges(root: HTMLElement, query: string, opts: FindOptions): Range[] {
-  const nodes = textNodes(root);
+function searchRanges(root: HTMLElement, query: string, opts: FindOptions, scope?: string): Range[] {
+  const nodes = query ? textNodes(root, scope) : [];
   let lastBlock: Element | null | undefined;
   const { text, starts } = joinPieces(
     nodes.map((n) => {
@@ -59,9 +60,13 @@ function reveal(range: Range, coveredTop: number) {
 
 const ICON = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, 'aria-hidden': true } as const;
 
-interface MarkdownFindProps {
-  /** The rendered document to search (the editor's content element). */
+interface FindBarProps {
+  /** The rendered document to search: the editor's content element, or the thread's message list. */
   getRoot: () => HTMLElement | null;
+  /** Searches only text inside elements matching this, so labels and buttons around it don't match. */
+  scope?: string;
+  /** ::highlight() names for all matches and the current one, distinct per bar so two open bars don't clash. */
+  highlights: { match: string; current: string };
   /** Selected text when Cmd+F was pressed, else the last search, like Monaco. */
   prefill: string;
   /** The last search's options; they outlive the bar like Monaco's. */
@@ -76,8 +81,9 @@ interface MarkdownFindProps {
   onClose: () => void;
 }
 
-export function MarkdownFind({ getRoot, prefill, initialOptions, onSearchChange, openCount, top, otherPopups, onClose }: MarkdownFindProps) {
+export function FindBar({ getRoot, scope, highlights, prefill, initialOptions, onSearchChange, openCount, top, otherPopups, onClose }: FindBarProps) {
   const [query, setQuery] = useState(prefill);
+  const [search, setSearch] = useState(prefill);
   const [opts, setOpts] = useState(initialOptions);
   const [ranges, setRanges] = useState<Range[]>([]);
   const [index, setIndex] = useState(0);
@@ -102,41 +108,46 @@ export function MarkdownFind({ getRoot, prefill, initialOptions, onSearchChange,
   }, [getRoot]);
 
   useEffect(() => {
+    const timer = setTimeout(() => setSearch(query), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
     revealNext.current = true;
     setIndex(0);
-    onSearchChange(query, opts);
-  }, [query, opts, onSearchChange]);
+    onSearchChange(search, opts);
+  }, [search, opts, onSearchChange]);
 
   useEffect(() => {
     const root = getRoot();
-    const next = root ? searchRanges(root, query, opts) : [];
+    const next = root ? searchRanges(root, search, opts, scope) : [];
     setRanges(next);
     setIndex((i) => Math.min(i, Math.max(next.length - 1, 0)));
-  }, [query, opts, version, getRoot]);
+  }, [search, opts, version, getRoot, scope]);
 
   useEffect(() => {
-    CSS.highlights.set(MATCH, new Highlight(...ranges));
+    CSS.highlights.set(highlights.match, new Highlight(...ranges));
     const current = new Highlight(...(ranges[index] ? [ranges[index]] : []));
     current.priority = 1;
-    CSS.highlights.set(CURRENT, current);
+    CSS.highlights.set(highlights.current, current);
     if (revealNext.current && ranges[index]) {
       revealNext.current = false;
       reveal(ranges[index], top);
     }
-  }, [ranges, index, top]);
+  }, [ranges, index, top, highlights]);
 
   useEffect(
     () => () => {
-      CSS.highlights.delete(MATCH);
-      CSS.highlights.delete(CURRENT);
+      CSS.highlights.delete(highlights.match);
+      CSS.highlights.delete(highlights.current);
     },
-    [],
+    [highlights],
   );
 
   // Bubble phase: the drawer's capture-phase Escape sees this bar open (OPEN_POPUP) and leaves the drawer open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector(otherPopups)) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector(otherPopups)) return;
       e.preventDefault();
       onClose();
     };
@@ -150,7 +161,7 @@ export function MarkdownFind({ getRoot, prefill, initialOptions, onSearchChange,
     setIndex((i) => stepMatch(i, ranges.length, dir));
   };
   const toggle = (key: keyof FindOptions) => setOpts((o) => ({ ...o, [key]: !o[key] }));
-  const label = matchCountLabel(index, ranges.length, query);
+  const label = matchCountLabel(index, ranges.length, search);
 
   const onInputKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
@@ -176,7 +187,7 @@ export function MarkdownFind({ getRoot, prefill, initialOptions, onSearchChange,
   );
 
   return (
-    <div className={`markdown-find${query && !ranges.length ? ' no-results' : ''}`} role="dialog" aria-label="Find" style={{ top }} onKeyDown={onBarKey}>
+    <div className={`markdown-find${search && !ranges.length ? ' no-results' : ''}`} role="dialog" aria-label="Find" style={{ top }} onKeyDown={onBarKey}>
       <div className="markdown-find-input">
         <input
           ref={inputRef}

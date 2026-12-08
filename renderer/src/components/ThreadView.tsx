@@ -11,6 +11,8 @@ import { decisionOpen, optionLetter } from '../data/decisions';
 import { continueList } from './continueList';
 import type { MarkdownDoc } from '../data/markdownDrawer';
 import { useStableCallback } from '../useStableCallback';
+import { FindBar } from './FindBar';
+import { isFindShortcut, type FindOptions } from '../data/findText';
 import { QuestionCard } from './QuestionCard';
 import { DraftCard } from './DraftCard';
 import { parseDrafts, type DraftAction } from '../data/messageDrafts';
@@ -19,6 +21,13 @@ import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsRe
 
 const NEAR_BOTTOM_PX = 80;
 const FLASH_MS = 1600;
+const FIND_HIGHLIGHTS = { match: 'thread-find-match', current: 'thread-find-current' };
+const FIND_OPTIONS: FindOptions = { matchCase: false, wholeWord: false, regex: false };
+/** Message bodies (and fork copies), not the author, time, buttons or quote chips around them. */
+const FIND_SCOPE = '.message-text, .draft-card-body';
+/** These take Escape first. */
+const FIND_OTHER_POPUPS = '.markdown-drawer:focus-within, .context-menu-backdrop, .appearance-popover';
+const noop = () => {};
 
 interface ThreadViewProps {
   thread: Thread | null;
@@ -75,6 +84,10 @@ export function ThreadView({
   const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
   const seenCountRef = useRef(messages.length);
   const nextFlagRef = useRef(0);
+  /** Bumped by each Cmd+F; null while the find bar is closed. */
+  const [findCount, setFindCount] = useState<number | null>(null);
+  const closeFind = useCallback(() => setFindCount(null), []);
+  const getFindRoot = useCallback(() => listRef.current, []);
 
   const scrollToBottom = () => {
     const list = listRef.current;
@@ -89,6 +102,7 @@ export function ThreadView({
     setShowJump(false);
     setUnseen(false);
     setReplyTo(null);
+    setFindCount(null);
     seenCountRef.current = messages.length;
     nextFlagRef.current = 0;
     const el = inputRef.current;
@@ -137,6 +151,18 @@ export function ThreadView({
     window.setTimeout(() => el.classList.remove('message-flash'), FLASH_MS);
   });
 
+  // Bubble phase, so the drawer's find bar and Monaco keep Cmd+F while they handle it.
+  useEffect(() => {
+    if (!threadId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !isFindShortcut(e)) return;
+      e.preventDefault();
+      setFindCount((n) => (n ?? 0) + 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [threadId]);
+
   // After the thread-switch layout effect above, which scrolls to the bottom.
   useEffect(() => {
     if (jumpRequest) jumpTo(jumpRequest.messageId);
@@ -181,6 +207,20 @@ export function ThreadView({
           </div>
         )}
         <div className="messages-wrap">
+          {findCount !== null && (
+            <FindBar
+              getRoot={getFindRoot}
+              scope={FIND_SCOPE}
+              highlights={FIND_HIGHLIGHTS}
+              prefill=""
+              initialOptions={FIND_OPTIONS}
+              onSearchChange={noop}
+              openCount={findCount}
+              top={0}
+              otherPopups={FIND_OTHER_POPUPS}
+              onClose={closeFind}
+            />
+          )}
           <div className="messages" ref={listRef} onScroll={handleScroll}>
             {fork && (
               <>
