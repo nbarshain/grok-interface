@@ -52,12 +52,24 @@ function diffTarget(fileName, home) {
 
 const FILES_EXIST_MAX = 500;
 
+const exists = (/** @type {string} */ file) => fs.promises.access(file).then(() => true, () => false);
+
 /**
- * Whether each link's file (the proposed one, which the link opens) is on disk. Names are resolved exactly
- * like openDiff, so the renderer can't probe other paths; names that aren't ticket/PR files are left out.
+ * Where the drawer offers "See the diff": every ticket rewrite (a missing backup is fetched first) and a PR body
+ * whose backup is on disk. New tickets have no backup.
+ * @param {{ kind: string, current: string | null }} target
+ */
+async function hasDiff(target) {
+  return target.current !== null && (target.kind === 'ticket' || (await exists(target.current)));
+}
+
+/**
+ * For each link's file (the proposed one, which the link opens): 'missing' when it isn't on disk, else 'diff' when
+ * it has a diff (hasDiff) or 'file'. Names are resolved exactly like openDiff, so the renderer can't probe other
+ * paths; names that aren't ticket/PR files are left out.
  * @param {unknown} fileNames
  * @param {string} home
- * @returns {Promise<Record<string, boolean>>}
+ * @returns {Promise<Record<string, 'missing' | 'file' | 'diff'>>}
  */
 async function filesExist(fileNames, home) {
   if (!Array.isArray(fileNames)) return {};
@@ -65,8 +77,8 @@ async function filesExist(fileNames, home) {
     fileNames.slice(0, FILES_EXIST_MAX).map(async (fileName) => {
       const target = diffTarget(fileName, home);
       if (!target) return null;
-      const exists = await fs.promises.access(target.proposed).then(() => true, () => false);
-      return /** @type {[string, boolean]} */ ([fileName, exists]);
+      const state = !(await exists(target.proposed)) ? 'missing' : (await hasDiff(target)) ? 'diff' : 'file';
+      return /** @type {[string, 'missing' | 'file' | 'diff']} */ ([fileName, state]);
     }),
   );
   return Object.fromEntries(checked.filter((entry) => entry !== null));

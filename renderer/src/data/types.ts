@@ -1,5 +1,6 @@
 import type { OpenDiffResult } from './diffFiles';
 import type { DraftAction } from './messageDrafts';
+import type { FileState } from './fileExistence';
 
 export interface Thread {
   id: string;
@@ -103,7 +104,7 @@ export interface GrokApi {
   waitForBackup: (fileName: string, waitMs: number) => Promise<boolean>;
   saveMarkdown: (fileName: string, text: string) => Promise<{ ok: boolean }>;
   /** Names that aren't ticket/PR files are left out of the result. */
-  filesExist: (fileNames: string[]) => Promise<Record<string, boolean>>;
+  filesExist: (fileNames: string[]) => Promise<Record<string, FileState>>;
 }
 
 declare global {

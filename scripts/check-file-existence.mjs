@@ -8,16 +8,33 @@ import { FILE_WAIT_MS, createFileWaits } from '../renderer/src/data/fileWaits.ts
 
 const { filesExist } = createRequire(import.meta.url)('../electron/diffTargets.js');
 
-// A fake home with one proposed file present and one deleted; the backup alone doesn't count.
+// A fake home: a ticket rewrite with and without its backup, one deleted (the backup alone doesn't count), a PR body
+// with and without its backup, and a new ticket.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'check-file-existence-'));
 const proposed = path.join(home, 'rows', 'grok', 'tickets', 'proposed-versions');
 const backups = path.join(home, 'rows', 'grok', 'tickets', 'backups');
 fs.mkdirSync(proposed, { recursive: true });
 fs.mkdirSync(backups, { recursive: true });
-fs.writeFileSync(path.join(proposed, 'ticket-1001-proposed-rewrite.md'), '# Fake\n');
-fs.writeFileSync(path.join(backups, 'ticket-1002-current.md'), '# Fake\n');
+const prProposed = path.join(home, 'rows', 'grok', 'pr-descriptions', 'proposed-versions');
+const prBackups = path.join(home, 'rows', 'grok', 'pr-descriptions', 'backups');
+fs.mkdirSync(prProposed, { recursive: true });
+fs.mkdirSync(prBackups, { recursive: true });
+for (const [dir, name] of [
+  [proposed, 'ticket-1001-proposed-rewrite.md'],
+  [proposed, 'ticket-1003-proposed-rewrite.md'],
+  [backups, 'ticket-1002-current.md'],
+  [backups, 'ticket-1003-current.md'],
+  [prProposed, 'pr-11-body-proposed.md'],
+  [prProposed, 'pr-12-body-proposed.md'],
+  [prBackups, 'pr-12-body-current.md'],
+  [proposed, 'ticket-ab1-new.md'],
+]) fs.writeFileSync(path.join(dir, name), '# Fake\n');
 const onDisk = await filesExist(
   ['ticket-1001-proposed-rewrite.md', 'ticket-1002-proposed-rewrite.md', 'https://example.com/a.md', '/etc/passwd', '../ticket-1-new.md', 7],
+  home,
+);
+const diffs = await filesExist(
+  ['ticket-1001-proposed-rewrite.md', 'ticket-1003-proposed-rewrite.md', 'pr-11-body-proposed.md', 'pr-12-body-proposed.md', 'ticket-ab1-new.md', 'pr-13-body-proposed.md'],
   home,
 );
 const notArray = await filesExist('ticket-1001-proposed-rewrite.md', home);
@@ -105,8 +122,16 @@ const cases = [
   ['waits: a reply in the thread looks once per file', ownThread, [{ fileName: 'ticket-1-proposed-rewrite.md', threadId: 't1' }]],
   ['waits: an opened file is not looked for again', afterDone, []],
   ['waits: kept for 15 minutes, then dropped', [stillWaiting, expired], [1, 0]],
-  ['disk: present proposed file exists', onDisk['ticket-1001-proposed-rewrite.md'], true],
-  ['disk: deleted proposed file is missing (backup alone)', onDisk['ticket-1002-proposed-rewrite.md'], false],
+  ['disk: present proposed file exists', onDisk['ticket-1001-proposed-rewrite.md'] !== 'missing', true],
+  ['disk: deleted proposed file is missing (backup alone)', onDisk['ticket-1002-proposed-rewrite.md'], 'missing'],
+  ['diff: ticket rewrites always, PR bodies only with a backup, new tickets never', diffs, {
+    'ticket-1001-proposed-rewrite.md': 'diff',
+    'ticket-1003-proposed-rewrite.md': 'diff',
+    'pr-11-body-proposed.md': 'file',
+    'pr-12-body-proposed.md': 'diff',
+    'ticket-ab1-new.md': 'file',
+    'pr-13-body-proposed.md': 'missing',
+  }],
   ['disk: URLs, raw paths and junk are never checked', Object.keys(onDisk).length, 2],
   ['disk: a non-array asks nothing', notArray, {}],
   ['pending: unknown, not missing, before the answer', pending, [null, null, 0]],

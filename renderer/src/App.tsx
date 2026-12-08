@@ -46,7 +46,8 @@ export function App() {
   const saveTimeoutRef = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [drawer, setDrawer] = useState<{ doc: MarkdownDoc; id: number; closing: boolean } | null>(null);
+  /** diffRequest counts diff-chip clicks for the file already open, which switch it to the diff in place. */
+  const [drawer, setDrawer] = useState<{ doc: MarkdownDoc; id: number; closing: boolean; diffRequest?: number } | null>(null);
   const drawerIdRef = useRef(0);
   // The composer owns its text; App keeps drafts in a ref and only re-renders when a thread gains or loses one.
   const draftsRef = useRef<Drafts>(loadDrafts());
@@ -235,9 +236,10 @@ export function App() {
   // Clicking the file that's already open keeps its unsaved edits instead of reloading it.
   // A drawer that's sliding out was already saved, so reopening it mounts a fresh one with the text just read.
   const handleOpenMarkdown = useStableCallback((doc: MarkdownDoc) => {
-    setDrawer((prev) =>
-      prev && !prev.closing && prev.doc.fileName === doc.fileName ? prev : { doc, id: ++drawerIdRef.current, closing: false },
-    );
+    setDrawer((prev) => {
+      if (!prev || prev.closing || prev.doc.fileName !== doc.fileName) return { doc, id: ++drawerIdRef.current, closing: false };
+      return doc.startInDiff ? { ...prev, diffRequest: (prev.diffRequest ?? 0) + 1 } : prev;
+    });
   });
   const handleDrawerClosing = useStableCallback((id: number) => {
     setDrawer((prev) => (prev?.id === id ? { ...prev, closing: true } : prev));
@@ -415,6 +417,7 @@ export function App() {
           key={drawer.id}
           doc={drawer.doc}
           closing={drawer.closing}
+          diffRequest={drawer.diffRequest ?? 0}
           onClosing={() => handleDrawerClosing(drawer.id)}
           onClosed={() => handleDrawerClosed(drawer.id)}
           onDiffFallback={handleDiffFallback}

@@ -815,6 +815,38 @@ body {
   color: inherit;
 }
 
+/* Opens the link's file straight in the drawer's diff view. */
+.diff-chip {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78em;
+  line-height: 1.45;
+  vertical-align: 0.08em;
+  cursor: pointer;
+}
+
+.diff-chip:hover {
+  border-color: var(--text-muted);
+  color: var(--text-primary);
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.message.me .diff-chip {
+  border-color: rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.message.me .diff-chip:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
 .inline-notice {
   display: flex;
   align-items: flex-start;

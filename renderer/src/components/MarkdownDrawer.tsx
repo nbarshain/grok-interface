@@ -80,7 +80,7 @@ const CODE_LANGUAGES = {
 // The bot's files use "-" bullets and "---" rules; keeping them avoids rewriting untouched lines on save.
 const TO_MARKDOWN = { bullet: '-', rule: '-' } as const;
 
-const OUTSIDE_CLICK_IGNORED = '.mdxeditor-popup-container, .context-menu-backdrop, .diff-link';
+const OUTSIDE_CLICK_IGNORED = '.mdxeditor-popup-container, .context-menu-backdrop, .diff-link, .diff-chip';
 /** While one of these is open, Escape belongs to it (Radix and ContextMenu close themselves). */
 const EDITOR_POPUPS =
   '.mdxeditor-popup-container [data-state="open"], .mdxeditor-popup-container [role="listbox"], .mdxeditor-popup-container [role="dialog"], .mdxeditor-popup-container [role="menu"], .context-menu-backdrop, .drawer-appearance-popover, .markdown-diff .find-widget.visible, .markdown-diff .suggest-widget.visible';
@@ -96,6 +96,8 @@ interface MarkdownDrawerProps {
   doc: MarkdownDoc;
   /** Plays the exit animation; set by App after onClosing. */
   closing: boolean;
+  /** Bumped by a diff chip clicked while this file is already open. */
+  diffRequest: number;
   /** The file is saved (or Noah chose to discard); start the exit animation. */
   onClosing: () => void;
   /** The exit animation finished; unmount. */
@@ -103,14 +105,19 @@ interface MarkdownDrawerProps {
   onDiffFallback: DiffFallback;
 }
 
-export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallback }: MarkdownDrawerProps) {
+export function MarkdownDrawer({ doc, closing, diffRequest, onClosing, onClosed, onDiffFallback }: MarkdownDrawerProps) {
   const { fileName, threadId } = doc;
   const [state, setState] = useState<SaverState>({ dirty: false, saving: false, failed: false });
   const [plain, setPlain] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [diff, setDiff] = useState<{ original: string; modified: string } | null>(null);
+  // A diff chip opens straight into the diff, or into "Fetching current version…" when the backup is missing.
+  const [diff, setDiff] = useState<{ original: string; modified: string } | null>(() =>
+    doc.startInDiff && doc.current !== undefined ? { original: doc.current, modified: doc.text } : null,
+  );
   const [hasBackup, setHasBackup] = useState(doc.current !== undefined);
-  const [fetchingBackup, setFetchingBackup] = useState(() => backupWaits.has(fileName));
+  const [fetchingBackup, setFetchingBackup] = useState(
+    () => backupWaits.has(fileName) || (!!doc.startInDiff && doc.current === undefined && !!doc.backupPath),
+  );
   const view: DrawerView = diff ? 'diff' : 'markdown';
   const [widths, setWidths] = useState<Record<DrawerView, number>>(() => ({
     markdown: loadDrawerWidth('markdown', window.innerWidth),
@@ -250,10 +257,11 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
   });
 
   // Registered before the first await, so further clicks (here or in a reopened drawer) send nothing.
-  const requestBackup = () => {
+  const requestBackup = useStableCallback(() => {
     const grok = window.grok;
     const message = doc.backupPath && backupFetchMessage(fileName, doc.backupPath);
-    if (!message || !grok?.waitForBackup || backupWaits.has(fileName)) return;
+    if (backupWaits.has(fileName)) return;
+    if (!message || !grok?.waitForBackup) return setFetchingBackup(false);
     const wait = (async () => {
       if (await grok.waitForBackup(fileName, 0)) return true;
       onDiffFallback(threadId, message);
@@ -264,7 +272,22 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
     backupWaits.set(fileName, wait);
     setNotice(null);
     setFetchingBackup(true);
-  };
+  });
+
+  const seeDiff = useStableCallback(() => {
+    if (diff) return;
+    if (hasBackup) void showDiff();
+    else if (doc.backupPath) requestBackup();
+  });
+
+  useEffect(() => {
+    if (doc.startInDiff && doc.current === undefined) requestBackup();
+  }, [doc, requestBackup]);
+
+  const firstDiffRequest = useRef(diffRequest);
+  useEffect(() => {
+    if (diffRequest !== firstDiffRequest.current) seeDiff();
+  }, [diffRequest, seeDiff]);
 
   useEffect(() => {
     const wait = fetchingBackup ? backupWaits.get(fileName) : undefined;
@@ -318,7 +341,7 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
               className="markdown-drawer-cursor"
               title={hasBackup ? 'Compare with the current version' : 'Ask Chief of Staff for the current version, then compare'}
               disabled={fetchingBackup}
-              onClick={() => (hasBackup ? void showDiff() : requestBackup())}
+              onClick={seeDiff}
             >
               {fetchingBackup ? 'Fetching current version…' : 'See the diff'}
             </button>

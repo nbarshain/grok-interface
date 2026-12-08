@@ -19,6 +19,8 @@ export interface MarkdownDoc {
   current?: string;
   /** Where a ticket rewrite's missing backup belongs; "See the diff" asks the bot to save it there. */
   backupPath?: string;
+  /** Opened from a link's diff chip: start in the diff view (or fetch the backup first). */
+  startInDiff?: boolean;
 }
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';

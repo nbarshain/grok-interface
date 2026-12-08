@@ -6,7 +6,7 @@ import type { Element, Root as HastRoot } from 'hast';
 import { createClickGate, fallbackMessage, OPEN_RESULT, panelFetchMessage, splitDiffFiles } from '../data/diffFiles';
 import { fileWaits } from '../data/fileWaits';
 import { isMarkdownFile, type MarkdownDoc } from '../data/markdownDrawer';
-import { fileExistence, useFileExists } from '../useFileExists';
+import { fileExistence, useFileState } from '../useFileExists';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
@@ -77,31 +77,47 @@ function DiffIcon() {
 
 interface FileLinkProps {
   fileName: string;
-  onOpen: (fileName: string) => void;
+  onOpen: (fileName: string, startInDiff?: boolean) => void;
   onMenu: (fileName: string, e: React.MouseEvent) => void;
   children: React.ReactNode;
 }
 
 function FileLink({ fileName, onOpen, onMenu, children }: FileLinkProps) {
-  const missing = useFileExists(fileName) === false;
+  const state = useFileState(fileName);
+  const missing = state === 'missing';
   return (
-    <button
-      type="button"
-      className={`diff-link${missing ? ' missing' : ''}`}
-      title={missing ? 'File not found on disk' : `Open ${fileName}`}
-      onClick={() => {
-        void fileExistence.recheck(fileName);
-        onOpen(fileName);
-      }}
-      // Stops the message's own Reply menu from opening too.
-      onContextMenu={(e) => {
-        e.stopPropagation();
-        onMenu(fileName, e);
-      }}
-    >
-      <DiffIcon />
-      {children}
-    </button>
+    <>
+      <button
+        type="button"
+        className={`diff-link${missing ? ' missing' : ''}`}
+        title={missing ? 'File not found on disk' : `Open ${fileName}`}
+        onClick={() => {
+          void fileExistence.recheck(fileName);
+          onOpen(fileName);
+        }}
+        // Stops the message's own Reply menu from opening too.
+        onContextMenu={(e) => {
+          e.stopPropagation();
+          onMenu(fileName, e);
+        }}
+      >
+        <DiffIcon />
+        {children}
+      </button>
+      {state === 'diff' && (
+        <button
+          type="button"
+          className="diff-chip"
+          title="See the diff"
+          onClick={() => {
+            void fileExistence.recheck(fileName);
+            onOpen(fileName, true);
+          }}
+        >
+          diff
+        </button>
+      )}
+    </>
   );
 }
 
@@ -147,12 +163,19 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
 
   const components = useMemo<Components>(() => {
     // A missing file is requested from the bot and opens here when its reply lands; other failures go through Cursor.
-    const open = async (fileName: string) => {
+    const open = async (fileName: string, startInDiff = false) => {
       if (isMarkdownFile(fileName) && openMarkdownRef.current && window.grok?.readMarkdown) {
         const result = await window.grok.readMarkdown(fileName).catch(() => null);
         if (result?.code === OPEN_RESULT.OK && typeof result.text === 'string') {
           setNotice(null);
-          return openMarkdownRef.current({ fileName, threadId, text: result.text, current: result.current, backupPath: result.backupPath });
+          return openMarkdownRef.current({
+            fileName,
+            threadId,
+            text: result.text,
+            current: result.current,
+            backupPath: result.backupPath,
+            ...(startInDiff && { startInDiff }),
+          });
         }
         const request = result?.code === OPEN_RESULT.MISSING ? panelFetchMessage(fileName) : null;
         if (request && fallbackRef.current) {
@@ -170,7 +193,7 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
         const fileName = node?.properties?.dataDiffFile;
         if (typeof fileName === 'string') {
           return (
-            <FileLink fileName={fileName} onOpen={(name) => void open(name)} onMenu={showMenu}>
+            <FileLink fileName={fileName} onOpen={(name, startInDiff) => void open(name, startInDiff)} onMenu={showMenu}>
               {children}
             </FileLink>
           );

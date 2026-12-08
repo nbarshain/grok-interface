@@ -3,11 +3,14 @@ export const RECHECK_MS = 60_000;
 /** Links rendered within this window share one lookup. */
 export const BATCH_MS = 50;
 
-export type ExistsLookup = (fileNames: string[]) => Promise<Record<string, boolean>>;
+/** What main's filesExist answers for each name: 'missing', or 'diff' when the drawer offers a diff, else 'file'. */
+export type FileState = 'missing' | 'file' | 'diff';
 
-interface Entry {
+export type ExistsLookup<T> = (fileNames: string[]) => Promise<Record<string, T>>;
+
+interface Entry<T> {
   /** undefined when the lookup failed or skipped the name; the link then looks normal. */
-  exists: boolean | undefined;
+  exists: T | undefined;
   checkedAt: number;
 }
 
@@ -15,12 +18,12 @@ interface Entry {
  * Batched, deduped existence checks for file links. Each name is looked up once and then only when its answer is
  * older than RECHECK_MS, except a click, which asks right away.
  */
-export function createFileExistence(
-  lookup: ExistsLookup,
+export function createFileExistence<T extends string | boolean = FileState>(
+  lookup: ExistsLookup<T>,
   now: () => number = Date.now,
   schedule: (run: () => void, ms: number) => void = (run, ms) => void setTimeout(run, ms),
 ) {
-  const cache = new Map<string, Entry>();
+  const cache = new Map<string, Entry<T>>();
   const queued = new Set<string>();
   const inFlight = new Set<string>();
   const mounted = new Map<string, number>();
@@ -40,12 +43,12 @@ export function createFileExistence(
     const names = [...queued];
     queued.clear();
     for (const name of names) inFlight.add(name);
-    const result = await lookup(names).catch(() => ({}) as Record<string, boolean>);
+    const result = await lookup(names).catch(() => ({}) as Record<string, T>);
     const checkedAt = now();
     let changed = false;
     for (const name of names) {
       inFlight.delete(name);
-      const exists = typeof result[name] === 'boolean' ? result[name] : undefined;
+      const exists = typeof result[name] === 'boolean' || typeof result[name] === 'string' ? result[name] : undefined;
       changed ||= cache.get(name)?.exists !== exists;
       cache.set(name, { exists, checkedAt });
     }
@@ -59,7 +62,7 @@ export function createFileExistence(
   };
 
   return {
-    exists: (fileName: string): boolean | undefined => cache.get(fileName)?.exists,
+    exists: (fileName: string): T | undefined => cache.get(fileName)?.exists,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
