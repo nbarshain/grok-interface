@@ -8,20 +8,29 @@ import {
   InsertTable,
   ListsToggle,
   MDXEditor,
+  NESTED_EDITOR_UPDATED_COMMAND,
+  NestedLexicalEditor,
   Separator,
   UndoRedo,
   codeBlockPlugin,
   codeMirrorPlugin,
   headingsPlugin,
+  htmlTags,
+  jsxPlugin,
   linkDialogPlugin,
   linkPlugin,
   listsPlugin,
   markdownShortcutPlugin,
   quotePlugin,
+  realmPlugin,
+  syntaxExtensions$,
   tablePlugin,
   thematicBreakPlugin,
   toolbarPlugin,
+  type JsxComponentDescriptor,
+  type JsxEditorProps,
 } from '@mdxeditor/editor';
+import * as mdxEditor from '@mdxeditor/editor';
 import '@mdxeditor/editor/style.css';
 import {
   AUTOSAVE_MS,
@@ -38,11 +47,12 @@ import {
   type SaverState,
 } from '../data/markdownDrawer';
 import { createCodec } from '../data/issueTags';
+import { createRawTagCodec, embedCard } from '../data/rawTags';
 import { drawerColorCss, isLightDrawer, loadDrawerTheme, saveDrawerTheme, type DrawerTheme } from '../data/drawerColors';
 import { DrawerAppearance } from './DrawerAppearance';
 import { FindBar } from './FindBar';
 import { isFindShortcut, type FindOptions } from '../data/findText';
-import { openInCursor, type DiffFallback } from './MessageText';
+import { openInCursor, safeUrl, type DiffFallback } from './MessageText';
 import { useStableCallback } from '../useStableCallback';
 import { backupFetchMessage, diffRef } from '../data/diffFiles';
 import { BACKUP_WAIT_MS, backupWaits } from '../data/fileWaits';
@@ -162,7 +172,7 @@ export function MarkdownDrawer({ doc, closing, onClosing, onClosed, onDiffFallba
     const onKey = (e: KeyboardEvent) => {
       if (isSaveShortcut(e)) {
         e.preventDefault();
-        void saver.save();
+        void flushNestedEditor().then(() => saver.save());
       } else if (isFindShortcut(e) && openFind()) {
         e.preventDefault();
         e.stopPropagation();
@@ -384,9 +394,15 @@ interface RichEditorProps {
 
 // Memoized so save status updates don't re-render the editor; it only reads `text` on mount.
 const RichEditor = memo(function RichEditor({ text, light, onChange, onNormalize, onParseError }: RichEditorProps) {
-  const codec = useMemo(() => createCodec(text), []);
+  const codec = useMemo(() => {
+    const issues = createCodec(text);
+    const raw = createRawTagCodec(issues.markdown, htmlTags);
+    return { markdown: raw.markdown, decode: (markdown: string) => issues.decode(raw.decode(markdown)) };
+  }, []);
   const plugins = useMemo(
     () => [
+      jsxPlugin({ jsxComponentDescriptors: RAW_TAGS, allowFragment: false }),
+      withoutMdxExpressions(),
       headingsPlugin({ allowedHeadingLevels: [1, 2, 3, 4] }),
       listsPlugin(),
       quotePlugin(),
@@ -429,6 +445,101 @@ const RichEditor = memo(function RichEditor({ text, light, onChange, onNormalize
       onError={onParseError}
     />
   );
+});
+
+/** A Linear comment's text is a nested editor that hands its edits to the document only on blur; Cmd+S comes first. */
+async function flushNestedEditor() {
+  const root = document.activeElement?.closest<HTMLElement>('.markdown-editor-content [contenteditable="true"]');
+  const editor = (root as { __lexicalEditor?: { dispatchCommand: (command: typeof NESTED_EDITOR_UPDATED_COMMAND, payload: undefined) => boolean } } | null)
+    ?.__lexicalEditor;
+  if (!editor) return;
+  editor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+  await new Promise((resolve) => setTimeout(resolve));
+}
+
+type JsxNode = JsxEditorProps['mdastNode'];
+
+const attrValue = (node: JsxNode, name: string) => {
+  const found = node.attributes.find((a) => a.type === 'mdxJsxAttribute' && a.name === name);
+  return typeof found?.value === 'string' ? found.value : undefined;
+};
+
+function TagChildren({ node }: { node: JsxNode }) {
+  return (
+    <NestedLexicalEditor<JsxNode>
+      block={node.type === 'mdxJsxFlowElement'}
+      getContent={(n) => n.children}
+      getUpdatedMdastNode={(n, children) => ({ ...n, children }) as JsxNode}
+    />
+  );
+}
+
+function LinearComment({ mdastNode }: JsxEditorProps) {
+  const resolved = attrValue(mdastNode, 'resolved') === 'true';
+  const Wrap = mdastNode.type === 'mdxJsxFlowElement' ? 'div' : 'span';
+  return (
+    <Wrap className={`linear-comment${resolved ? ' resolved' : ''}`} title={resolved ? 'Linear comment (resolved)' : 'Linear comment'}>
+      <TagChildren node={mdastNode} />
+    </Wrap>
+  );
+}
+
+function LinearEmbed({ mdastNode }: JsxEditorProps) {
+  const card = embedCard(attrValue(mdastNode, 'data'));
+  const href = card.href && safeUrl(card.href);
+  return (
+    <div className="linear-embed" contentEditable={false}>
+      <span className="linear-embed-kind">Embed</span>
+      {href ? (
+        <a href={href} target="_blank" rel="noreferrer" title={href}>
+          {card.title}
+        </a>
+      ) : (
+        <span className="linear-embed-title">{card.title}</span>
+      )}
+      {card.raw && <code className="linear-embed-raw">{card.raw}</code>}
+    </div>
+  );
+}
+
+/** Any other unknown tag: its content stays editable, and a tag without content shows as its name. */
+function PassthroughTag({ mdastNode }: JsxEditorProps) {
+  const Wrap = mdastNode.type === 'mdxJsxFlowElement' ? 'div' : 'span';
+  if (mdastNode.children.length === 0) {
+    return (
+      <span className="raw-tag-empty" contentEditable={false} title="Kept as is in the file">
+        &lt;{mdastNode.name}&gt;
+      </span>
+    );
+  }
+  return (
+    <Wrap className="raw-tag" title={`<${mdastNode.name}>`}>
+      <TagChildren node={mdastNode} />
+    </Wrap>
+  );
+}
+
+const RAW_TAGS: JsxComponentDescriptor[] = [
+  { name: 'linear-comment', kind: 'text', props: [], hasChildren: true, Editor: LinearComment },
+  { name: 'linear-embed', kind: 'flow', props: [], hasChildren: false, Editor: LinearEmbed },
+  { name: '*', kind: 'text', props: [], hasChildren: true, Editor: PassthroughTag },
+];
+
+/**
+ * jsxPlugin also turns on MDX's `{expression}` and `import`/`export` syntax, which would break files with braces in
+ * text or a line starting with "export". The core's own JSX syntax is all the tags need, so drop the rest.
+ */
+type ToMarkdownExtension = { extensions?: { handlers?: object }[] };
+/** Exported by the package but missing from its types. */
+const toMarkdownExtensions$ = (mdxEditor as unknown as { toMarkdownExtensions$: typeof syntaxExtensions$ }).toMarkdownExtensions$;
+const withoutMdxExpressions = realmPlugin({
+  init(realm) {
+    const toMarkdown = realm.getValue(toMarkdownExtensions$) as unknown as ToMarkdownExtension[];
+    realm.pubIn({
+      [syntaxExtensions$]: realm.getValue(syntaxExtensions$).filter((e) => !(e.flow && 123 in e.flow)),
+      [toMarkdownExtensions$]: toMarkdown.filter((e) => !e.extensions?.some((x) => x.handlers && 'mdxTextExpression' in x.handlers)),
+    });
+  },
 });
 
 class EditorBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {

@@ -126,7 +126,8 @@ Clicking one of the file names below opens the proposed file (the `proposed-vers
 - The main process only writes files that were opened in the drawer during this run, and builds the path itself from the file name, the same way as for Cursor
 - MDXEditor rewrites the file in its own Markdown style when it saves (`-` bullets are kept, the file still ends with a newline)
 - Linear issue mentions (`<issue id="…" label="ROWS-123" href="…" />`) show as links labeled with the issue and are written back as the exact original tag; if you change a mention's text or URL it's saved as a normal link. Links written as `[text](<url>)` keep their angle brackets
-- If MDXEditor can't parse the file (images, footnotes, a bare `<` such as `a < b`, or `{braces}` and JSX-style tags), the drawer shows the raw text in a plain textarea instead, with the same saving
+- Linear's own tags are shown formatted and saved back byte for byte. Text inside `<linear-comment …>…</linear-comment>` gets a soft highlight (resolved ones only a faint underline) and stays editable. A `<linear-embed …>{json}</linear-embed>` shows as a small card linking to its `href`, titled with its `title`, or with the raw text when the body isn't JSON. Any other unknown tag keeps its text editable with a dotted underline, or shows as `<name>` when it has none. A bare `<` (`a < b`, `<5 days`) shows as itself. Code spans and code blocks are left alone. Only the tags' own text can be edited; their attributes and embeds are kept exactly as in the file
+- If MDXEditor still can't parse the file (images, footnotes, or tags nested across formatting such as `**a <x>b** c</x>`), the drawer shows the raw text in a plain textarea instead, with the same saving
 
 ## Opening proposed files in Cursor
 
