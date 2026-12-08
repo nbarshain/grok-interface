@@ -954,7 +954,9 @@ body {
   min-width: 0;
 }
 
+/* field-sizing grows these with their text (up to max-height) and keeps the caret in view. */
 .question-input {
+  field-sizing: content;
   flex: 1;
   min-width: 0;
   padding: 7px 10px;
@@ -969,6 +971,11 @@ body {
   overflow-y: auto;
   resize: none;
   outline: none;
+}
+
+/* field-sizing ignores rows, so a two-row box keeps its height here. */
+.question-input[rows='2'] {
+  min-height: calc(2 * 19px + 14px + 2px);
 }
 
 .question-input:focus {
@@ -1227,6 +1234,7 @@ body {
 }
 
 .decision-other-input {
+  field-sizing: content;
   flex: 1;
   min-width: 0;
   padding: 7px 10px;
@@ -1480,6 +1488,7 @@ body {
 }
 
 .composer {
+  position: relative;
   padding: 20px var(--chat-inset);
   border-top: 1px solid var(--border);
   display: flex;
@@ -1489,6 +1498,7 @@ body {
 }
 
 .composer-input {
+  field-sizing: content;
   flex: 1;
   padding: 12px 16px;
   background: var(--bg-primary);
@@ -1501,9 +1511,41 @@ body {
   /* 6 lines of text plus vertical padding and border; beyond that it scrolls */
   max-height: calc(6 * 21px + 24px + 2px);
   overflow-y: auto;
+  /* Scrolling to the caret (typing, Enter, paste) keeps its line clear of the padding. */
+  scroll-padding-block: 12px;
   resize: none;
   outline: none;
   transition: border-color 0.2s;
+}
+
+.composer-resize {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 9px;
+  z-index: 1;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+/* The grip: a short line centred on the top edge, brighter on hover and while dragging. */
+.composer-resize::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 36px;
+  height: 3px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--border);
+  transition: background 0.15s;
+}
+
+.composer-resize:hover::after,
+.composer-resize:active::after {
+  background: var(--text-muted);
 }
 
 .composer-input:focus {

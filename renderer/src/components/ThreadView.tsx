@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { ForkedMessage, Message, ReplyRef, Thread } from '../data/types';
 import { previewLines, replyRef } from '../data/reply';
-import { AutoGrowTextarea } from './AutoGrowTextarea';
+import { COMPOSER_MAX_SHARE, clampComposerHeight, loadComposerHeight, saveComposerHeight } from '../data/composerHeight';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 import { MessageText } from './MessageText';
 import { formatMessageTime } from '../data/formatThreadTime';
@@ -113,6 +113,16 @@ export function ThreadView({
     if (!el) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
+    el.scrollTop = el.scrollHeight;
+  }, [threadId]);
+
+  // The composer growing (typing or dragged) shortens the list; stay pinned to the bottom if he was there.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const observer = new ResizeObserver(() => nearBottomRef.current && scrollToBottom());
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [threadId]);
 
   // Sending always scrolls; incoming messages only follow if he was already at the bottom.
@@ -318,12 +328,9 @@ interface ComposerProps {
 function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEscape }: ComposerProps) {
   const [text, setText] = useState(initialText);
 
-  useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [text]);
+  /** null: grows with the text up to 6 lines. A dragged height is fixed, and the text scrolls inside it. */
+  const [height, setHeight] = useState(loadComposerHeight);
+  const drag = useRef<{ startY: number; startHeight: number } | null>(null);
 
   const update = (next: string) => {
     setText(next);
@@ -354,10 +361,40 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
 
   return (
     <form className="composer" onSubmit={handleSubmit}>
+      <div
+        className="composer-resize"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize the message box"
+        title="Drag to resize · double-click to reset"
+        onPointerDown={(e) => {
+          if (!inputRef.current) return;
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { startY: e.clientY, startHeight: inputRef.current.offsetHeight };
+        }}
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          setHeight(clampComposerHeight(drag.current.startHeight + drag.current.startY - e.clientY, window.innerHeight));
+        }}
+        onPointerUp={() => {
+          if (!drag.current) return;
+          drag.current = null;
+          setHeight((h) => {
+            saveComposerHeight(h);
+            return h;
+          });
+        }}
+        onDoubleClick={() => {
+          setHeight(null);
+          saveComposerHeight(null);
+        }}
+      />
       <textarea
         ref={inputRef}
         className="composer-input"
         rows={1}
+        style={height === null ? undefined : { height, maxHeight: `${COMPOSER_MAX_SHARE * 100}vh` }}
         placeholder="Type a message... (Shift+Enter for a new line)"
         value={text}
         onChange={(e) => update(e.target.value)}
@@ -578,7 +615,8 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           )}
           {!isAnswered && (
             <div className="decision-other">
-              <AutoGrowTextarea
+              <textarea
+                rows={1}
                 className="decision-other-input"
                 aria-label="Other answer"
                 placeholder="Other… (Shift+Enter for a new line)"

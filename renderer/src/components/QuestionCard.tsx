@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Message } from '../data/types';
 import { choiceAnswer, questionItems, type KeyedAnswer, type QuestionItem } from '../data/questionItems';
-import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { continueList } from './continueList';
 
 /** Box drafts and picks by message and question; they outlive the card across thread switches, not a reload. */
@@ -128,7 +127,8 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
               })}
             </div>
             <div className="question-input-row">
-              <AutoGrowTextarea
+              <textarea
+                rows={1}
                 ref={boxRef(q.key)}
                 className="question-input question-other"
                 aria-label={`Other answer for ${q.label}`}
@@ -149,7 +149,7 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
               {heading(q)}
             </label>
             <div className="question-input-row">
-              <AutoGrowTextarea
+              <textarea
                 id={`${message.id}-${q.key}`}
                 ref={boxRef(q.key)}
                 className="question-input"

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { draftDestination, type DraftAction, type DraftEdit, type MessageDraft } from '../data/messageDrafts';
 
 const AUTOSAVE_MS = 400;
@@ -52,7 +51,8 @@ export function DraftCard({ draft, done, edit, onAct, onEdit, onShare }: DraftCa
         {state && <span className="draft-card-state">{state}</span>}
       </div>
       {editing && !done ? (
-        <AutoGrowTextarea
+        <textarea
+          rows={1}
           className="question-input draft-card-input"
           aria-label="Draft text"
           placeholder="Shift+Enter for a new line, Enter when done"
