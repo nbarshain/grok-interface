@@ -11,7 +11,7 @@ import {
   panelItems,
   savePanelCollapsed,
 } from '../data/notAddressedPanel';
-import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
+import { ContextMenu, copyItems, menuPosition, type MenuItem, type MenuPosition } from './ContextMenu';
 
 interface NotAddressedPanelProps {
   threadId: string;
@@ -26,7 +26,7 @@ type Linger = 'addressed' | 'fading';
 export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNotAddressed }: NotAddressedPanelProps) {
   const [collapsed, setCollapsed] = useState(loadPanelCollapsed);
   const [lingering, setLingering] = useState<Map<string, Linger>>(() => new Map());
-  const [menu, setMenu] = useState<{ at: MenuPosition; message: Message; addressed: boolean } | null>(null);
+  const [menu, setMenu] = useState<{ at: MenuPosition; message: Message; addressed: boolean; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const timers = useRef(new Map<string, number[]>());
   const flagged = useMemo(() => flaggedIds(messages, threadId), [messages, threadId]);
@@ -120,7 +120,10 @@ export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNo
               data-card-id={message.id}
               className={`na-card${addressed ? ' addressed' : ''}${lingering.get(message.id) === 'fading' ? ' fading' : ''}`}
               onClick={() => onJump(message.id)}
-              onContextMenu={(e) => setMenu({ at: menuPosition(e, 2), message, addressed })}
+              onContextMenu={(e) => {
+                const copy = copyItems(e);
+                setMenu({ at: menuPosition(e, copy.length + 2), message, addressed, copy });
+              }}
             >
               <span className="na-card-meta">
                 {addressed && (
@@ -143,6 +146,7 @@ export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNo
           at={menu.at}
           onClose={closeMenu}
           items={[
+            ...menu.copy,
             { label: 'Reply', onSelect: () => onReply(menu.message) },
             menu.addressed
               ? { label: 'Mark not addressed', onSelect: () => onSetNotAddressed(menu.message.id, true) }

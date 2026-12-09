@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { ForkedMessage, Message, ReplyRef, Thread } from '../data/types';
 import { previewLines, replyRef } from '../data/reply';
 import { COMPOSER_MAX_SHARE, clampComposerHeight, loadComposerHeight, saveComposerHeight } from '../data/composerHeight';
-import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
+import { ContextMenu, copyItems, menuPosition, type MenuItem, type MenuPosition } from './ContextMenu';
 import { MessageText } from './MessageText';
 import { formatMessageTime } from '../data/formatThreadTime';
 import { NotAddressedPanel } from './NotAddressedPanel';
@@ -503,7 +503,7 @@ const ForkedMessageItem = memo(function ForkedMessageItem({ message, threadId, o
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
 const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork }: MessageItemProps) {
-  const [menu, setMenu] = useState<MenuPosition | null>(null);
+  const [menu, setMenu] = useState<{ at: MenuPosition; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
   const toggleFlag = () => onSetNotAddressed(message.id, !flagged);
@@ -538,7 +538,10 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
     <div
       className={`message ${isBot ? 'bot' : 'me'}${flagged ? ' not-addressed' : ''}`}
       data-message-id={message.id}
-      onContextMenu={(e) => setMenu(menuPosition(e, menuItems.length))}
+      onContextMenu={(e) => {
+        const copy = copyItems(e);
+        setMenu({ at: menuPosition(e, copy.length + menuItems.length), copy });
+      }}
     >
       <div className="message-header">
         <span className="message-author">{isBot ? message.from || 'Bot' : 'Me'}</span>
@@ -555,7 +558,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           </button>
         )}
       </div>
-      {menu && <ContextMenu at={menu} onClose={closeMenu} items={menuItems} />}
+      {menu && <ContextMenu at={menu.at} onClose={closeMenu} items={[...menu.copy, ...menuItems]} />}
       {message.replyTo && (
         <button type="button" className="message-quote" title="Show the original message" onClick={() => onJumpTo(message.replyTo!.id)}>
           <span className="message-quote-from">{message.replyTo.from}</span>

@@ -103,6 +103,8 @@ export interface GrokApi {
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
   onInboxUpdate: (callback: (update: StoredState) => void) => () => void;
   openDiff: (fileName: string) => Promise<OpenDiffResult>;
+  copyText: (text: string) => Promise<void>;
+  copyFilePath: (fileName: string) => Promise<string | null>;
   /** `current` is the backup's text, present only when the file has a current/proposed pair. */
   readMarkdown: (fileName: string) => Promise<OpenDiffResult & { text?: string; current?: string; backupPath?: string }>;
   waitForBackup: (fileName: string, waitMs: number) => Promise<boolean>;

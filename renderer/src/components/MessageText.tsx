@@ -7,7 +7,7 @@ import { createClickGate, fallbackMessage, OPEN_RESULT, panelFetchMessage, split
 import { fileWaits } from '../data/fileWaits';
 import { isMarkdownFile, type MarkdownDoc } from '../data/markdownDrawer';
 import { fileExistence, useFileState } from '../useFileExists';
-import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
+import { ContextMenu, copyItems, menuPosition, type MenuItem, type MenuPosition } from './ContextMenu';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
@@ -154,7 +154,7 @@ interface MessageTextProps {
 
 export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: MessageTextProps) {
   const [notice, setNotice] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ fileName: string; at: MenuPosition } | null>(null);
+  const [menu, setMenu] = useState<{ fileName: string; at: MenuPosition; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const fallbackRef = useRef(onDiffFallback);
   fallbackRef.current = onDiffFallback;
@@ -187,7 +187,10 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
       }
       await openInCursor(fileName, threadId, fallbackRef.current, setNotice);
     };
-    const showMenu = (fileName: string, e: React.MouseEvent) => setMenu({ fileName, at: menuPosition(e, 1) });
+    const showMenu = (fileName: string, e: React.MouseEvent) => {
+      const copy = copyItems(e);
+      setMenu({ fileName, at: menuPosition(e, copy.length + 2), copy });
+    };
     return {
       a: ({ href, children, node }) => {
         const fileName = node?.properties?.dataDiffFile;
@@ -221,7 +224,11 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
         <ContextMenu
           at={menu.at}
           onClose={closeMenu}
-          items={[{ label: 'Open diff in Cursor', onSelect: () => void openInCursor(menu.fileName, threadId, fallbackRef.current, setNotice) }]}
+          items={[
+            ...menu.copy,
+            { label: 'Copy link', onSelect: () => void window.grok?.copyFilePath(menu.fileName) },
+            { label: 'Open diff in Cursor', onSelect: () => void openInCursor(menu.fileName, threadId, fallbackRef.current, setNotice) },
+          ]}
         />
       )}
       {notice && (

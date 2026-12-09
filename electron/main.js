@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, screen, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, Menu, screen, shell } = require('electron');
+const { contextMenuTemplate } = require('./contextMenu');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -492,6 +493,12 @@ function createWindow() {
 
   win.on('page-title-updated', (e) => e.preventDefault());
 
+  // Only fires where the page didn't open its own menu (those add Copy and Copy link themselves).
+  win.webContents.on('context-menu', (_event, params) => {
+    const template = contextMenuTemplate(params, (text) => clipboard.writeText(text));
+    if (template.length) Menu.buildFromTemplate(template).popup({ window: w });
+  });
+
   // The app window never navigates away or opens child windows; links go to the system browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     openExternalLink(url);
@@ -565,6 +572,18 @@ function start() {
   ipcMain.handle('read-markdown', (_event, fileName) => readMarkdown(fileName));
 
   ipcMain.handle('wait-for-backup', (_event, fileName, waitMs) => waitForBackup(fileName, waitMs));
+
+  ipcMain.handle('copy-text', (_event, text) => {
+    if (typeof text === 'string') clipboard.writeText(text);
+  });
+
+  // File links name a ticket or PR file; copy the proposed file's real path, resolved like openDiff.
+  ipcMain.handle('copy-file-path', (_event, fileName) => {
+    const target = diffTarget(fileName, os.homedir());
+    if (!target) return null;
+    clipboard.writeText(target.proposed);
+    return target.proposed;
+  });
 
   ipcMain.handle('files-exist', (_event, fileNames) => filesExist(fileNames, os.homedir()));
 

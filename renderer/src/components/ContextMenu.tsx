@@ -17,9 +17,27 @@ export function menuPosition(e: MouseEvent, items: number): MenuPosition {
   };
 }
 
+export interface MenuItem {
+  label: string;
+  onSelect: () => void;
+}
+
+/**
+ * Our menus replace the native one (which has these), so they add Copy for a selection and Copy link on a link.
+ * Read at the right-click, before the menu takes focus.
+ */
+export function copyItems(e: MouseEvent): MenuItem[] {
+  const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href]') : null;
+  const selected = window.getSelection()?.toString() ?? '';
+  return [
+    ...(selected.trim() ? [{ label: 'Copy', onSelect: () => void window.grok?.copyText(selected) }] : []),
+    ...(link ? [{ label: 'Copy link', onSelect: () => void window.grok?.copyText(link.href) }] : []),
+  ];
+}
+
 interface ContextMenuProps {
   at: MenuPosition;
-  items: { label: string; onSelect: () => void }[];
+  items: MenuItem[];
   onClose: () => void;
 }
 

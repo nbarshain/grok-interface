@@ -29,6 +29,12 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} fileName a ticket rewrite name @param {number} waitMs resolves true once its backup exists */
   waitForBackup: (fileName, waitMs) => ipcRenderer.invoke('wait-for-backup', fileName, waitMs),
 
+  /** @param {string} text */
+  copyText: (text) => ipcRenderer.invoke('copy-text', text),
+
+  /** @param {string} fileName same names as openDiff; copies the proposed file's absolute path and resolves to it */
+  copyFilePath: (fileName) => ipcRenderer.invoke('copy-file-path', fileName),
+
   /** @param {string[]} fileNames same names as openDiff; resolves to { [fileName]: exists } */
   filesExist: (fileNames) => ipcRenderer.invoke('files-exist', fileNames),
 
