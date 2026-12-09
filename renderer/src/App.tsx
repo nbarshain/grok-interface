@@ -4,7 +4,8 @@ import { orderThreads } from './data/orderThreads';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { MarkdownDrawer } from './components/MarkdownDrawer';
-import type { MarkdownDoc } from './data/markdownDrawer';
+import { loadLastFile, saveLastFile, type MarkdownDoc } from './data/markdownDrawer';
+import { appShortcut } from './data/shortcuts';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { decisionAnswerText } from './data/decisions';
@@ -173,7 +174,30 @@ export function App() {
     setState((prev) => ({ ...prev, threads: [...prev.threads, thread], selectedThreadId: thread.id }));
   };
 
-  const handleNewThread = () => openNewThread({ id: `t${Date.now()}`, title: 'New discussion', createdAt: Date.now() });
+  const handleNewThread = useStableCallback(() => openNewThread({ id: `t${Date.now()}`, title: 'New discussion', createdAt: Date.now() }));
+
+  // Reopens the last file opened in the drawer (kept across restarts); does nothing if it's open or gone.
+  const openLastFile = useStableCallback(async () => {
+    const last = loadLastFile();
+    if ((drawer && !drawer.closing) || !last || !window.grok?.readMarkdown) return;
+    const result = await window.grok.readMarkdown(last.fileName).catch(() => null);
+    if (result?.code !== OPEN_RESULT.OK || typeof result.text !== 'string') return;
+    handleOpenMarkdown({ ...last, text: result.text, current: result.current, backupPath: result.backupPath });
+  });
+
+  // Capture phase, so these work from the composer and the drawer's editors too (Cmd+] is the drawer's own).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const shortcut = appShortcut(e);
+      if (shortcut !== 'new-thread' && shortcut !== 'open-last-file') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (shortcut === 'new-thread') handleNewThread();
+      else void openLastFile();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [handleNewThread, openLastFile]);
 
   const handleForkThread = useStableCallback((messageId: string) => {
     const fork = forkThread(state, messageId, Date.now());
@@ -249,6 +273,7 @@ export function App() {
   // Clicking the file that's already open keeps its unsaved edits instead of reloading it.
   // A drawer that's sliding out was already saved, so reopening it mounts a fresh one with the text just read.
   const handleOpenMarkdown = useStableCallback((doc: MarkdownDoc) => {
+    saveLastFile(doc);
     setDrawer((prev) => {
       if (!prev || prev.closing || prev.doc.fileName !== doc.fileName) return { doc, id: ++drawerIdRef.current, closing: false };
       return doc.startInDiff ? { ...prev, diffRequest: (prev.diffRequest ?? 0) + 1 } : prev;

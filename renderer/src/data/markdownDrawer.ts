@@ -134,6 +134,31 @@ export function withFinalNewline(text: string): string {
   return text === '' || text.endsWith('\n') ? text : `${text}\n`;
 }
 
+const LAST_FILE_KEY = 'markdownDrawerLastFile';
+
+/** The file Cmd+[ reopens: the last one opened in the drawer, and the thread it was opened from. */
+export interface LastFile {
+  fileName: string;
+  threadId: string;
+}
+
+export function parseLastFile(saved: string | null): LastFile | null {
+  try {
+    const value = JSON.parse(saved ?? 'null');
+    return typeof value?.fileName === 'string' && value.fileName && typeof value.threadId === 'string'
+      ? { fileName: value.fileName, threadId: value.threadId }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export const loadLastFile = () => parseLastFile(localStorage.getItem(LAST_FILE_KEY));
+
+export function saveLastFile(file: LastFile) {
+  localStorage.setItem(LAST_FILE_KEY, JSON.stringify({ fileName: file.fileName, threadId: file.threadId }));
+}
+
 export function isSaveShortcut(e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }): boolean {
   return (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 's';
 }

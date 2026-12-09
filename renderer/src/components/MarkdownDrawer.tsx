@@ -1,4 +1,5 @@
 import { Component, Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { appShortcut } from '../data/shortcuts';
 import {
   BlockTypeSelect,
   BoldItalicUnderlineToggles,
@@ -183,6 +184,10 @@ export function MarkdownDrawer({ doc, closing, diffRequest, onClosing, onClosed,
       } else if (isFindShortcut(e) && openFind()) {
         e.preventDefault();
         e.stopPropagation();
+      } else if (appShortcut(e) === 'close-file') {
+        e.preventDefault();
+        e.stopPropagation();
+        void close();
       } else if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(OPEN_POPUP)) {
         e.preventDefault();
         e.stopPropagation();
@@ -355,7 +360,7 @@ export function MarkdownDrawer({ doc, closing, diffRequest, onClosing, onClosed,
         >
           Open in Cursor
         </button>
-        <button type="button" className="markdown-drawer-close" aria-label="Close" title="Close (Esc)" onClick={() => void close()}>
+        <button type="button" className="markdown-drawer-close" aria-label="Close" title="Close (Esc or ⌘])" onClick={() => void close()}>
           ×
         </button>
       </div>
