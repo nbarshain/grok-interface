@@ -184,6 +184,8 @@ function replyToMessage(r) {
     ...(r.needs_reply === true ? { needsReply: true } : {}),
     // Unknown status values are dropped rather than rejecting the reply.
     ...(BOT_STATUSES.includes(r.status) ? { botStatus: r.status } : {}),
+    // FYIs track this in status.read; the renderer clears it at once when Noah is looking at the thread.
+    ...(r.kind !== 'fyi' ? { unread: true } : {}),
   };
 }
 

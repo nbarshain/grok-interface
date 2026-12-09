@@ -174,7 +174,7 @@ function ThreadItem({
         className={`thread-item ${isSelected ? 'selected' : ''} ${unread ? 'unread' : ''}`}
         onClick={() => onSelect(thread.id)}
       >
-        {unread && <span className="thread-item-unread-dot" aria-label="Unread" />}
+        {unread && decisionCount === 0 && <span className="thread-item-unread-dot" title="Unread reply" aria-label="Unread reply" />}
         <div className="thread-item-title">{thread.title}</div>
         {draft && <span className="thread-item-draft">Draft</span>}
         {activity && (
@@ -201,7 +201,11 @@ function ThreadItem({
             {formatThreadTime(lastMessageAt, now)}
           </time>
         )}
-        {decisionCount > 0 && <div className="thread-item-badge">{decisionCount}</div>}
+        {decisionCount > 0 && (
+          <div className="thread-item-badge" title="Needs your input">
+            {decisionCount}
+          </div>
+        )}
       </button>
       {onDelete && (
         <button

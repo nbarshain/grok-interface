@@ -1,5 +1,5 @@
 // Run: node scripts/check-unread.mjs
-import { isThreadUnread, keepLocalUnread, setThreadUnread } from '../renderer/src/data/unread.ts';
+import { isThreadUnread, keepLocalUnread, readReplies, setThreadUnread } from '../renderer/src/data/unread.ts';
 
 const fyi = (id, threadId, read) => ({ id, threadId, author: 'bot', kind: 'fyi', text: 'x', createdAt: 1, status: { type: 'fyi', read } });
 const chat = (id, threadId) => ({ id, threadId, author: 'bot', kind: 'chat', text: 'x', createdAt: 2, status: { type: 'chat' } });
@@ -13,6 +13,10 @@ const data = {
 const marked = setThreadUnread(data, 'a', true);
 const cleared = setThreadUnread(marked, 'a', false);
 const bRead = setThreadUnread(data, 'b', false);
+const reply = (id, threadId) => ({ ...chat(id, threadId), unread: true });
+const withReplies = { ...data, messages: [...data.messages, reply('r1', 'a'), reply('r2', 'c')], threads: [...data.threads.slice(0, 2), { ...data.threads[2], markedUnread: true }] };
+const opened = setThreadUnread(withReplies, 'a', false);
+const seenInPlace = readReplies(withReplies, 'c');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const cases = [
@@ -31,6 +35,13 @@ const cases = [
   ['inbox copy keeps local flag', keepLocalUnread({ id: 'a', title: 'A', createdAt: 1, markedUnread: true }, { id: 'a', title: 'Renamed', createdAt: 1 }).markedUnread, true],
   ['inbox copy takes new title', keepLocalUnread({ id: 'a', title: 'A', createdAt: 1, markedUnread: true }, { id: 'a', title: 'Renamed', createdAt: 1 }).title, 'Renamed'],
   ['inbox copy cannot resurrect a cleared flag', 'markedUnread' in keepLocalUnread({ id: 'a', title: 'A', createdAt: 1 }, { id: 'a', title: 'A', createdAt: 1, markedUnread: true }), false],
+  ['old messages without the flag stay read (first run)', isThreadUnread(data, 'a'), false],
+  ['a new bot reply makes the thread unread', isThreadUnread(withReplies, 'a'), true],
+  ['opening the thread clears the reply flag', ['unread' in opened.messages[4], isThreadUnread(opened, 'a')], [false, false]],
+  ['opening one thread leaves other replies unread', opened.messages[5].unread, true],
+  ['seen in place clears only that thread\'s replies', ['unread' in seenInPlace.messages[5], seenInPlace.messages[4].unread], [false, true]],
+  ['seen in place keeps a manual mark and FYIs', [seenInPlace.threads[2].markedUnread, seenInPlace.messages[2].status.read], [true, false]],
+  ['nothing to clear returns the same object', readReplies(data, 'a') === data, true],
 ];
 
 let failures = 0;

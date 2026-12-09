@@ -51,6 +51,8 @@ export interface Message {
   /** On Noah's message: sent from the question card of this bot message, so it doesn't count as a later reply. */
   answersFor?: string;
   /** What Noah did with each draft card in this bot message, by draft key (`d1` is the first). */
+  /** A bot reply Noah hasn't seen yet (set by main on arrival; FYIs use status.read instead). */
+  unread?: boolean;
   draftActions?: Record<string, DraftAction>;
   /** Noah's unsent edits to draft cards in this bot message, by draft key; the original body stays in text. */
   draftEdits?: Record<string, DraftEdit>;

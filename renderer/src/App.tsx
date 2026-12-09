@@ -9,7 +9,7 @@ import { attentionCounts, createInitialState, getThreadMessages } from './data/s
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
-import { isThreadUnread, keepLocalUnread, setThreadUnread } from './data/unread';
+import { isThreadUnread, keepLocalUnread, readReplies, setThreadUnread } from './data/unread';
 import { outboundMessage, replyRef } from './data/reply';
 import { forkThread, needsForkContext, withForkContext } from './data/fork';
 import { formatAnswers, withAnswers, type KeyedAnswer } from './data/questionItems';
@@ -66,6 +66,12 @@ export function App() {
     });
   });
 
+  useEffect(() => {
+    const onFocus = () => setState((prev) => (prev.selectedThreadId ? readReplies(prev, prev.selectedThreadId) : prev));
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
+
   const counts = useMemo(() => attentionCounts(state.messages), [state.messages]);
   const totalDecisions = counts.total;
 
@@ -88,11 +94,10 @@ export function App() {
 
   useEffect(() => {
     return window.grok?.onInboxUpdate((update) => {
-      setState((prev) => ({
-        ...prev,
-        threads: upsertThreads(prev.threads, update.threads),
-        messages: appendNew(prev.messages, update.messages),
-      }));
+      setState((prev) => {
+        const next = { ...prev, threads: upsertThreads(prev.threads, update.threads), messages: appendNew(prev.messages, update.messages) };
+        return prev.selectedThreadId && document.hasFocus() ? readReplies(next, prev.selectedThreadId) : next;
+      });
       void openFetchedFiles(update.messages);
     });
   }, []);

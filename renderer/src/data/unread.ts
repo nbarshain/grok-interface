@@ -4,12 +4,23 @@ type Data = { threads: Thread[]; messages: Message[] };
 
 const isUnreadFyi = (m: Message) => m.kind === 'fyi' && m.status.type === 'fyi' && !m.status.read;
 
-/** Unread when Noah marked it so, or when it holds an FYI he hasn't opened yet. */
+function withoutUnread(m: Message): Message {
+  const { unread: _, ...rest } = m;
+  return rest;
+}
+
+/** Unread when Noah marked it so, or when it holds a reply or FYI he hasn't seen yet. */
 export function isThreadUnread(data: Data, threadId: string): boolean {
   return (
     data.threads.some((t) => t.id === threadId && t.markedUnread) ||
-    data.messages.some((m) => m.threadId === threadId && isUnreadFyi(m))
+    data.messages.some((m) => m.threadId === threadId && (m.unread || isUnreadFyi(m)))
   );
+}
+
+/** Replies seen in place (they landed, or the window came back, while Noah had the thread open). */
+export function readReplies<T extends Data>(data: T, threadId: string): T {
+  if (!data.messages.some((m) => m.threadId === threadId && m.unread)) return data;
+  return { ...data, messages: data.messages.map((m) => (m.threadId === threadId && m.unread ? withoutUnread(m) : m)) };
 }
 
 /** Marking unread only sets the thread flag; marking read also reads its FYIs, as opening the thread does. */
@@ -22,9 +33,11 @@ export function setThreadUnread<T extends Data>(data: T, threadId: string, unrea
     const { markedUnread: _, ...rest } = t;
     return rest;
   });
-  const messages = data.messages.map((m) =>
-    m.threadId === threadId && isUnreadFyi(m) ? { ...m, status: { type: 'fyi' as const, read: true } } : m
-  );
+  const messages = data.messages.map((m) => {
+    if (m.threadId !== threadId) return m;
+    if (isUnreadFyi(m)) return { ...m, status: { type: 'fyi' as const, read: true } };
+    return m.unread ? withoutUnread(m) : m;
+  });
   return { ...data, threads, messages };
 }
 
