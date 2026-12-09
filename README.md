@@ -197,6 +197,26 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 - `status`: optional, `building` or `researching`. While the thread's last message is a bot message with a status, its sidebar row shows crossed tools, a wrench and screwdriver ("Building"), or an open book with a magnifier ("Researching"); the next bot message without a status clears it. Unknown values are ignored, not rejected. If your own message is last, the row shows the waiting hourglass instead.
 - `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title. If it matches a thread that still has a default name ("New discussion" or "New thread"), that thread is renamed to `title`. Threads with any other name, and threads you renamed yourself (even back to "New discussion"), are never renamed.
 
+### Catching up after sleep or offline (sync)
+
+Replies Chief of Staff writes while the Mac is asleep or offline never reach `inbox/`. So the app asks for them again: when it launches and when the Mac wakes (`powerMonitor` `resume` or `unlock-screen`), main POSTs this to the same webhook as chat messages, with the same `Authorization: Bearer <webhookKey>` header:
+
+```json
+{
+  "type": "sync",
+  "reason": "launch",
+  "since": "2026-11-25T19:30:23.939Z",
+  "knownReplyIds": ["fake-reply-0002", "fake-reply-0003"]
+}
+```
+
+- `type`: always `"sync"`. Chat messages have no `type` field, so this tells them apart. A sync request never shows in any thread.
+- `reason`: `"launch"`, or `"resume"` for both wake and unlock.
+- `since`: 14 days ago, as ISO 8601 UTC.
+- `knownReplyIds`: the `id` (the inbox JSON's `id` field, not the file name) of every Chief of Staff reply in `store.json` created since `since`. CoS should resend each reply from that window whose `id` isn't listed, as a normal inbox file with the same `id` and original `created_at`.
+- At most one sync per 5 minutes. If the POST fails (for example still offline), it retries after 30 s, 1, 2 and 4 min, then waits for the next launch or wake.
+- An inbox file whose `id` is already in the store is deleted and ignored: no duplicate message and no unread dot. Resending a reply the app already has is harmless.
+
 ## Draft cards (Slack and other outgoing messages)
 
 The inbox carries only message text, so Grok Bot's native draft cards don't reach the app. Instead, Chief of Staff puts the draft in a fenced block in the reply's `text`; the app shows it as a card. Give Chief of Staff this format:

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, ipcMain, Menu, screen, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor, screen, shell } = require('electron');
 const { contextMenuTemplate } = require('./contextMenu');
 const path = require('path');
 const fs = require('fs');
@@ -6,6 +6,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
+const { createSyncer } = require('./sync');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -114,12 +115,14 @@ function readConfig() {
 }
 
 /**
- * @param {{ thread_id: string, message: string, context: unknown }} payload
+ * A chat message, or a sync request (see sync.js) on the same webhook.
+ * @param {{ thread_id: string, message: string, context: unknown } | ReturnType<typeof import('./sync').syncPayload>} payload
  */
 async function sendToBot(payload) {
   const { webhookUrl, webhookKey } = readConfig();
+  const what = 'type' in payload ? `sync (${payload.reason})` : `thread ${payload.thread_id}`;
   if (!webhookKey) {
-    console.log(`[Electron] send: thread ${payload.thread_id} not sent (no webhook key)`);
+    console.log(`[Electron] send: ${what} not sent (no webhook key)`);
     return { ok: false, error: 'No webhook key configured' };
   }
   try {
@@ -129,11 +132,11 @@ async function sendToBot(payload) {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15000),
     });
-    console.log(`[Electron] send: thread ${payload.thread_id} -> HTTP ${res.status}`);
+    console.log(`[Electron] send: ${what} -> HTTP ${res.status}`);
     return res.ok ? { ok: true } : { ok: false, error: `HTTP ${res.status}` };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
-    console.log(`[Electron] send: thread ${payload.thread_id} failed: ${error}`);
+    console.log(`[Electron] send: ${what} failed: ${error}`);
     return { ok: false, error };
   }
 }
@@ -594,6 +597,13 @@ function start() {
     safeProcessInbox();
     watchInbox();
     createWindow();
+
+    // Replies CoS wrote while the Mac was asleep or offline never reached the inbox; ask it to resend them.
+    // Resent replies arrive as ordinary inbox files, and ids already in the store are skipped there.
+    const syncer = createSyncer({ send: sendToBot, getMessages: () => store?.messages ?? [] });
+    syncer.request('launch');
+    powerMonitor.on('resume', () => syncer.request('resume'));
+    powerMonitor.on('unlock-screen', () => syncer.request('resume'));
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
