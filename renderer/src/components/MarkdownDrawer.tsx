@@ -296,6 +296,11 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
     >
       {colorCss && <style>{colorCss}</style>}
       <div className="markdown-drawer-resize" onPointerDown={startResize} title="Drag to resize" />
+      <button type="button" className="markdown-drawer-collapse" title="Close panel" aria-label="Close panel" onClick={() => void close()}>
+        <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M3.5 1.5 7 5l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
       <div className="markdown-drawer-header">
         <span className="markdown-drawer-title" title={fileName}>
           {fileName}

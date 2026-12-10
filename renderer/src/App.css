@@ -2283,6 +2283,8 @@ body {
   background: var(--bg-secondary);
   color: var(--text-primary);
   border-left: 1px solid var(--border);
+  /* Room for the collapse strip along the left edge. */
+  padding-left: 16px;
   /* The markdown and diff views keep their own widths; switching eases between them. */
   transition: width 180ms ease-out;
 }
@@ -2304,6 +2306,35 @@ body {
 
 .tab-panel:has(> .markdown-drawer) .thread-list {
   min-width: 180px;
+}
+
+/* Full-height close strip; the resize handle overlaps its outer 3px. */
+.markdown-drawer-collapse {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-right: 1px solid var(--border);
+  background: var(--bg-primary);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.markdown-drawer-collapse:hover,
+.markdown-drawer-collapse:focus-visible {
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-primary));
+  color: var(--text-primary);
+}
+
+.markdown-drawer-collapse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .markdown-drawer-resize {
