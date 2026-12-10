@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { groupTodos, PRIORITIES, priorityForKey, type Todo } from '../data/todos';
+import { groupTodos, PRIORITIES, priorityForKey, staleCount, type Todo } from '../data/todos';
 import type { TodoActions } from '../useTodos';
 import { TodoSection } from './todos/TodoSection';
 
@@ -19,6 +19,7 @@ export function TodosView({ todos, actions, reveal, onOpenChat }: TodosViewProps
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
   const groups = groupTodos(todos);
+  const stale = staleCount(todos, new Date());
 
   useEffect(() => {
     if (!reveal) return;
@@ -80,6 +81,11 @@ export function TodosView({ todos, actions, reveal, onOpenChat }: TodosViewProps
           if (actions.add(text)) setText('');
         }}
       />
+      {stale > 0 && (
+        <div className="todo-stale-count">
+          {stale} {stale === 1 ? 'to-do' : 'to-dos'} untouched for 3+ days: still doing {stale === 1 ? 'it' : 'them'}?
+        </div>
+      )}
       <div className="todo-sections">
         {PRIORITIES.map((p) => (
           <TodoSection key={p} kind={p} items={groups[p]} {...sectionProps} />

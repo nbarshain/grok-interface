@@ -10,6 +10,10 @@ export interface TodoActions {
   setDone: (id: string, done: boolean) => void;
   edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due'>>) => void;
   remove: (id: string) => void;
+  /** "Still doing this?" → Keep: bumps updated_at only. */
+  keep: (id: string) => void;
+  /** "Still doing this?" → Drop: removes it; App wraps this to offer Undo. */
+  drop: (id: string) => void;
 }
 
 /** The to-do list, kept in todos.json by main. App owns one, so every view of it shares the same state. */
@@ -54,6 +58,8 @@ export function useTodos(): [Todo[], TodoActions] {
       setDone: (id, done) => change(id, { done_at: done ? new Date().toISOString() : null }),
       edit: (id, c) => change(id, c),
       remove: (id) => setTodos((prev) => prev.filter((t) => t.id !== id)),
+      keep: (id) => change(id, {}),
+      drop: (id) => setTodos((prev) => prev.filter((t) => t.id !== id)),
     };
   }, []);
 

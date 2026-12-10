@@ -94,6 +94,19 @@ export function updateTodo(todos: readonly Todo[], id: string, change: Partial<O
   return todos.map((t) => (t.id === id ? { ...t, ...change, updated_at: now.toISOString() } : t));
 }
 
+/** An open to-do untouched this long asks "Still doing this?". */
+export const STALE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** Open and not updated for STALE_MS; an unreadable updated_at never nudges. */
+export function isStale(todo: Pick<Todo, 'updated_at' | 'done_at'>, now: Date): boolean {
+  const t = Date.parse(todo.updated_at);
+  return !todo.done_at && !Number.isNaN(t) && now.getTime() - t >= STALE_MS;
+}
+
+export function staleCount(todos: readonly Todo[], now: Date): number {
+  return todos.filter((t) => isStale(t, now)).length;
+}
+
 /** Keys on a selected row: 1/2/3 Urgent/Medium/Later, 0 or U Unsorted. */
 export function priorityForKey(key: string): Priority | null {
   return ({ '1': 'urgent', '2': 'medium', '3': 'later', '0': 'unsorted', u: 'unsorted', U: 'unsorted' } as Record<string, Priority>)[key] ?? null;

@@ -1,5 +1,5 @@
 // Run: node scripts/check-todos.mjs
-import { dueFlag, groupTodos, isOverLimit, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
+import { dueFlag, groupTodos, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
 const todo = (id, priority, min, extra = {}) => ({ id, title: `Fake ${id}`, priority, created_at: at(min), updated_at: at(min), done_at: null, ...extra });
@@ -42,6 +42,10 @@ const cases = [
   ['from message: Unsorted, by noah, linked back to the message', (({ title, priority, source, links, done_at }) => ({ title, priority, source, links, done_at }))(todoFromMessage({ id: 'msg-1', threadId: 't-1', text: 'Fake: call the sample vendor\nmore', author: 'bot', from: 'Chief of Staff' }, now)), { title: 'Fake: call the sample vendor', priority: 'unsorted', source: 'noah', links: [{ threadId: 't-1', messageId: 'msg-1' }], done_at: null }],
   ['from message: no text falls back to who sent it', [todoFromMessage({ id: 'm', threadId: 't', text: '```\n', author: 'bot', from: 'Chief of Staff' }, now).title, todoFromMessage({ id: 'm', threadId: 't', text: ' ', author: 'me' }, now).title], ['Message from Chief of Staff', 'My message']],
   ['thread link: first thread ref, skipping url links; none without one', [threadLink({ links: [{ label: 'Doc', url: 'https://example.com/fake' }, { threadId: 't-9', messageId: 'm-9' }] }), threadLink({ links: [{ label: 'Doc', url: 'https://example.com/fake' }] }), threadLink({})], [{ threadId: 't-9', messageId: 'm-9' }, null, null]],
+  ['stale: 3 days or more untouched nudges; just under does not', [isStale({ updated_at: new Date(now - STALE_MS).toISOString(), done_at: null }, now), isStale({ updated_at: new Date(now - 4 * 864e5).toISOString(), done_at: null }, now), isStale({ updated_at: new Date(now - STALE_MS + 1000).toISOString(), done_at: null }, now)], [true, true, false]],
+  ['stale: done or unreadable updated_at never nudges', [isStale({ updated_at: new Date(now - 9 * 864e5).toISOString(), done_at: at(0) }, now), isStale({ updated_at: 'nope', done_at: null }, now)], [false, false]],
+  ['stale: Keep (updateTodo) clears it for another 3 days', (() => { const old = [todo('s1', 'urgent', 0, { updated_at: new Date(now - 4 * 864e5).toISOString() })]; const kept = updateTodo(old, 's1', {}, now); return [isStale(old[0], now), isStale(kept[0], now), isStale(kept[0], new Date(+now + STALE_MS))]; })(), [true, false, true]],
+  ['stale: count across sections', staleCount([todo('a', 'urgent', 0, { updated_at: new Date(now - 5 * 864e5).toISOString() }), todo('b', 'later', 0, { updated_at: new Date(now - 3 * 864e5).toISOString() }), todo('c', 'medium', 0, { updated_at: now.toISOString() }), todo('d', 'medium', 0, { updated_at: new Date(now - 5 * 864e5).toISOString(), done_at: at(1) })], now), 2],
   ['load: junk is empty', [parseTodos(null), parseTodos('x'), parseTodos({})], [[], [], []]],
 ];
 

@@ -207,12 +207,24 @@ export function App() {
   };
 
   const [tab, setTab] = useState<TabId>(loadTab);
-  const [todos, todoActions] = useTodos();
-  const [toast, setToast] = useState<{ text: string; seq: number } | null>(null);
-  const showToast = (text: string) => setToast((prev) => ({ text, seq: (prev?.seq ?? 0) + 1 }));
+  const [todos, baseTodoActions] = useTodos();
+  const [toast, setToast] = useState<{ text: string; seq: number; undo?: () => void } | null>(null);
+  const showToast = (text: string, undo?: () => void) => setToast((prev) => ({ text, undo, seq: (prev?.seq ?? 0) + 1 }));
+  const todoActions = useMemo(
+    () => ({
+      ...baseTodoActions,
+      drop: (id: string) => {
+        const todo = todos.find((t) => t.id === id);
+        if (!todo) return;
+        baseTodoActions.drop(id);
+        showToast('To-do dropped', () => baseTodoActions.insert(todo));
+      },
+    }),
+    [baseTodoActions, todos],
+  );
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 2000);
+    const timer = window.setTimeout(() => setToast(null), toast.undo ? 5000 : 2000);
     return () => window.clearTimeout(timer);
   }, [toast]);
   const [revealTodo, setRevealTodo] = useState<{ id: string; seq: number } | null>(null);
@@ -574,8 +586,20 @@ export function App() {
       ))}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
       {toast && (
-        <div key={toast.seq} className="toast" role="status">
+        <div key={toast.seq} className={`toast${toast.undo ? ' has-action' : ''}`} role="status">
           {toast.text}
+          {toast.undo && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={() => {
+                toast.undo?.();
+                setToast(null);
+              }}
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
     </div>

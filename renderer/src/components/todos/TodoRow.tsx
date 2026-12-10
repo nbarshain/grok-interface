@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DUE_LABEL, dueFlag, PRIORITIES, PRIORITY_LABEL, threadLink, type Todo } from '../../data/todos';
+import { DUE_LABEL, dueFlag, isStale, PRIORITIES, PRIORITY_LABEL, threadLink, type Todo } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
 
 export const TODO_DRAG_TYPE = 'application/x-grok-todo';
@@ -86,6 +86,22 @@ export function TodoRow({ todo, actions, selected, expanded, overLimit, onSelect
           </select>
         )}
       </div>
+      {isStale(todo, new Date()) && (
+        <div className="todo-nudge">
+          <span>Still doing this?</span>
+          <button type="button" onClick={() => actions.keep(todo.id)}>
+            Keep
+          </button>
+          {todo.priority !== 'later' && (
+            <button type="button" onClick={() => actions.setPriority(todo.id, 'later')}>
+              Move to Later
+            </button>
+          )}
+          <button type="button" onClick={() => actions.drop(todo.id)}>
+            Drop
+          </button>
+        </div>
+      )}
       {expanded && <TodoEditor todo={todo} actions={actions} />}
     </div>
   );
