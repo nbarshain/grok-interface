@@ -107,7 +107,7 @@ export function ThreadList({
         </div>
       </div>
       <ThreadSearch threads={threads} messages={messages} onOpenResult={onOpenResult}>
-        <button className="new-thread-btn" title="New discussion (⌘T)" onClick={onNewThread}>
+        <button className="new-thread-btn" title="New discussion (⌘T) · Paste link into new thread (⌘⇧V)" onClick={() => onNewThread()}>
           + New discussion
         </button>
         <div className="thread-items">

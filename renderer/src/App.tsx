@@ -5,7 +5,7 @@ import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { MarkdownDrawer } from './components/MarkdownDrawer';
 import { loadLastFile, saveLastFile, type MarkdownDoc } from './data/markdownDrawer';
-import { appShortcut } from './data/shortcuts';
+import { appShortcut, pastedDraft } from './data/shortcuts';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { decisionAnswerText } from './data/decisions';
@@ -174,7 +174,16 @@ export function App() {
     setState((prev) => ({ ...prev, threads: [...prev.threads, thread], selectedThreadId: thread.id }));
   };
 
-  const handleNewThread = useStableCallback(() => openNewThread({ id: `t${Date.now()}`, title: 'New discussion', createdAt: Date.now() }));
+  const handleNewThread = useStableCallback((draft: string = '') => {
+    const id = `t${Date.now()}`;
+    if (draft) setDraft(id, draft);
+    openNewThread({ id, title: 'New discussion', createdAt: Date.now() });
+  });
+
+  const handlePasteNewThread = useStableCallback(async () => {
+    const clipboard = (await window.grok?.readClipboardText().catch(() => '')) ?? '';
+    handleNewThread(pastedDraft(clipboard));
+  });
 
   // Reopens the last file opened in the drawer (kept across restarts); does nothing if it's open or gone.
   const openLastFile = useStableCallback(async () => {
@@ -189,15 +198,16 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const shortcut = appShortcut(e);
-      if (shortcut !== 'new-thread' && shortcut !== 'open-last-file') return;
+      if (!shortcut || shortcut === 'close-file') return;
       e.preventDefault();
       e.stopPropagation();
       if (shortcut === 'new-thread') handleNewThread();
+      else if (shortcut === 'paste-new-thread') void handlePasteNewThread();
       else void openLastFile();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [handleNewThread, openLastFile]);
+  }, [handleNewThread, handlePasteNewThread, openLastFile]);
 
   const handleForkThread = useStableCallback((messageId: string) => {
     const fork = forkThread(state, messageId, Date.now());

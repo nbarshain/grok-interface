@@ -580,6 +580,8 @@ function start() {
     if (typeof text === 'string') clipboard.writeText(text);
   });
 
+  ipcMain.handle('read-clipboard-text', () => clipboard.readText());
+
   // File links name a ticket or PR file; copy the proposed file's real path, resolved like openDiff.
   ipcMain.handle('copy-file-path', (_event, fileName) => {
     const target = diffTarget(fileName, os.homedir());
