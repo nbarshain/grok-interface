@@ -56,6 +56,8 @@ interface ThreadViewProps {
   onOpenThread: (threadId: string) => void;
   /** A search result to scroll to and flash; seq changes on every click, even on the same message. */
   jumpTo: { messageId: string; seq: number } | null;
+  /** The file panel is docked beside the thread. */
+  fileOpen: boolean;
 }
 
 export function ThreadView({
@@ -80,6 +82,7 @@ export function ThreadView({
   onAddTodo,
   onOpenThread,
   jumpTo: jumpRequest,
+  fileOpen,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
   const listRef = useRef<HTMLDivElement>(null);
@@ -209,7 +212,7 @@ export function ThreadView({
   return (
     <div className="thread-area" onMouseDown={onActivate} onFocus={onActivate}>
       {thread && (
-        <NotAddressedPanel threadId={thread.id} messages={messages} onJump={jumpTo} onReply={startReply} onSetNotAddressed={onSetNotAddressed} />
+        <NotAddressedPanel threadId={thread.id} messages={messages} onJump={jumpTo} onReply={startReply} onSetNotAddressed={onSetNotAddressed} squeezed={fileOpen} />
       )}
       <div className="thread-view">
         {thread && (

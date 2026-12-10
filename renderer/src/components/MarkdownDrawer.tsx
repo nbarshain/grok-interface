@@ -81,7 +81,6 @@ const CODE_LANGUAGES = {
 // The bot's files use "-" bullets and "---" rules; keeping them avoids rewriting untouched lines on save.
 const TO_MARKDOWN = { bullet: '-', rule: '-' } as const;
 
-const OUTSIDE_CLICK_IGNORED = '.mdxeditor-popup-container, .context-menu-backdrop, .diff-link, .diff-chip';
 /** While one of these is open, Escape belongs to it (Radix and ContextMenu close themselves). */
 const EDITOR_POPUPS =
   '.mdxeditor-popup-container [data-state="open"], .mdxeditor-popup-container [role="listbox"], .mdxeditor-popup-container [role="dialog"], .mdxeditor-popup-container [role="menu"], .context-menu-backdrop, .drawer-appearance-popover, .markdown-diff .find-widget.visible, .markdown-diff .suggest-widget.visible';
@@ -90,23 +89,17 @@ const FIND_POPUPS = `${EDITOR_POPUPS}, .messages-wrap .markdown-find:focus-withi
 /** The find bar closes on Escape too, but only once the popups above have had theirs. */
 const OPEN_POPUP = `${FIND_POPUPS}, .markdown-drawer .markdown-find`;
 const FIND_HIGHLIGHTS = { match: 'drawer-find-match', current: 'drawer-find-current' };
-/** Backstop in case animationend never fires (e.g. the window is hidden); the animation itself is 180ms. */
-const EXIT_FALLBACK_MS = 400;
 
 interface MarkdownDrawerProps {
   doc: MarkdownDoc;
-  /** Plays the exit animation; set by App after onClosing. */
-  closing: boolean;
   /** Bumped by a diff chip clicked while this file is already open. */
   diffRequest: number;
-  /** The file is saved (or Noah chose to discard); start the exit animation. */
-  onClosing: () => void;
-  /** The exit animation finished; unmount. */
-  onClosed: () => void;
+  /** The file is saved (or Noah chose to discard); unmount. */
+  onClose: () => void;
   onDiffFallback: DiffFallback;
 }
 
-export function MarkdownDrawer({ doc, closing, diffRequest, onClosing, onClosed, onDiffFallback }: MarkdownDrawerProps) {
+export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: MarkdownDrawerProps) {
   const { fileName, threadId } = doc;
   const [state, setState] = useState<SaverState>({ dirty: false, saving: false, failed: false });
   const [plain, setPlain] = useState(false);
@@ -161,34 +154,27 @@ export function MarkdownDrawer({ doc, closing, diffRequest, onClosing, onClosed,
     [],
   );
 
-  const finishClose = useStableCallback(onClosed);
-
   const close = useStableCallback(async () => {
-    if ((await saver.save()) || window.confirm(`Couldn't save ${fileName}. Close and lose the changes?`)) onClosing();
+    if ((await saver.save()) || window.confirm(`Couldn't save ${fileName}. Close and lose the changes?`)) onClose();
   });
 
-  useEffect(() => {
-    if (!closing) return;
-    const timer = window.setTimeout(finishClose, EXIT_FALLBACK_MS);
-    return () => window.clearTimeout(timer);
-  }, [closing, finishClose]);
-
-  // Capture phase on window: Escape works wherever focus is (still on the clicked link right after opening,
-  // in the editor, toolbar or plain textarea) and before the composer's own Escape handling.
+  // Capture phase on window, ahead of the editors' own handling. The panel stays open beside the chat, so Escape and
+  // Cmd+F are its own only while focus is inside it; in the chat they belong to the composer and the thread.
   useEffect(() => {
     const timer = window.setInterval(() => saver.isDirty() && void saver.save(), AUTOSAVE_MS);
     const onKey = (e: KeyboardEvent) => {
+      const inside = !!drawerRef.current?.contains(document.activeElement);
       if (isSaveShortcut(e)) {
         e.preventDefault();
         void flushNestedEditor().then(() => saver.save());
-      } else if (isFindShortcut(e) && openFind()) {
+      } else if (inside && isFindShortcut(e) && openFind()) {
         e.preventDefault();
         e.stopPropagation();
       } else if (appShortcut(e) === 'close-file') {
         e.preventDefault();
         e.stopPropagation();
         void close();
-      } else if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(OPEN_POPUP)) {
+      } else if (inside && e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(OPEN_POPUP)) {
         e.preventDefault();
         e.stopPropagation();
         void close();
@@ -210,32 +196,16 @@ export function MarkdownDrawer({ doc, closing, diffRequest, onClosing, onClosed,
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // A click left of the drawer saves and closes it. Editor popups and context menus live outside the
-  // drawer's DOM, and a file link switches files instead.
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      const drawer = drawerRef.current;
-      const target = e.target as Element | null;
-      if (e.button !== 0 || !drawer || !target || drawer.contains(target)) return;
-      // An open colors popover takes the click to close itself, like Escape.
-      if (document.querySelector('.drawer-appearance-popover')) return;
-      if (target.closest(OUTSIDE_CLICK_IGNORED)) return;
-      if (e.clientX >= drawer.getBoundingClientRect().left) return;
-      void close();
-    };
-    window.addEventListener('mousedown', onDown, true);
-    return () => window.removeEventListener('mousedown', onDown, true);
-  }, [close]);
-
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
     const resized = view;
+    const right = handle.parentElement!.getBoundingClientRect().right;
     let next = widths[resized];
     setResizing(true);
     const move = (ev: PointerEvent) => {
-      next = clampDrawerWidth(window.innerWidth - ev.clientX, window.innerWidth);
+      next = clampDrawerWidth(right - ev.clientX, window.innerWidth);
       setWidths((w) => ({ ...w, [resized]: next }));
     };
     const up = () => {
@@ -320,10 +290,9 @@ export function MarkdownDrawer({ doc, closing, diffRequest, onClosing, onClosed,
   return (
     <aside
       ref={drawerRef}
-      className={`markdown-drawer${closing ? ' closing' : ''}${resizing ? ' resizing' : ''}`}
+      className={`markdown-drawer${resizing ? ' resizing' : ''}`}
       style={{ width: widths[view] }}
       aria-label={`Markdown file ${fileName}`}
-      onAnimationEnd={(e) => e.target === e.currentTarget && closing && finishClose()}
     >
       {colorCss && <style>{colorCss}</style>}
       <div className="markdown-drawer-resize" onPointerDown={startResize} title="Drag to resize" />

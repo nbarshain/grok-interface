@@ -4,7 +4,7 @@ export type DrawerView = 'markdown' | 'diff';
 /** The markdown key is the single width saved before the diff view had its own, so that width carries over. */
 const WIDTH_KEYS: Record<DrawerView, string> = { markdown: 'markdownDrawerWidth', diff: 'markdownDrawerDiffWidth' };
 export const DRAWER_MIN_WIDTH = 360;
-export const DRAWER_DEFAULT_WIDTH = 640;
+export const DRAWER_DEFAULT_WIDTH = 460;
 /** Side-by-side panes want room: a diff with no saved width starts at this share of the window. */
 const DIFF_DEFAULT_SHARE = 0.7;
 /** Room left for the conversation when the drawer is dragged as wide as it goes. */

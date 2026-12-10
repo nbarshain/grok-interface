@@ -55,7 +55,7 @@ export function App() {
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** diffRequest counts diff-chip clicks for the file already open, which switch it to the diff in place. */
-  const [drawer, setDrawer] = useState<{ doc: MarkdownDoc; id: number; closing: boolean; diffRequest?: number } | null>(null);
+  const [drawer, setDrawer] = useState<{ doc: MarkdownDoc; id: number; diffRequest?: number } | null>(null);
   const drawerIdRef = useRef(0);
   // The composer owns its text; App keeps drafts in a ref and only re-renders when a thread gains or loses one.
   const draftsRef = useRef<Drafts>(loadDrafts());
@@ -248,7 +248,7 @@ export function App() {
   // Reopens the last file opened in the drawer (kept across restarts); does nothing if it's open or gone.
   const openLastFile = useStableCallback(async () => {
     const last = loadLastFile();
-    if ((drawer && !drawer.closing) || !last || !window.grok?.readMarkdown) return;
+    if (drawer || !last || !window.grok?.readMarkdown) return;
     const result = await window.grok.readMarkdown(last.fileName).catch(() => null);
     if (result?.code !== OPEN_RESULT.OK || typeof result.text !== 'string') return;
     selectTab('chats');
@@ -344,24 +344,20 @@ export function App() {
       if (result?.code !== OPEN_RESULT.OK || typeof result.text !== 'string') continue;
       fileWaits.done(fileName);
       void fileExistence.recheck(fileName);
-      const busy = drawer && !drawer.closing && drawer.doc.fileName !== fileName;
+      const busy = drawer && drawer.doc.fileName !== fileName;
       if (state.selectedThreadId === threadId && !busy) handleOpenMarkdown({ fileName, threadId, text: result.text, current: result.current, backupPath: result.backupPath });
     }
   });
 
   // Clicking the file that's already open keeps its unsaved edits instead of reloading it.
-  // A drawer that's sliding out was already saved, so reopening it mounts a fresh one with the text just read.
   const handleOpenMarkdown = useStableCallback((doc: MarkdownDoc) => {
     saveLastFile(doc);
     setDrawer((prev) => {
-      if (!prev || prev.closing || prev.doc.fileName !== doc.fileName) return { doc, id: ++drawerIdRef.current, closing: false };
+      if (!prev || prev.doc.fileName !== doc.fileName) return { doc, id: ++drawerIdRef.current };
       return doc.startInDiff ? { ...prev, diffRequest: (prev.diffRequest ?? 0) + 1 } : prev;
     });
   });
-  const handleDrawerClosing = useStableCallback((id: number) => {
-    setDrawer((prev) => (prev?.id === id ? { ...prev, closing: true } : prev));
-  });
-  const handleDrawerClosed = useStableCallback((id: number) => {
+  const handleDrawerClose = useStableCallback((id: number) => {
     setDrawer((prev) => (prev?.id === id ? null : prev));
   });
 
@@ -551,26 +547,25 @@ export function App() {
         onOpenThread={handleSelectThread}
         jumpTo={jump}
         onAddTodo={handleAddTodo}
+        fileOpen={!!drawer}
       />
     ),
-    urgent: <UrgentColumn todos={todos} actions={todoActions} onOpenTodo={openTodo} />,
+    file: drawer && (
+      <MarkdownDrawer
+        key={drawer.id}
+        doc={drawer.doc}
+        diffRequest={drawer.diffRequest ?? 0}
+        onClose={() => handleDrawerClose(drawer.id)}
+        onDiffFallback={handleDiffFallback}
+      />
+    ),
+    urgent: <UrgentColumn todos={todos} actions={todoActions} onOpenTodo={openTodo} squeezed={!!drawer} />,
   };
   const chats = (
     <>
       {CHATS_PANELS.map((id) => (
         <Fragment key={id}>{chatPanels[id]}</Fragment>
       ))}
-      {drawer && (
-        <MarkdownDrawer
-          key={drawer.id}
-          doc={drawer.doc}
-          closing={drawer.closing}
-          diffRequest={drawer.diffRequest ?? 0}
-          onClosing={() => handleDrawerClosing(drawer.id)}
-          onClosed={() => handleDrawerClosed(drawer.id)}
-          onDiffFallback={handleDiffFallback}
-        />
-      )}
     </>
   );
   const views: Record<TabId, ReactNode> = { todos: <TodosView todos={todos} actions={todoActions} reveal={revealTodo} onOpenChat={openTodoChat} />, chats };

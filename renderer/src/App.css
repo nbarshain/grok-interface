@@ -2273,51 +2273,37 @@ body {
   border-color: var(--danger);
 }
 
-/* Markdown drawer: sits above the conversation, below the settings overlay and context menus. */
+/* Markdown drawer: a Chats column (CHATS_PANELS 'file') that shrinks to make room for the conversation. */
 .markdown-drawer {
-  /* Opening and closing use the same slide; keep EXIT_FALLBACK_MS in MarkdownDrawer.tsx above it. */
-  --drawer-slide: 180ms ease-out;
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 8;
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 260px;
   display: flex;
   flex-direction: column;
   background: var(--bg-secondary);
   color: var(--text-primary);
   border-left: 1px solid var(--border);
-  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.4);
-  animation: markdown-drawer-in var(--drawer-slide);
-  /* The markdown and diff views keep their own widths; switching eases between them like the slide. */
-  transition: width var(--drawer-slide);
+  /* The markdown and diff views keep their own widths; switching eases between them. */
+  transition: width 180ms ease-out;
 }
 
 .markdown-drawer.resizing {
   transition: none;
 }
 
-.markdown-drawer.closing {
-  animation: markdown-drawer-out var(--drawer-slide) forwards;
-  pointer-events: none;
+/* While the file panel is open the chat keeps 300px and the panel gives way. overflow: hidden makes the thread
+   area's automatic minimum 0, so it takes its children's; contain stops the messages' own widths counting. */
+.tab-panel:has(> .markdown-drawer) .thread-area {
+  min-width: min-content;
 }
 
-@keyframes markdown-drawer-out {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(100%);
-  }
+.tab-panel:has(> .markdown-drawer) .thread-view {
+  min-width: 300px;
+  contain: inline-size;
 }
 
-@keyframes markdown-drawer-in {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
+.tab-panel:has(> .markdown-drawer) .thread-list {
+  flex-shrink: 0;
 }
 
 .markdown-drawer-resize {
@@ -2338,6 +2324,7 @@ body {
 
 .markdown-drawer-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-height: 56px;
@@ -2346,7 +2333,7 @@ body {
 }
 
 .markdown-drawer-title {
-  flex: 1;
+  flex: 1 1 120px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
