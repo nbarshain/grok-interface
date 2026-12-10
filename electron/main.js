@@ -6,7 +6,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
-const { createSyncer } = require('./sync');
+const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
 const { replyTitle, validateReply } = require('./inbox');
 
 const isDev = !app.isPackaged;
@@ -24,6 +24,18 @@ let win = null;
 
 /** @type {{ threads: any[], messages: any[] } | null} */
 let store = null;
+
+// Replies CoS wrote while the Mac couldn't receive them never reached the inbox; ask it to resend them.
+// Resent replies arrive as ordinary inbox files, and ids already in the store are skipped there.
+// GROK_SYNC_*_MS override the durations for testing.
+const syncMs = (/** @type {string} */ name, /** @type {number} */ fallback) => Number(process.env[`GROK_SYNC_${name}_MS`]) || fallback;
+const syncer = createSyncer({
+  send: sendToBot,
+  getMessages: () => store?.messages ?? [],
+  throttleMs: syncMs('THROTTLE', SYNC_THROTTLE_MS),
+  noReplyMs: syncMs('NO_REPLY', SYNC_NO_REPLY_MS),
+  log: (line) => console.log(`[Electron] sync: ${line}`),
+});
 
 const storePath = () => path.join(app.getPath('userData'), 'store.json');
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
@@ -230,6 +242,7 @@ function processInbox() {
       }
     }
     newMessages.push(replyToMessage(reply));
+    syncer.replyArrived(reply.thread_id);
     console.log(`[Electron] inbox: accepted ${reply.kind} ${reply.id} into thread ${reply.thread_id}`);
   }
 
@@ -553,7 +566,11 @@ function start() {
     return { webhookUrl: next.webhookUrl, hasKey: next.webhookKey !== '' };
   });
 
-  ipcMain.handle('send-to-bot', (_event, payload) => sendToBot(payload));
+  ipcMain.handle('send-to-bot', async (_event, payload) => {
+    const result = await sendToBot(payload);
+    if (result.ok) syncer.messageSent(payload.thread_id);
+    return result;
+  });
 
   ipcMain.handle('open-diff', (_event, fileName) => openDiff(fileName));
 
@@ -585,10 +602,8 @@ function start() {
     watchInbox();
     createWindow();
 
-    // Replies CoS wrote while the Mac was asleep or offline never reached the inbox; ask it to resend them.
-    // Resent replies arrive as ordinary inbox files, and ids already in the store are skipped there.
-    const syncer = createSyncer({ send: sendToBot, getMessages: () => store?.messages ?? [] });
     syncer.request('launch');
+    setInterval(() => syncer.request('timer'), syncMs('TIMER', SYNC_TIMER_MS));
     powerMonitor.on('resume', () => syncer.request('resume'));
     powerMonitor.on('unlock-screen', () => syncer.request('resume'));
 

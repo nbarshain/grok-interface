@@ -1,7 +1,7 @@
 // Run: node scripts/check-sync.mjs
 import { createRequire } from 'node:module';
 
-const { SYNC_RETRY_MS, SYNC_THROTTLE_MS, SYNC_WINDOW_MS, createSyncer, syncPayload } = createRequire(import.meta.url)('../electron/sync.js');
+const { SYNC_NO_REPLY_MS, SYNC_RETRY_MS, SYNC_THROTTLE_MS, SYNC_WINDOW_MS, createSyncer, syncPayload } = createRequire(import.meta.url)('../electron/sync.js');
 
 const now = Date.parse('2026-12-09T12:00:00Z');
 const day = 24 * 60 * 60 * 1000;
@@ -67,7 +67,54 @@ online = true;
 syncer.request('resume');
 await flush();
 
+// No-reply checks and the in-flight guard, on a fresh syncer with its own fake clock.
+const nr = { clock: now, timers: [], sent: [], logs: [], hold: null };
+const nrSyncer = createSyncer({
+  send: (p) => (nr.sent.push(p.reason), nr.hold ? nr.hold : Promise.resolve({ ok: true })),
+  getMessages: () => [],
+  now: () => nr.clock,
+  schedule: (run, ms) => { const t = { run, ms, at: nr.clock + ms, cancelled: false }; nr.timers.push(t); return t; },
+  cancel: (t) => (t.cancelled = true),
+  log: (line) => nr.logs.push(line),
+});
+const advance = async (ms) => {
+  nr.clock += ms;
+  for (const t of nr.timers.filter((t) => !t.cancelled && !t.done && t.at <= nr.clock)) { t.done = true; t.run(); }
+  await flush();
+};
+nrSyncer.request('launch');
+await flush();
+nr.clock += 1000;
+nrSyncer.messageSent('thread-a');
+nrSyncer.messageSent('thread-b');
+const noReplyMs = nr.timers[0].ms;
+await advance(60_000);
+nrSyncer.replyArrived('thread-b');
+await advance(SYNC_NO_REPLY_MS);
+const afterNoReply = [...nr.sent];
+nr.clock += SYNC_THROTTLE_MS;
+nrSyncer.messageSent('thread-a');
+await advance(30_000);
+nrSyncer.request('timer');
+await flush();
+await advance(SYNC_NO_REPLY_MS);
+const noReplyAfterNewerSync = [...nr.sent];
+nr.clock += SYNC_THROTTLE_MS;
+let release;
+nr.hold = new Promise((r) => (release = r));
+nrSyncer.request('timer');
+nr.clock += SYNC_THROTTLE_MS;
+const whileInFlight = nrSyncer.request('timer');
+release({ ok: true });
+nr.hold = null;
+await flush();
+
 const cases = [
+  ['no-reply: waits 3 min per sent message', noReplyMs, SYNC_NO_REPLY_MS],
+  ['no-reply: fires inside the throttle (last sync was before the send); a reply cancels its thread', afterNoReply, ['launch', 'no-reply']],
+  ['no-reply: skipped when a sync already ran after the send', noReplyAfterNewerSync, ['launch', 'no-reply', 'timer']],
+  ['a sync never starts while one is in flight', [whileInFlight, nr.sent.slice(-1)[0]], [false, 'timer']],
+  ['skips and cancellations are logged', nr.logs.filter((l) => /cancelled|skipped/.test(l)), ['reply in thread-b, no-reply check cancelled', 'no-reply skipped (throttled)', 'timer skipped (one in flight)']],
   ['payload fields', Object.keys(payload), ['type', 'reason', 'since', 'knownReplyIds']],
   ['payload: type and reason', [payload.type, payload.reason], ['sync', 'launch']],
   ['payload: since is 14 days ago', payload.since, new Date(now - SYNC_WINDOW_MS).toISOString()],
