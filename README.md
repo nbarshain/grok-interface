@@ -109,7 +109,7 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 | File | Purpose |
 | --- | --- |
 | `store.json` | Threads and messages |
-| `todos.json` | To-dos, as `{ "updated_at": "...", "items": [...] }`; written on every change |
+| `todos.json` | To-dos, as `{ "updated_at": "...", "items": [...], "received": [...] }`; written on every change. `received` lists the `{ id, at }` of bot to-dos from the last 30 days, kept even after you delete one |
 | `config.json` | `{ "webhookUrl": "...", "webhookKey": "..." }`, edited with the gear button |
 | `window-state.json` | Window position and size, and whether it was maximized or full screen; saved half a second after a move or resize and on close. Saved bounds whose center isn't on a connected display (a monitor unplugged) open at the default 1280×860 centered on the main display instead |
 | `inbox/` | Incoming bot replies, one JSON file each |
@@ -127,7 +127,8 @@ The To-dos tab is a list in sections Unsorted, Urgent, Medium and Later, then a 
 - A flag shows when an open to-do is overdue, due today or due tomorrow.
 - Chats has an Urgent column on the right with the same Urgent list, its n/3 count and red overflow. Rows can be checked off and their priority changed there; clicking a row opens it in the To-dos tab. It collapses like the Not addressed column, and stays collapsed across restarts. The Chats columns are listed in `CHATS_PANELS` in `renderer/src/data/tabs.ts`.
 - Any chat message can become a to-do: the To-do button on hover, Add to to-dos in its right-click menu, or Cmd+Shift+T on the focused or hovered message. It goes to Unsorted titled with the message's first line (up to about 80 characters), with `source: "noah"` and a link `{ threadId, messageId }` back to it. Such to-dos show Open chat, which switches to Chats, opens the thread and scrolls to and highlights the message.
-- A to-do has `id`, `title`, `description?`, `priority` (`unsorted`, `urgent`, `medium` or `later`), `due?` (`YYYY-MM-DD`), `created_at`, `updated_at`, `done_at` (null while open), and for later use `source?` (`noah` or a bot name), `why?` and `links?` (`{ label, url }` or `{ label?, threadId, messageId? }`). The logic is in `renderer/src/data/todos.ts`; each section is a `TodoSection` that can be shown on its own.
+- Bots can add to-dos through the inbox; they appear live in their section (see [Adding to-dos](#adding-to-dos-inbox)).
+- A to-do has `id`, `title`, `description?`, `priority` (`unsorted`, `urgent`, `medium` or `later`), `due?` (`YYYY-MM-DD`), `created_at`, `updated_at`, `done_at` (null while open), `source?` (`noah` or a bot name, shown as a badge for bots), `why?` (shown under the title) and `links?` (`{ label, url }` or `{ label?, threadId, messageId? }`). The logic is in `renderer/src/data/todos.ts`; each section is a `TodoSection` that can be shown on its own.
 
 ## Markdown drawer
 
@@ -222,7 +223,8 @@ A reply Chief of Staff fails to write into `inbox/` (Mac asleep or offline, or a
   "type": "sync",
   "reason": "launch",
   "since": "2026-11-25T19:30:23.939Z",
-  "knownReplyIds": ["fake-reply-0002", "fake-reply-0003"]
+  "knownReplyIds": ["fake-reply-0002", "fake-reply-0003"],
+  "knownTodoIds": ["fake-todo-0001"]
 }
 ```
 
@@ -234,9 +236,42 @@ A reply Chief of Staff fails to write into `inbox/` (Mac asleep or offline, or a
   - `"timer"`: every 15 min while the app runs.
 - `since`: 14 days ago, as ISO 8601 UTC.
 - `knownReplyIds`: the `id` (the inbox JSON's `id` field, not the file name) of every Chief of Staff reply in `store.json` created since `since`. CoS should resend each reply from that window whose `id` isn't listed, as a normal inbox file with the same `id` and original `created_at`.
+- `knownTodoIds`: the `id` of every bot to-do the app received since `since`, including ones Noah has since completed or deleted. Resend only to-dos whose `id` isn't listed.
 - At most one sync per 5 minutes, and never two at once. A `no-reply` sync skips the 5-minute limit when the last sync started before that message was sent. If the POST fails (for example still offline), it retries after 30 s, 1, 2 and 4 min, then waits for the next trigger.
 - For testing, `GROK_SYNC_THROTTLE_MS`, `GROK_SYNC_NO_REPLY_MS` and `GROK_SYNC_TIMER_MS` override the 5 min, 3 min and 15 min.
 - An inbox file whose `id` is already in the store is deleted and ignored: no duplicate message and no unread dot. Resending a reply the app already has is harmless.
+
+### Adding to-dos (inbox)
+
+A bot adds a to-do by writing an inbox file with `"kind": "todo"`, in the same folder and the same way as replies. Example (fake values):
+
+```json
+{
+  "kind": "todo",
+  "id": "fake-todo-0001",
+  "title": "Fake: renew the demo domain before it lapses",
+  "priority": "urgent",
+  "why": "Fake reason: the sample domain expires Friday",
+  "description": "Fake notes: use the shared sample account.",
+  "due": "2026-12-12",
+  "from": "Chief of Staff",
+  "thread_id": "t1796245573077",
+  "links": [
+    { "label": "Fake registrar page", "url": "https://example.com/fake-registrar/renew" },
+    { "threadId": "t1796245573077", "messageId": "m1796245600000" }
+  ],
+  "created_at": "2026-12-10T17:30:00Z"
+}
+```
+
+- `id` (required): dedupe key. A to-do whose `id` the app has already received (in the last 30 days) is skipped, even if Noah has completed or deleted it.
+- `title` (required): non-empty text.
+- `priority`: `unsorted`, `urgent`, `medium` or `later`; default `unsorted`. Urgent to-dos also show in the Urgent column and count toward its limit of 3.
+- `why`: one line shown under the title in muted text. `description`: the to-do's notes. `due`: `YYYY-MM-DD`.
+- `from`: the bot's name, shown as a badge on the to-do (default `Bot`).
+- `links`: `{ label, url }` (an `http(s)` URL, opened in the browser) or `{ threadId, messageId? }` (shown as Open chat). `thread_id` is a shortcut for a thread link.
+- `created_at`: ISO 8601; defaults to when it arrived.
+- An invalid `priority` or `due`, a missing `id` or `title`, or a badly shaped field moves the file to `inbox/rejected/`. A to-do never shows in a chat thread; one with a `thread_id` counts as a reply there for the `no-reply` sync.
 
 ## Draft cards (Slack and other outgoing messages)
 

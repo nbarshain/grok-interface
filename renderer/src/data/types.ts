@@ -100,6 +100,7 @@ export interface GrokApi {
   saveState: (data: StoredState) => Promise<void>;
   loadTodos: () => Promise<unknown>;
   saveTodos: (items: Todo[]) => Promise<void>;
+  onTodosUpdate: (callback: (items: unknown) => void) => () => void;
   deleteThread: (threadId: string) => Promise<{ ok: boolean }>;
   getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;

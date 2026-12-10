@@ -19,6 +19,7 @@ interface TodoRowProps {
 export function TodoRow({ todo, actions, selected, expanded, overLimit, onSelect, onToggleExpand, onOpenChat }: TodoRowProps) {
   const done = !!todo.done_at;
   const flag = dueFlag(todo, new Date());
+  const urlLinks = (todo.links ?? []).filter((l): l is { label: string; url: string } => 'url' in l && typeof l.url === 'string');
   const className = ['todo-row', selected && 'selected', expanded && 'expanded', overLimit && 'over-limit', done && 'done'].filter(Boolean).join(' ');
   return (
     <div
@@ -41,7 +42,20 @@ export function TodoRow({ todo, actions, selected, expanded, overLimit, onSelect
           onClick={(e) => e.stopPropagation()}
           onChange={(e) => actions.setDone(todo.id, e.target.checked)}
         />
-        <span className="todo-title">{todo.title}</span>
+        <span className="todo-text">
+          <span className="todo-title">{todo.title}</span>
+          {todo.why && <span className="todo-why">{todo.why}</span>}
+          {urlLinks.length > 0 && (
+            <span className="todo-links">
+              {urlLinks.map((l) => (
+                <a key={l.url} href={l.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                  {l.label}
+                </a>
+              ))}
+            </span>
+          )}
+        </span>
+        {todo.source && todo.source !== 'noah' && <span className="todo-source">{todo.source}</span>}
         {onOpenChat && threadLink(todo) && (
           <button
             type="button"

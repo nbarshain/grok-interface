@@ -48,6 +48,14 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} fileName @param {string} text main only writes files opened with readMarkdown */
   saveMarkdown: (fileName, text) => ipcRenderer.invoke('save-markdown', fileName, text),
 
+  /** @param {(items: object[]) => void} callback bot to-dos main just added from the inbox */
+  onTodosUpdate: (callback) => {
+    /** @param {unknown} _event @param {object[]} items */
+    const listener = (_event, items) => callback(items);
+    ipcRenderer.on('todos-update', listener);
+    return () => ipcRenderer.removeListener('todos-update', listener);
+  },
+
   /** @param {(update: object) => void} callback */
   onInboxUpdate: (callback) => {
     /** @param {unknown} _event @param {object} update */

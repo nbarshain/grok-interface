@@ -1,13 +1,31 @@
 // Run: node scripts/check-inbox.mjs
 import { createRequire } from 'node:module';
 
-const { replyTitle, validateReply } = createRequire(import.meta.url)('../electron/inbox.js');
+const { mergeInboxTodos, replyTitle, validateReply } = createRequire(import.meta.url)('../electron/inbox.js');
 
 const reply = (extra = {}) => ({ id: 'fake-r1', thread_id: 't1', kind: 'chat', text: 'Fake text.', created_at: '2026-12-10T04:00:00Z', ...extra });
 const custom = { title: 'My custom name', named: true };
 const fresh = { title: 'New discussion' };
 
+const todo = (extra = {}) => ({ kind: 'todo', id: 'fake-todo-1', title: 'Fake: renew the demo domain', created_at: '2026-12-10T04:00:00Z', ...extra });
+const now = new Date('2026-12-10T12:00:00Z');
+const full = todo({ priority: 'urgent', why: 'Fake: expires Friday', description: 'Fake notes', due: '2026-12-12', from: 'Chief of Staff', thread_id: 't1', links: [{ label: 'Fake ticket', url: 'https://example.com/fake-ticket/1' }, { threadId: 't2', messageId: 'm2' }] });
+const merged = mergeInboxTodos({ items: [{ id: 'existing' }], received: [{ id: 'deleted-earlier', at: '2026-12-01T00:00:00Z' }, { id: 'ancient', at: '2026-10-01T00:00:00Z' }] }, [full, todo({ id: 'existing' }), todo({ id: 'deleted-earlier' }), todo({ id: 'fake-todo-2' }), todo({ id: 'fake-todo-2', title: 'again' })], now);
+
 const cases = [
+  ['to-do: minimal valid', validateReply(todo()), null],
+  ['to-do: all fields valid', validateReply(full), null],
+  ['to-do: no thread_id or text needed', validateReply(todo({ thread_id: undefined, text: undefined })), null],
+  ['to-do: bad priority rejected', [validateReply(todo({ priority: 'high' })), validateReply(todo({ priority: 1 }))], ['invalid priority "high"', 'invalid priority 1']],
+  ['to-do: bad due rejected', [validateReply(todo({ due: '12/12/2026' })), validateReply(todo({ due: '2026-02-30' })), validateReply(todo({ due: '2026-12-12T10:00' }))], ['invalid due "12/12/2026" (YYYY-MM-DD)', 'invalid due "2026-02-30" (YYYY-MM-DD)', 'invalid due "2026-12-12T10:00" (YYYY-MM-DD)']],
+  ['to-do: missing id, title or created_at rejected', [validateReply(todo({ id: '' })), validateReply(todo({ title: '  ' })), validateReply(todo({ created_at: 'soon' }))], ['missing id', 'missing title', 'invalid created_at']],
+  ['to-do: bad links rejected', [validateReply(todo({ links: [{ url: 'https://example.com' }] })), validateReply(todo({ links: [{ label: 'x', url: 'javascript:alert(1)' }] })), validateReply(todo({ links: 'x' })), validateReply(todo({ links: [{ messageId: 'm' }] }))].every((r) => r?.startsWith('links must')), true],
+  ['to-do: why/from must be strings', [validateReply(todo({ why: 5 })), validateReply(todo({ from: ['x'] }))], ['why must be a string', 'from must be a string']],
+  ['merge: new ids added; existing, earlier-received (deleted) and in-batch duplicate ids skipped', [merged.added.map((t) => t.id), merged.duplicates], [['fake-todo-1', 'fake-todo-2'], ['existing', 'deleted-earlier', 'fake-todo-2']]],
+  ['merge: from -> source, thread_id -> thread link, fields kept', merged.added[0], { id: 'fake-todo-1', title: 'Fake: renew the demo domain', priority: 'urgent', description: 'Fake notes', due: '2026-12-12', created_at: '2026-12-10T04:00:00.000Z', updated_at: now.toISOString(), done_at: null, source: 'Chief of Staff', why: 'Fake: expires Friday', links: [{ label: 'Fake ticket', url: 'https://example.com/fake-ticket/1' }, { threadId: 't2', messageId: 'm2' }, { threadId: 't1' }] }],
+  ['merge: defaults are unsorted and source Bot', (({ priority, source, links }) => [priority, source, links])(merged.added[1]), ['unsorted', 'Bot', undefined]],
+  ['merge: received remembers new ids, drops ones past 30 days', merged.todos.received.map((r) => r.id), ['deleted-earlier', 'fake-todo-1', 'fake-todo-2']],
+  ['merge: items appended', merged.todos.items.map((t) => t.id), ['existing', 'fake-todo-1', 'fake-todo-2']],
   ['valid reply passes', validateReply(reply()), null],
   ['rename: true / false are valid', [validateReply(reply({ rename: true, title: 'X' })), validateReply(reply({ rename: false }))], [null, null]],
   ['rename must be a boolean', [validateReply(reply({ rename: 'yes' })), validateReply(reply({ rename: 1 }))], ['rename must be a boolean', 'rename must be a boolean']],

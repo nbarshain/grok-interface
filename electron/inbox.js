@@ -1,13 +1,18 @@
 const KINDS = ['fyi', 'decision', 'chat'];
 const DEFAULT_THREAD_TITLES = ['New discussion', 'New thread'];
+const TODO_PRIORITIES = ['unsorted', 'urgent', 'medium', 'later'];
+/** Received bot to-do ids are remembered this long, past the 14-day sync window, so resends are recognized. */
+const RECEIVED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+
+const nonEmpty = (/** @type {unknown} */ v) => typeof v === 'string' && v.trim() !== '';
 
 /**
  * @param {any} r
  * @returns {string | null} reason the reply is invalid, or null if valid
  */
 function validateReply(r) {
-  const nonEmpty = (/** @type {unknown} */ v) => typeof v === 'string' && v.trim() !== '';
   if (!r || typeof r !== 'object') return 'not an object';
+  if (r.kind === 'todo') return validateTodo(r);
   if (!nonEmpty(r.id)) return 'missing id';
   if (!nonEmpty(r.thread_id)) return 'missing thread_id';
   if (!KINDS.includes(r.kind)) return `invalid kind ${JSON.stringify(r.kind)}`;
@@ -20,6 +25,93 @@ function validateReply(r) {
   if (r.title !== undefined && typeof r.title !== 'string') return 'title must be a string';
   if (r.rename !== undefined && typeof r.rename !== 'boolean') return 'rename must be a boolean';
   return null;
+}
+
+/**
+ * A bot to-do: `kind: "todo"` in the inbox, deduped by id like replies.
+ * @param {any} r
+ * @returns {string | null}
+ */
+function validateTodo(r) {
+  if (!nonEmpty(r.id)) return 'missing id';
+  if (!nonEmpty(r.title)) return 'missing title';
+  if (!nonEmpty(r.created_at) || Number.isNaN(Date.parse(r.created_at))) return 'invalid created_at';
+  if (r.priority !== undefined && !TODO_PRIORITIES.includes(r.priority)) return `invalid priority ${JSON.stringify(r.priority)}`;
+  if (r.due !== undefined && !validDate(r.due)) return `invalid due ${JSON.stringify(r.due)} (YYYY-MM-DD)`;
+  for (const key of ['why', 'description', 'from', 'thread_id']) {
+    if (r[key] !== undefined && typeof r[key] !== 'string') return `${key} must be a string`;
+  }
+  if (r.links !== undefined && (!Array.isArray(r.links) || !r.links.every(validLink))) {
+    return 'links must be an array of { label, url } or { threadId, messageId? }';
+  }
+  return null;
+}
+
+/** @param {unknown} v */
+function validDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  return new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+}
+
+/** @param {any} l */
+function validLink(l) {
+  if (!l || typeof l !== 'object') return false;
+  if (l.label !== undefined && typeof l.label !== 'string') return false;
+  if ('url' in l) return nonEmpty(l.label) && typeof l.url === 'string' && /^https?:\/\//.test(l.url);
+  return nonEmpty(l.threadId) && (l.messageId === undefined || nonEmpty(l.messageId));
+}
+
+/**
+ * A validated inbox to-do in the list's shape (renderer/src/data/todos.ts); `from` becomes `source`, and
+ * `thread_id` a thread link unless `links` already has one to that thread.
+ * @param {any} r
+ * @param {Date} now
+ */
+function inboxTodo(r, now) {
+  const links = [...(r.links ?? [])];
+  if (nonEmpty(r.thread_id) && !links.some((l) => l.threadId === r.thread_id)) links.push({ threadId: r.thread_id });
+  return {
+    id: r.id,
+    title: r.title.trim(),
+    priority: r.priority ?? 'unsorted',
+    ...(nonEmpty(r.description) ? { description: r.description.trim() } : {}),
+    ...(r.due ? { due: r.due } : {}),
+    created_at: new Date(r.created_at).toISOString(),
+    updated_at: now.toISOString(),
+    done_at: null,
+    source: nonEmpty(r.from) ? r.from.trim() : 'Bot',
+    ...(nonEmpty(r.why) ? { why: r.why.trim() } : {}),
+    ...(links.length ? { links } : {}),
+  };
+}
+
+/**
+ * Adds inbox to-dos whose id is new: not in the list, not received before (even if since deleted), not earlier
+ * in this batch. `received` remembers bot to-do ids for RECEIVED_KEEP_MS.
+ * @param {{ items: any[], received: { id: string, at: string }[] }} todos
+ * @param {any[]} replies validated `kind: "todo"` inbox files
+ * @param {Date} now
+ */
+function mergeInboxTodos(todos, replies, now) {
+  const seen = new Set([...todos.items.map((t) => t.id), ...todos.received.map((r) => r.id)]);
+  /** @type {any[]} */
+  const added = [];
+  /** @type {string[]} */
+  const duplicates = [];
+  for (const r of replies) {
+    if (seen.has(r.id)) {
+      duplicates.push(r.id);
+      continue;
+    }
+    seen.add(r.id);
+    added.push(inboxTodo(r, now));
+  }
+  const keepAfter = now.getTime() - RECEIVED_KEEP_MS;
+  const received = [
+    ...todos.received.filter((r) => Date.parse(r.at) >= keepAfter),
+    ...added.map((t) => ({ id: t.id, at: now.toISOString() })),
+  ];
+  return { todos: { items: [...todos.items, ...added], received }, added, duplicates };
 }
 
 /**
@@ -37,4 +129,4 @@ function replyTitle(thread, reply) {
   return reply.title && !thread.named && DEFAULT_THREAD_TITLES.includes(thread.title) ? reply.title : null;
 }
 
-module.exports = { replyTitle, validateReply };
+module.exports = { mergeInboxTodos, replyTitle, validateReply };

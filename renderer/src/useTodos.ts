@@ -26,6 +26,15 @@ export function useTodos(): [Todo[], TodoActions] {
     window.grok.loadTodos().then((data) => done(parseTodos(data)), () => done([]));
   }, []);
 
+  useEffect(
+    () =>
+      window.grok?.onTodosUpdate?.((data) => {
+        const items = parseTodos(data);
+        setTodos((prev) => [...prev, ...items.filter((t) => !prev.some((p) => p.id === t.id))]);
+      }),
+    [],
+  );
+
   // Saved on every change, so nothing is lost if the app quits right after an edit; the file is small.
   useEffect(() => {
     if (loadedRef.current) window.grok?.saveTodos?.(todos).catch((err) => console.error('[Renderer] Failed to save to-dos:', err));
