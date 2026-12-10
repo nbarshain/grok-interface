@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ThreadList } from './components/ThreadList';
 import { orderThreads } from './data/orderThreads';
 import { ThreadView } from './components/ThreadView';
@@ -6,7 +6,9 @@ import { SettingsPanel } from './components/SettingsPanel';
 import { MarkdownDrawer } from './components/MarkdownDrawer';
 import { loadLastFile, saveLastFile, type MarkdownDoc } from './data/markdownDrawer';
 import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
-import { loadTab, saveTab, TABS, tabForKey, type TabId } from './data/tabs';
+import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
+import { threadLink, todoFromMessage, type Todo } from './data/todos';
+import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
 import { useTodos } from './useTodos';
@@ -165,6 +167,31 @@ export function App() {
     setJump((prev) => ({ messageId, seq: (prev?.seq ?? 0) + 1 }));
   };
 
+  const handleAddTodo = useStableCallback((message: Message) => {
+    todoActions.insert(todoFromMessage(message, new Date()));
+    showToast('Added to Unsorted');
+  });
+
+  // Cmd+Shift+T: the message holding focus, else the one under the mouse (hidden tabs have neither).
+  const addTodoFromActiveMessage = useStableCallback(() => {
+    const el = document.activeElement?.closest('.message[data-message-id]') ?? document.querySelector('.message[data-message-id]:hover');
+    const message = el && state.messages.find((m) => m.id === el.getAttribute('data-message-id'));
+    if (message) handleAddTodo(message);
+  });
+
+  const openTodo = (id: string) => {
+    selectTab('todos');
+    setRevealTodo((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
+  };
+
+  const openTodoChat = useStableCallback((todo: Todo) => {
+    const link = threadLink(todo);
+    if (!link || !state.threads.some((t) => t.id === link.threadId)) return showToast('That chat no longer exists');
+    selectTab('chats');
+    if (link.messageId) handleOpenResult(link.threadId, link.messageId);
+    else handleSelectThread(link.threadId);
+  });
+
   const handleSetUnread = (threadId: string, unread: boolean) => {
     setState((prev) => setThreadUnread(prev, threadId, unread));
   };
@@ -181,6 +208,14 @@ export function App() {
 
   const [tab, setTab] = useState<TabId>(loadTab);
   const [todos, todoActions] = useTodos();
+  const [toast, setToast] = useState<{ text: string; seq: number } | null>(null);
+  const showToast = (text: string) => setToast((prev) => ({ text, seq: (prev?.seq ?? 0) + 1 }));
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+  const [revealTodo, setRevealTodo] = useState<{ id: string; seq: number } | null>(null);
   const selectTab = (id: TabId) => {
     setTab(id);
     saveTab(id);
@@ -224,11 +259,12 @@ export function App() {
       e.stopPropagation();
       if (shortcut === 'new-thread') handleNewThread();
       else if (shortcut === 'paste-new-thread') void handlePasteNewThread();
+      else if (shortcut === 'message-to-todo') addTodoFromActiveMessage();
       else void openLastFile();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [handleNewThread, handlePasteNewThread, openLastFile]);
+  }, [handleNewThread, handlePasteNewThread, addTodoFromActiveMessage, openLastFile]);
 
   const handleForkThread = useStableCallback((messageId: string) => {
     const fork = forkThread(state, messageId, Date.now());
@@ -459,8 +495,8 @@ export function App() {
 
   if (!loaded) return <div className="app" />;
 
-  const chats = (
-    <>
+  const chatPanels: Record<ChatsPanelId, ReactNode> = {
+    threads: (
       <ThreadList
         threads={state.threads}
         selectedThreadId={state.selectedThreadId}
@@ -479,6 +515,8 @@ export function App() {
         messages={state.messages}
         onOpenResult={handleOpenResult}
       />
+    ),
+    thread: (
       <ThreadView
         thread={selectedThread}
         messages={selectedMessages}
@@ -500,7 +538,16 @@ export function App() {
         onForkThread={handleForkThread}
         onOpenThread={handleSelectThread}
         jumpTo={jump}
+        onAddTodo={handleAddTodo}
       />
+    ),
+    urgent: <UrgentColumn todos={todos} actions={todoActions} onOpenTodo={openTodo} />,
+  };
+  const chats = (
+    <>
+      {CHATS_PANELS.map((id) => (
+        <Fragment key={id}>{chatPanels[id]}</Fragment>
+      ))}
       {drawer && (
         <MarkdownDrawer
           key={drawer.id}
@@ -514,7 +561,7 @@ export function App() {
       )}
     </>
   );
-  const views: Record<TabId, ReactNode> = { todos: <TodosView todos={todos} actions={todoActions} />, chats };
+  const views: Record<TabId, ReactNode> = { todos: <TodosView todos={todos} actions={todoActions} reveal={revealTodo} onOpenChat={openTodoChat} />, chats };
 
   // Inactive panels stay mounted (hidden), so Chats keeps its scroll, composer and drawer while away.
   return (
@@ -526,6 +573,11 @@ export function App() {
         </div>
       ))}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
+      {toast && (
+        <div key={toast.seq} className="toast" role="status">
+          {toast.text}
+        </div>
+      )}
     </div>
   );
 }

@@ -1622,7 +1622,7 @@ body {
   background: var(--bg-hover);
 }
 
-.reply-btn + .flag-btn {
+.reply-btn + .reply-btn {
   margin-left: 0;
 }
 
@@ -2728,4 +2728,94 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
   line-height: 1.55;
+}
+
+.urgent-panel {
+  width: 280px;
+  border-right: none;
+  border-left: 1px solid var(--border);
+}
+
+.urgent-panel.collapsed {
+  width: 44px;
+}
+
+.urgent-panel .na-toggle svg {
+  transform: scaleX(-1);
+}
+
+.urgent-panel.collapsed .na-toggle svg {
+  transform: none;
+}
+
+.urgent-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.urgent-count.over {
+  color: var(--danger);
+}
+
+.urgent-panel .todo-section {
+  margin: 0;
+  padding: 0;
+}
+
+.urgent-panel .todo-row-main {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+/* Narrow column: the title gets its own line, badges and chip wrap below it. */
+.urgent-panel .todo-title {
+  flex-basis: calc(100% - 30px);
+}
+
+.urgent-panel .todo-chip {
+  margin-left: auto;
+}
+
+.urgent-panel .todo-row[draggable='true'] .todo-row-main {
+  cursor: pointer;
+}
+
+.todo-open-chat {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--link-on-bot);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.todo-open-chat:hover {
+  text-decoration: underline;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 13px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  animation: toast-in 0.15s ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
 }

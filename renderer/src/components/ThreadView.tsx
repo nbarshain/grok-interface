@@ -21,6 +21,7 @@ import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsRe
 
 const NEAR_BOTTOM_PX = 80;
 const FLASH_MS = 1600;
+const MOD_SHIFT = navigator.platform.startsWith('Mac') ? '⌘⇧' : 'Ctrl+Shift+';
 const FIND_HIGHLIGHTS = { match: 'thread-find-match', current: 'thread-find-current' };
 const FIND_OPTIONS: FindOptions = { matchCase: false, wholeWord: false, regex: false };
 /** Message bodies (and fork copies), not the author, time, buttons or quote chips around them. */
@@ -51,6 +52,7 @@ interface ThreadViewProps {
   onActivate: () => void;
   /** Starts a new thread with the history up to and including this message. */
   onForkThread: (messageId: string) => void;
+  onAddTodo: (message: Message) => void;
   onOpenThread: (threadId: string) => void;
   /** A search result to scroll to and flash; seq changes on every click, even on the same message. */
   jumpTo: { messageId: string; seq: number } | null;
@@ -75,12 +77,14 @@ export function ThreadView({
   onOpenMarkdown,
   onActivate,
   onForkThread,
+  onAddTodo,
   onOpenThread,
   jumpTo: jumpRequest,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
   const listRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
+  const jumpedAtRef = useRef(0);
   const forceScrollRef = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showJump, setShowJump] = useState(false);
@@ -120,7 +124,9 @@ export function ThreadView({
   useEffect(() => {
     const list = listRef.current;
     if (!list) return;
-    const observer = new ResizeObserver(() => nearBottomRef.current && scrollToBottom());
+    // Not right after a jump: its smooth scroll still reads as near the bottom, and the list resizes when the
+    // Chats tab is shown for an Open chat, so re-pinning would undo it.
+    const observer = new ResizeObserver(() => nearBottomRef.current && Date.now() - jumpedAtRef.current > FLASH_MS && scrollToBottom());
     observer.observe(list);
     return () => observer.disconnect();
   }, [threadId]);
@@ -158,6 +164,7 @@ export function ThreadView({
   const jumpTo = useStableCallback((messageId: string) => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`);
     if (!el) return;
+    jumpedAtRef.current = Date.now();
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el.classList.remove('message-flash');
     void el.offsetWidth;
@@ -272,6 +279,7 @@ export function ThreadView({
                   onReply={startReply}
                   onJumpTo={jumpTo}
                   onFork={onForkThread}
+                  onAddTodo={onAddTodo}
                 />
               ))
             ) : fork ? null : (
@@ -477,6 +485,7 @@ interface MessageItemProps {
   onReply: (message: Message) => void;
   onJumpTo: (messageId: string) => void;
   onFork: (messageId: string) => void;
+  onAddTodo: (message: Message) => void;
   showDelivered: boolean;
 }
 
@@ -502,7 +511,7 @@ const ForkedMessageItem = memo(function ForkedMessageItem({ message, threadId, o
 });
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork, onAddTodo }: MessageItemProps) {
   const [menu, setMenu] = useState<{ at: MenuPosition; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -512,6 +521,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
     { label: 'Reply', onSelect: () => onReply(message) },
     ...(isBot ? [{ label: flagLabel, onSelect: toggleFlag }] : []),
     { label: 'Fork thread', onSelect: () => onFork(message.id) },
+    { label: 'Add to to-dos', onSelect: () => onAddTodo(message) },
   ];
   const isDecision = message.kind === 'decision';
   const { drafts, rest } = useMemo(() => (isBot ? parseDrafts(message.text) : { drafts: [], rest: message.text }), [isBot, message.text]);
@@ -557,6 +567,9 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
             {flagLabel}
           </button>
         )}
+        <button type="button" className="reply-btn todo-btn" title={`Add to to-dos (${MOD_SHIFT}T)`} onClick={() => onAddTodo(message)}>
+          To-do
+        </button>
       </div>
       {menu && <ContextMenu at={menu.at} onClose={closeMenu} items={[...menu.copy, ...menuItems]} />}
       {message.replyTo && (

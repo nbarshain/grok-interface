@@ -4,6 +4,8 @@ import { newTodo, parseQuickAdd, parseTodos, updateTodo, type Priority, type Tod
 export interface TodoActions {
   /** Quick-add text, with optional !u / !m / !l tokens; returns false when there's nothing to add. */
   add: (text: string) => boolean;
+  /** Adds a ready-made to-do (e.g. from a chat message). */
+  insert: (todo: Todo) => void;
   setPriority: (id: string, priority: Priority) => void;
   setDone: (id: string, done: boolean) => void;
   edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due'>>) => void;
@@ -38,6 +40,7 @@ export function useTodos(): [Todo[], TodoActions] {
         setTodos((prev) => [...prev, newTodo(parsed.title, parsed.priority, new Date())]);
         return true;
       },
+      insert: (todo) => setTodos((prev) => [...prev, todo]),
       setPriority: (id, priority) => change(id, { priority }),
       setDone: (id, done) => change(id, { done_at: done ? new Date().toISOString() : null }),
       edit: (id, c) => change(id, c),

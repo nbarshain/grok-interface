@@ -1,5 +1,5 @@
 // Run: node scripts/check-todos.mjs
-import { dueFlag, groupTodos, isOverLimit, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, updateTodo } from '../renderer/src/data/todos.ts';
+import { dueFlag, groupTodos, isOverLimit, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
 const todo = (id, priority, min, extra = {}) => ({ id, title: `Fake ${id}`, priority, created_at: at(min), updated_at: at(min), done_at: null, ...extra });
@@ -34,6 +34,14 @@ const cases = [
   ['keys: 1/2/3 urgent/medium/later, 0 and U unsorted, others none', ['1', '2', '3', '0', 'u', 'U', '4', 'x'].map(priorityForKey), ['urgent', 'medium', 'later', 'unsorted', 'unsorted', 'unsorted', null, null]],
   ['update: only that item changes, updated_at set, nothing moves sections on its own', (() => { const next = updateTodo(list, 'u1', { title: 'Fake new' }, new Date(at(99))); const u1 = next.find((t) => t.id === 'u1'); return [u1.title, u1.updated_at, u1.priority, next.filter((t) => t !== list[next.indexOf(t)]).length]; })(), ['Fake new', at(99), 'urgent', 1]],
   ['load: file shape or array; bad entries dropped; unknown priority is Unsorted', ids(parseTodos({ items: [todo('a', 'urgent', 1), { title: 'no id' }, null, todo('b', 'someday', 2)] })).concat(parseTodos([todo('c', 'later', 1)]).map((t) => t.priority), parseTodos({ items: [todo('b', 'someday', 2)] })[0].priority), ['a', 'b', 'later', 'unsorted']],
+  ['message title: first non-empty line, trimmed', todoTitleFromText('\n\n  Fake: renew the demo domain  \nsecond line'), 'Fake: renew the demo domain'],
+  ['message title: markdown markers and code fences dropped', [todoTitleFromText('## **Fake** heading'), todoTitleFromText('- fake `item`'), todoTitleFromText('> fake quote'), todoTitleFromText('```slack\nFake draft text')], ['Fake heading', 'fake item', 'fake quote', 'Fake draft text']],
+  ['message title: long line cut at a word, about 80 chars, with …', (() => { const t = todoTitleFromText('Fake '.repeat(30)); return [t.length <= TODO_TITLE_MAX, t.endsWith('Fake…'), t.length > 60]; })(), [true, true, true]],
+  ['message title: a long single word is cut hard', todoTitleFromText('x'.repeat(200)).length, TODO_TITLE_MAX],
+  ['message title: exactly 80 chars is kept whole', todoTitleFromText('y'.repeat(80)), 'y'.repeat(80)],
+  ['from message: Unsorted, by noah, linked back to the message', (({ title, priority, source, links, done_at }) => ({ title, priority, source, links, done_at }))(todoFromMessage({ id: 'msg-1', threadId: 't-1', text: 'Fake: call the sample vendor\nmore', author: 'bot', from: 'Chief of Staff' }, now)), { title: 'Fake: call the sample vendor', priority: 'unsorted', source: 'noah', links: [{ threadId: 't-1', messageId: 'msg-1' }], done_at: null }],
+  ['from message: no text falls back to who sent it', [todoFromMessage({ id: 'm', threadId: 't', text: '```\n', author: 'bot', from: 'Chief of Staff' }, now).title, todoFromMessage({ id: 'm', threadId: 't', text: ' ', author: 'me' }, now).title], ['Message from Chief of Staff', 'My message']],
+  ['thread link: first thread ref, skipping url links; none without one', [threadLink({ links: [{ label: 'Doc', url: 'https://example.com/fake' }, { threadId: 't-9', messageId: 'm-9' }] }), threadLink({ links: [{ label: 'Doc', url: 'https://example.com/fake' }] }), threadLink({})], [{ threadId: 't-9', messageId: 'm-9' }, null, null]],
   ['load: junk is empty', [parseTodos(null), parseTodos('x'), parseTodos({})], [[], [], []]],
 ];
 

@@ -1,16 +1,31 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { groupTodos, PRIORITIES, priorityForKey, type Todo } from '../data/todos';
 import type { TodoActions } from '../useTodos';
 import { TodoSection } from './todos/TodoSection';
 
-const focusRow = (id: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.todo-row[data-todo-id="${CSS.escape(id)}"]`)?.focus());
+const focusRow = (id: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.todos-view .todo-row[data-todo-id="${CSS.escape(id)}"]`)?.focus());
 
-export function TodosView({ todos, actions }: { todos: Todo[]; actions: TodoActions }) {
+interface TodosViewProps {
+  todos: Todo[];
+  actions: TodoActions;
+  /** A row to select and scroll to; seq changes on every request. */
+  reveal: { id: string; seq: number } | null;
+  onOpenChat: (todo: Todo) => void;
+}
+
+export function TodosView({ todos, actions, reveal, onOpenChat }: TodosViewProps) {
   const [text, setText] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
   const groups = groupTodos(todos);
+
+  useEffect(() => {
+    if (!reveal) return;
+    setSelectedId(reveal.id);
+    requestAnimationFrame(() => document.querySelector(`.todos-view .todo-row[data-todo-id="${CSS.escape(reveal.id)}"]`)?.scrollIntoView({ block: 'center' }));
+    focusRow(reveal.id);
+  }, [reveal]);
   const visible = [...PRIORITIES.flatMap((p) => groups[p]), ...(doneOpen ? groups.done : [])];
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -43,6 +58,7 @@ export function TodosView({ todos, actions }: { todos: Todo[]; actions: TodoActi
 
   const sectionProps = {
     actions,
+    onOpenChat,
     selectedId,
     expandedId,
     onSelect: setSelectedId,

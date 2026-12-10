@@ -13,6 +13,11 @@ export const TABS: TabDef[] = [
   { id: 'chats', label: 'Chats', key: '2' },
 ];
 
+export type ChatsPanelId = 'threads' | 'thread' | 'urgent';
+
+/** Columns of the Chats tab, left to right. App supplies one element per id. */
+export const CHATS_PANELS: ChatsPanelId[] = ['threads', 'thread', 'urgent'];
+
 const TAB_KEY = 'grok-active-tab';
 const DEFAULT_TAB: TabId = 'chats';
 

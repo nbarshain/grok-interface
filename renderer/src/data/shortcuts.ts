@@ -1,14 +1,17 @@
-export type AppShortcut = 'new-thread' | 'paste-new-thread' | 'open-last-file' | 'close-file';
+export type AppShortcut = 'new-thread' | 'paste-new-thread' | 'message-to-todo' | 'open-last-file' | 'close-file';
 
 type Keys = { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
 
 /**
- * Cmd (Ctrl elsewhere) + T, Shift+V, [ or ]. Matched in the capture phase so Monaco's outdent/indent never sees
+ * Cmd (Ctrl elsewhere) + T, Shift+V, Shift+T, [ or ]. Matched in the capture phase so Monaco's outdent/indent never sees
  * [ and ], and the editors never paste as plain text on Shift+V.
  */
 export function appShortcut(e: Keys): AppShortcut | null {
   if (!(e.metaKey || e.ctrlKey) || e.altKey) return null;
-  if (e.shiftKey) return e.key.toLowerCase() === 'v' || e.code === 'KeyV' ? 'paste-new-thread' : null;
+  if (e.shiftKey) {
+    if (e.key.toLowerCase() === 'v' || e.code === 'KeyV') return 'paste-new-thread';
+    return e.key.toLowerCase() === 't' || e.code === 'KeyT' ? 'message-to-todo' : null;
+  }
   if (e.key.toLowerCase() === 't') return 'new-thread';
   if (e.key === '[' || e.code === 'BracketLeft') return 'open-last-file';
   if (e.key === ']' || e.code === 'BracketRight') return 'close-file';

@@ -106,3 +106,31 @@ export function parseTodos(data: unknown): Todo[] {
     .filter((t): t is Todo => !!t && typeof t === 'object' && typeof t.id === 'string' && typeof t.title === 'string')
     .map((t) => ({ ...t, priority: isPriority(t.priority) ? t.priority : 'unsorted', done_at: t.done_at ?? null }));
 }
+
+export const TODO_TITLE_MAX = 80;
+
+/** A message's first line of text as a to-do title: markdown markers dropped, cut at a word near TODO_TITLE_MAX. */
+export function todoTitleFromText(text: string): string {
+  const line =
+    text
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('```'))
+      .map((l) => l.replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim())
+      .find(Boolean) ?? '';
+  if (line.length <= TODO_TITLE_MAX) return line;
+  const cut = line.slice(0, TODO_TITLE_MAX - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > TODO_TITLE_MAX / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/** An Unsorted to-do from a chat message, linking back to it. */
+export function todoFromMessage(message: { id: string; threadId: string; text: string; author: string; from?: string }, now: Date): Todo {
+  const fallback = message.author === 'bot' ? `Message from ${message.from || 'Bot'}` : 'My message';
+  return { ...newTodo(todoTitleFromText(message.text) || fallback, 'unsorted', now), links: [{ threadId: message.threadId, messageId: message.id }] };
+}
+
+/** The first link back to a chat thread, if any. */
+export function threadLink(todo: Pick<Todo, 'links'>): { threadId: string; messageId?: string } | null {
+  const link = todo.links?.find((l): l is Extract<TodoLink, { threadId: string }> => 'threadId' in l && typeof l.threadId === 'string');
+  return link ? { threadId: link.threadId, messageId: link.messageId } : null;
+}

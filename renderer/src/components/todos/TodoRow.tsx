@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DUE_LABEL, dueFlag, PRIORITIES, PRIORITY_LABEL, type Todo } from '../../data/todos';
+import { DUE_LABEL, dueFlag, PRIORITIES, PRIORITY_LABEL, threadLink, type Todo } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
 
 export const TODO_DRAG_TYPE = 'application/x-grok-todo';
@@ -12,9 +12,11 @@ interface TodoRowProps {
   overLimit: boolean;
   onSelect: () => void;
   onToggleExpand: () => void;
+  /** Shown as "Open chat" on to-dos that link to a chat message. */
+  onOpenChat?: () => void;
 }
 
-export function TodoRow({ todo, actions, selected, expanded, overLimit, onSelect, onToggleExpand }: TodoRowProps) {
+export function TodoRow({ todo, actions, selected, expanded, overLimit, onSelect, onToggleExpand, onOpenChat }: TodoRowProps) {
   const done = !!todo.done_at;
   const flag = dueFlag(todo, new Date());
   const className = ['todo-row', selected && 'selected', expanded && 'expanded', overLimit && 'over-limit', done && 'done'].filter(Boolean).join(' ');
@@ -40,6 +42,18 @@ export function TodoRow({ todo, actions, selected, expanded, overLimit, onSelect
           onChange={(e) => actions.setDone(todo.id, e.target.checked)}
         />
         <span className="todo-title">{todo.title}</span>
+        {onOpenChat && threadLink(todo) && (
+          <button
+            type="button"
+            className="todo-open-chat"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenChat();
+            }}
+          >
+            Open chat
+          </button>
+        )}
         {flag && <span className={`todo-due-flag ${flag}`}>⚑ {DUE_LABEL[flag]}</span>}
         {overLimit && <span className="todo-over-note">over limit</span>}
         {!done && (
