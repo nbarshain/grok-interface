@@ -2303,7 +2303,7 @@ body {
 }
 
 .tab-panel:has(> .markdown-drawer) .thread-list {
-  flex-shrink: 0;
+  min-width: 180px;
 }
 
 .markdown-drawer-resize {

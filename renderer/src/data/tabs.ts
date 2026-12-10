@@ -15,7 +15,7 @@ export const TABS: TabDef[] = [
 
 export type ChatsPanelId = 'threads' | 'thread' | 'file' | 'urgent';
 
-/** Columns of the Chats tab, left to right. App supplies one element per id ('file' only while a file is open). */
+/** Columns of the Chats tab, left to right. App supplies one element per id; 'file' replaces 'urgent' while a file is open. */
 export const CHATS_PANELS: ChatsPanelId[] = ['threads', 'thread', 'file', 'urgent'];
 
 const TAB_KEY = 'grok-active-tab';

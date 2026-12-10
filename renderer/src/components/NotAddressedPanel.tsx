@@ -11,7 +11,6 @@ import {
   panelItems,
   savePanelCollapsed,
 } from '../data/notAddressedPanel';
-import { useSideColumn } from '../useSideColumn';
 import { ContextMenu, copyItems, menuPosition, type MenuItem, type MenuPosition } from './ContextMenu';
 
 interface NotAddressedPanelProps {
@@ -20,14 +19,12 @@ interface NotAddressedPanelProps {
   onJump: (messageId: string) => void;
   onReply: (message: Message) => void;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
-  /** Collapsed while the file panel is open, see useSideColumn. */
-  squeezed: boolean;
 }
 
 type Linger = 'addressed' | 'fading';
 
-export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNotAddressed, squeezed }: NotAddressedPanelProps) {
-  const [collapsed, toggle] = useSideColumn(loadPanelCollapsed, savePanelCollapsed, squeezed);
+export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNotAddressed }: NotAddressedPanelProps) {
+  const [collapsed, setCollapsed] = useState(loadPanelCollapsed);
   const [lingering, setLingering] = useState<Map<string, Linger>>(() => new Map());
   const [menu, setMenu] = useState<{ at: MenuPosition; message: Message; addressed: boolean; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -78,6 +75,11 @@ export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNo
   }, [threadId, flaggedKey]);
 
   useEffect(() => cancelAll, []);
+
+  const toggle = () => {
+    savePanelCollapsed(!collapsed);
+    setCollapsed(!collapsed);
+  };
 
   const items = panelItems(messages, threadId, flagged, new Set(lingering.keys()));
 

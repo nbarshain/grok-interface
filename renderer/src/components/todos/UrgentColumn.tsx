@@ -1,17 +1,18 @@
+import { useState } from 'react';
 import { groupTodos, URGENT_LIMIT, type Todo } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
 import { TodoSection } from './TodoSection';
-import { useSideColumn } from '../../useSideColumn';
 
 const COLLAPSED_KEY = 'grok-urgent-collapsed';
 
 /** The Urgent section as a collapsible column, styled like the Not addressed column. */
-const loadCollapsed = () => localStorage.getItem(COLLAPSED_KEY) === '1';
-const saveCollapsed = (collapsed: boolean) => (collapsed ? localStorage.setItem(COLLAPSED_KEY, '1') : localStorage.removeItem(COLLAPSED_KEY));
-
-/** `squeezed`: collapsed while the file panel is open, see useSideColumn. */
-export function UrgentColumn({ todos, actions, onOpenTodo, squeezed }: { todos: Todo[]; actions: TodoActions; onOpenTodo: (id: string) => void; squeezed: boolean }) {
-  const [collapsed, toggle] = useSideColumn(loadCollapsed, saveCollapsed, squeezed);
+export function UrgentColumn({ todos, actions, onOpenTodo }: { todos: Todo[]; actions: TodoActions; onOpenTodo: (id: string) => void }) {
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
+  const toggle = () => {
+    setCollapsed(!collapsed);
+    if (collapsed) localStorage.removeItem(COLLAPSED_KEY);
+    else localStorage.setItem(COLLAPSED_KEY, '1');
+  };
   const urgent = groupTodos(todos).urgent;
   const label = collapsed ? 'Show urgent to-dos' : 'Hide urgent to-dos';
   return (

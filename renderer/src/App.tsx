@@ -547,7 +547,6 @@ export function App() {
         onOpenThread={handleSelectThread}
         jumpTo={jump}
         onAddTodo={handleAddTodo}
-        fileOpen={!!drawer}
       />
     ),
     file: drawer && (
@@ -559,7 +558,8 @@ export function App() {
         onDiffFallback={handleDiffFallback}
       />
     ),
-    urgent: <UrgentColumn todos={todos} actions={todoActions} onOpenTodo={openTodo} squeezed={!!drawer} />,
+    // The open file takes the Urgent column's place; Urgent comes back when it closes.
+    urgent: !drawer && <UrgentColumn todos={todos} actions={todoActions} onOpenTodo={openTodo} />,
   };
   const chats = (
     <>
