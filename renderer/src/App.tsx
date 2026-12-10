@@ -1,11 +1,14 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ThreadList } from './components/ThreadList';
 import { orderThreads } from './data/orderThreads';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { MarkdownDrawer } from './components/MarkdownDrawer';
 import { loadLastFile, saveLastFile, type MarkdownDoc } from './data/markdownDrawer';
-import { appShortcut, pastedDraft } from './data/shortcuts';
+import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
+import { loadTab, saveTab, TABS, tabForKey, type TabId } from './data/tabs';
+import { TabRail } from './components/TabRail';
+import { TodosView } from './components/TodosView';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { decisionAnswerText } from './data/decisions';
@@ -175,7 +178,14 @@ export function App() {
     setState((prev) => ({ ...prev, threads: [...prev.threads, thread], selectedThreadId: thread.id }));
   };
 
+  const [tab, setTab] = useState<TabId>(loadTab);
+  const selectTab = (id: TabId) => {
+    setTab(id);
+    saveTab(id);
+  };
+
   const handleNewThread = useStableCallback((draft: string = '') => {
+    selectTab('chats');
     const id = `t${Date.now()}`;
     if (draft) setDraft(id, draft);
     openNewThread({ id, title: 'New discussion', createdAt: Date.now() });
@@ -192,12 +202,20 @@ export function App() {
     if ((drawer && !drawer.closing) || !last || !window.grok?.readMarkdown) return;
     const result = await window.grok.readMarkdown(last.fileName).catch(() => null);
     if (result?.code !== OPEN_RESULT.OK || typeof result.text !== 'string') return;
+    selectTab('chats');
     handleOpenMarkdown({ ...last, text: result.text, current: result.current, backupPath: result.backupPath });
   });
 
   // Capture phase, so these work from the composer and the drawer's editors too (Cmd+] is the drawer's own).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const tabDef = tabForKey(digitShortcut(e));
+      if (tabDef) {
+        e.preventDefault();
+        e.stopPropagation();
+        selectTab(tabDef.id);
+        return;
+      }
       const shortcut = appShortcut(e);
       if (!shortcut || shortcut === 'close-file') return;
       e.preventDefault();
@@ -439,8 +457,8 @@ export function App() {
 
   if (!loaded) return <div className="app" />;
 
-  return (
-    <div className="app">
+  const chats = (
+    <>
       <ThreadList
         threads={state.threads}
         selectedThreadId={state.selectedThreadId}
@@ -492,6 +510,19 @@ export function App() {
           onDiffFallback={handleDiffFallback}
         />
       )}
+    </>
+  );
+  const views: Record<TabId, ReactNode> = { todos: <TodosView />, chats };
+
+  // Inactive panels stay mounted (hidden), so Chats keeps its scroll, composer and drawer while away.
+  return (
+    <div className="app">
+      <TabRail tabs={TABS} active={tab} onSelect={selectTab} />
+      {TABS.map((t) => (
+        <div key={t.id} className="tab-panel" hidden={t.id !== tab}>
+          {views[t.id]}
+        </div>
+      ))}
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>
   );

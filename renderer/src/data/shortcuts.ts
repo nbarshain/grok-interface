@@ -20,3 +20,10 @@ export function pastedDraft(clipboard: string): string {
   const text = clipboard.trimEnd();
   return text ? `${text}\n` : '';
 }
+
+/** The digit of Cmd (Ctrl elsewhere) + 1–9, by code so it also works on layouts where digits need Shift. */
+export function digitShortcut(e: Keys): string | null {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return null;
+  const digit = /^Digit([1-9])$/.exec(e.code)?.[1] ?? (/^[1-9]$/.test(e.key) ? e.key : null);
+  return digit;
+}

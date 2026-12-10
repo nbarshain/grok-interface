@@ -1,5 +1,6 @@
 // Run: node scripts/check-shortcuts.mjs
-import { appShortcut, pastedDraft } from '../renderer/src/data/shortcuts.ts';
+import { appShortcut, digitShortcut, pastedDraft } from '../renderer/src/data/shortcuts.ts';
+import { parseTab, TABS, tabForKey } from '../renderer/src/data/tabs.ts';
 import { parseLastFile } from '../renderer/src/data/markdownDrawer.ts';
 
 const k = (key, mods = {}, code = '') => ({ key, code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mods });
@@ -20,6 +21,13 @@ const cases = [
   ['pasted draft: inner lines and leading text kept', pastedDraft('  line one\nline two\n'), '  line one\nline two\n'],
   ['pasted draft: empty or blank clipboard is no draft', [pastedDraft(''), pastedDraft(' \n ')], ['', '']],
   ['Cmd+K, Cmd+F and Cmd+S are not taken', [appShortcut(k('k', cmd)), appShortcut(k('f', cmd)), appShortcut(k('s', cmd))], [null, null, null]],
+  ['Cmd+1 / Cmd+2 pick To-dos / Chats', [tabForKey(digitShortcut(k('1', cmd, 'Digit1')))?.id, tabForKey(digitShortcut(k('2', ctrl, 'Digit2')))?.id], ['todos', 'chats']],
+  ['tab digit by code when the layout needs Shift for digits', digitShortcut(k('&', cmd, 'Digit1')), '1'],
+  ['plain 1, Cmd+Shift+1, Cmd+Alt+1 and Cmd+0 are not tab keys', [digitShortcut(k('1')), digitShortcut(k('!', { ...cmd, shiftKey: true }, 'Digit1')), digitShortcut(k('1', { ...cmd, altKey: true }, 'Digit1')), digitShortcut(k('0', cmd, 'Digit0'))], [null, null, null, null]],
+  ['Cmd+3 with no third tab does nothing', tabForKey(digitShortcut(k('3', cmd, 'Digit3'))), null],
+  ['Cmd+digits never match the other app shortcuts', ['1', '2'].map((d) => appShortcut(k(d, cmd, `Digit${d}`))), [null, null]],
+  ['tab keys are unique', new Set(TABS.map((t) => t.key)).size, TABS.length],
+  ['saved tab: first run and junk default to Chats; saved one is kept', [parseTab(null), parseTab('nope'), parseTab('todos'), parseTab('chats')], ['chats', 'chats', 'todos', 'chats']],
   ['last file: saved value round-trips', parseLastFile(JSON.stringify({ fileName: 'ticket-1-proposed-rewrite.md', threadId: 't1', extra: 1 })), { fileName: 'ticket-1-proposed-rewrite.md', threadId: 't1' }],
   ['last file: nothing or junk is none', [parseLastFile(null), parseLastFile('{oops'), parseLastFile('{"fileName":""}'), parseLastFile('"x"')], [null, null, null, null]],
 ];
