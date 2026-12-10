@@ -9,6 +9,11 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {object} data */
   saveState: (data) => ipcRenderer.invoke('save-state', data),
 
+  loadTodos: () => ipcRenderer.invoke('load-todos'),
+
+  /** @param {object[]} items */
+  saveTodos: (items) => ipcRenderer.invoke('save-todos', items),
+
   /** @param {string} threadId */
   deleteThread: (threadId) => ipcRenderer.invoke('delete-thread', threadId),
 

@@ -23,7 +23,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 - Right-click any link for "Copy link" (its URL). On a ticket or PR file name it copies the proposed file's absolute path. Right-clicking with text selected offers Copy, and text boxes get Cut, Copy and Paste. Message, panel and file-name menus keep their own items and add these on top.
 - The search box at the top of the sidebar (Cmd+K; Ctrl on other systems) searches message text, not linked files. While you type, results replace the thread list, grouped by thread, newest first, each a short snippet with the match highlighted; at most 50 are shown. Click one to open its thread, scroll to the message and flash it. Matching is case-insensitive substring, except that a ticket ID like `ROWS-4661` only matches that whole ID (not `ROWS-46610`). Esc clears the box, and Esc again leaves it. Copied history in forks isn't searched twice; the original thread's messages are
 - Cmd+F (Ctrl+F) opens a find bar at the top of the open thread that searches its message text, like a browser's: matches are highlighted in place, case-insensitive by default, with the current one in a stronger color and scrolled into view. The counter reads "3 of 12" or "No results". Enter / Shift+Enter or the arrows go to the next / previous match, wrapping at the ends; Cmd+F again selects the text. Esc or switching threads closes it and clears the highlights. Author names, times and buttons aren't searched. While the drawer's Markdown view or Monaco handles Cmd+F, they keep it
-- A narrow tab rail on the far left switches between To-dos (a placeholder for now) and Chats (everything else). Click a tab, or press Cmd+1 for To-dos and Cmd+2 for Chats. The last tab is remembered across restarts; first run opens Chats. Tabs are listed in `renderer/src/data/tabs.ts`.
+- A narrow tab rail on the far left switches between To-dos and Chats (everything else). Click a tab, or press Cmd+1 for To-dos and Cmd+2 for Chats. The last tab is remembered across restarts; first run opens Chats. Tabs are listed in `renderer/src/data/tabs.ts`.
 - Cmd+T (Ctrl+T) starts a new discussion and focuses its composer. Cmd+Shift+V does the same and puts the clipboard text in the composer (trailing whitespace trimmed) followed by a new line, with the caret on that line so you can type your question; it never sends, and with no text on the clipboard it's just Cmd+T. Cmd+[ reopens the last file you opened in the drawer, remembered across restarts; it does nothing if that file is already open, was never opened, or is gone. Cmd+] closes the drawer, saving first like Esc. All three work from the composer and from inside the drawer's editors, where they win over the diff editor's indent/outdent keys.
 - Right-click any message and pick "Fork thread" to start a new thread, "<title> (fork)", with the whole conversation up to and including that message. The copied messages show dimmed and read-only above a "Forked from <title>" divider whose title opens the original, which is left as it was. A fork is a new thread to Chief of Staff, so your first message there is sent with the copied history ahead of it (`Context: forked from the thread "…"; prior conversation:`, one `Noah:` or `Chief of Staff:` turn each, then `Noah's new message:`). Later messages are sent as usual. If that first send fails, the next send or the retry carries the history instead. Past 20,000 characters the oldest turns are left out, with a note saying how many
 - Messages you send (typed, or a clicked decision option) are POSTed to Chief of Staff; failed sends show "Not sent · Retry"
@@ -109,12 +109,23 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 | File | Purpose |
 | --- | --- |
 | `store.json` | Threads and messages |
+| `todos.json` | To-dos, as `{ "updated_at": "...", "items": [...] }`; written on every change |
 | `config.json` | `{ "webhookUrl": "...", "webhookKey": "..." }`, edited with the gear button |
 | `window-state.json` | Window position and size, and whether it was maximized or full screen; saved half a second after a move or resize and on close. Saved bounds whose center isn't on a connected display (a monitor unplugged) open at the default 1280×860 centered on the main display instead |
 | `inbox/` | Incoming bot replies, one JSON file each |
 | `inbox/rejected/` | Inbox files that failed validation |
 
 To reset threads and messages, quit the app and delete `store.json`; on first launch without it the app shows sample data. The webhook key is only stored in `config.json` (file mode 600). It is never logged or sent to the renderer.
+
+## To-dos
+
+The To-dos tab is a list in sections Unsorted, Urgent, Medium and Later, then a collapsed Done (N); each is oldest first.
+
+- The box at the top adds to Unsorted on Enter. `!u`/`!urgent`, `!m`/`!medium` or `!l`/`!later` as a word of its own sets the priority instead (the first one wins) and is removed from the title.
+- Urgent holds 3. Items past the third (the newest) show red with "over limit". Nothing ever changes section on its own.
+- Change priority with the chip on each row, by dragging a row to another section, or with 1, 2, 3 (Urgent, Medium, Later) and 0 or U (Unsorted) on the selected row. Arrow keys move the selection; Enter or a click expands a row to edit its title, description and due date, or delete it. The checkbox marks it done; uncheck it in Done to reopen.
+- A flag shows when an open to-do is overdue, due today or due tomorrow.
+- A to-do has `id`, `title`, `description?`, `priority` (`unsorted`, `urgent`, `medium` or `later`), `due?` (`YYYY-MM-DD`), `created_at`, `updated_at`, `done_at` (null while open), and for later use `source?` (`noah` or a bot name), `why?` and `links?` (`{ label, url }` or `{ label?, threadId, messageId? }`). The logic is in `renderer/src/data/todos.ts`; each section is a `TodoSection` that can be shown on its own.
 
 ## Markdown drawer
 

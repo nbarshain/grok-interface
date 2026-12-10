@@ -1,6 +1,7 @@
 import type { OpenDiffResult } from './diffFiles';
 import type { DraftAction, DraftEdit } from './messageDrafts';
 import type { FileState } from './fileExistence';
+import type { Todo } from './todos';
 
 export interface Thread {
   id: string;
@@ -97,6 +98,8 @@ export interface GrokApi {
   setBadge: (count: number) => void;
   loadState: () => Promise<StoredState | null>;
   saveState: (data: StoredState) => Promise<void>;
+  loadTodos: () => Promise<unknown>;
+  saveTodos: (items: Todo[]) => Promise<void>;
   deleteThread: (threadId: string) => Promise<{ ok: boolean }>;
   getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;

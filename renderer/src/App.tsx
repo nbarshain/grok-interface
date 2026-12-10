@@ -9,6 +9,7 @@ import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { loadTab, saveTab, TABS, tabForKey, type TabId } from './data/tabs';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
+import { useTodos } from './useTodos';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
 import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { decisionAnswerText } from './data/decisions';
@@ -179,6 +180,7 @@ export function App() {
   };
 
   const [tab, setTab] = useState<TabId>(loadTab);
+  const [todos, todoActions] = useTodos();
   const selectTab = (id: TabId) => {
     setTab(id);
     saveTab(id);
@@ -512,7 +514,7 @@ export function App() {
       )}
     </>
   );
-  const views: Record<TabId, ReactNode> = { todos: <TodosView />, chats };
+  const views: Record<TabId, ReactNode> = { todos: <TodosView todos={todos} actions={todoActions} />, chats };
 
   // Inactive panels stay mounted (hidden), so Chats keeps its scroll, composer and drawer while away.
   return (

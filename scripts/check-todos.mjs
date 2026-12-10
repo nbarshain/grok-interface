@@ -1,0 +1,47 @@
+// Run: node scripts/check-todos.mjs
+import { dueFlag, groupTodos, isOverLimit, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, updateTodo } from '../renderer/src/data/todos.ts';
+
+const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
+const todo = (id, priority, min, extra = {}) => ({ id, title: `Fake ${id}`, priority, created_at: at(min), updated_at: at(min), done_at: null, ...extra });
+const list = [
+  todo('u3', 'urgent', 30), todo('u1', 'urgent', 10), todo('m1', 'medium', 5), todo('u4', 'urgent', 40), todo('u2', 'urgent', 20),
+  todo('x1', 'unsorted', 50), todo('l1', 'later', 1), todo('d2', 'medium', 3, { done_at: at(60) }), todo('d1', 'urgent', 2, { done_at: at(61) }),
+  todo('bad', 'urgent', 0, { created_at: 'not a date' }),
+];
+const groups = groupTodos(list);
+const ids = (xs) => xs.map((t) => t.id);
+const now = new Date(2026, 11, 10, 15, 0);
+
+const cases = [
+  ['quick-add: plain text goes to Unsorted', parseQuickAdd('Fake call the vendor'), { title: 'Fake call the vendor', priority: 'unsorted' }],
+  ['quick-add: !u / !urgent', [parseQuickAdd('Fake fix login !u')?.priority, parseQuickAdd('!urgent Fake fix login')?.priority], ['urgent', 'urgent']],
+  ['quick-add: !m / !medium, !l / !later', [parseQuickAdd('a !m').priority, parseQuickAdd('a !medium').priority, parseQuickAdd('a !l').priority, parseQuickAdd('a !LATER').priority], ['medium', 'medium', 'later', 'later']],
+  ['quick-add: token removed from the middle, spaces collapsed', parseQuickAdd('Fake  review !m  the deck'), { title: 'Fake review the deck', priority: 'medium' }],
+  ['quick-add: first token wins; all tokens removed', parseQuickAdd('Fake task !l !u'), { title: 'Fake task', priority: 'later' }],
+  ['quick-add: tokens only inside words are text', parseQuickAdd('Fake wow!u and e!m'), { title: 'Fake wow!u and e!m', priority: 'unsorted' }],
+  ['quick-add: unknown token is text', parseQuickAdd('Fake !x thing'), { title: 'Fake !x thing', priority: 'unsorted' }],
+  ['quick-add: empty or token-only adds nothing', [parseQuickAdd(''), parseQuickAdd('   '), parseQuickAdd('!u')], [null, null, null]],
+  ['new to-do: open, from noah, created = updated', (({ priority, done_at, source, created_at, updated_at }) => [priority, done_at, source, created_at === updated_at])(newTodo('Fake', 'medium', now, 'id1')), ['medium', null, 'noah', true]],
+  ['sections: oldest first within each', [ids(groups.urgent), ids(groups.unsorted), ids(groups.medium), ids(groups.later)], [['u1', 'u2', 'u3', 'u4', 'bad'], ['x1'], ['m1'], ['l1']]],
+  ['sections: done items leave their section, oldest first', ids(groups.done), ['d1', 'd2']],
+  ['unreadable created_at sorts last', ids(groups.urgent).at(-1), 'bad'],
+  ['urgent holds 3: the 4th and later are over the limit', groups.urgent.map((t, i) => isOverLimit('urgent', i)), [false, false, false, true, true]],
+  ['other sections never overflow', [isOverLimit('medium', 9), isOverLimit('unsorted', 9), isOverLimit('later', 3)], [false, false, false]],
+  ['due: overdue, today, tomorrow', ['2026-12-09', '2026-11-01', '2026-12-10', '2026-12-11'].map((due) => dueFlag({ due, done_at: null }, now)), ['overdue', 'overdue', 'today', 'tomorrow']],
+  ['due: later, none, junk, or done have no flag', [dueFlag({ due: '2026-12-12', done_at: null }, now), dueFlag({ done_at: null }, now), dueFlag({ due: 'soon', done_at: null }, now), dueFlag({ due: '2026-12-01', done_at: at(1) }, now)], [null, null, null, null]],
+  ['due: tomorrow across a month end', dueFlag({ due: '2027-01-01', done_at: null }, new Date(2026, 11, 31, 23, 30)), 'tomorrow'],
+  ['localDate is the local calendar day', localDate(new Date(2026, 0, 5, 23, 59)), '2026-01-05'],
+  ['keys: 1/2/3 urgent/medium/later, 0 and U unsorted, others none', ['1', '2', '3', '0', 'u', 'U', '4', 'x'].map(priorityForKey), ['urgent', 'medium', 'later', 'unsorted', 'unsorted', 'unsorted', null, null]],
+  ['update: only that item changes, updated_at set, nothing moves sections on its own', (() => { const next = updateTodo(list, 'u1', { title: 'Fake new' }, new Date(at(99))); const u1 = next.find((t) => t.id === 'u1'); return [u1.title, u1.updated_at, u1.priority, next.filter((t) => t !== list[next.indexOf(t)]).length]; })(), ['Fake new', at(99), 'urgent', 1]],
+  ['load: file shape or array; bad entries dropped; unknown priority is Unsorted', ids(parseTodos({ items: [todo('a', 'urgent', 1), { title: 'no id' }, null, todo('b', 'someday', 2)] })).concat(parseTodos([todo('c', 'later', 1)]).map((t) => t.priority), parseTodos({ items: [todo('b', 'someday', 2)] })[0].priority), ['a', 'b', 'later', 'unsorted']],
+  ['load: junk is empty', [parseTodos(null), parseTodos('x'), parseTodos({})], [[], [], []]],
+];
+
+let failures = 0;
+for (const [name, actual, expected] of cases) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(60)} → ${JSON.stringify(actual)}${ok ? '' : ` (expected ${JSON.stringify(expected)})`}`);
+}
+console.log(`\n${cases.length - failures}/${cases.length} passed`);
+process.exit(failures ? 1 : 0);

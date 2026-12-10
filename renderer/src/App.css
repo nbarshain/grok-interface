@@ -115,13 +115,253 @@ body {
 
 .todos-view {
   flex: 1;
+  min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px max(24px, calc((100% - 760px) / 2));
+  overflow-y: auto;
 }
 
-.todos-empty {
+.todo-quick-add {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.todo-quick-add:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.todo-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.todo-section {
+  border-radius: 8px;
+  padding: 4px;
+  margin: -4px;
+}
+
+.todo-section.dropping {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  outline: 1px dashed var(--accent);
+}
+
+.todo-section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.todo-section-count {
+  font-weight: 500;
   color: var(--text-muted);
+}
+
+.todo-section-count.over {
+  color: var(--danger);
+}
+
+.todo-done-toggle {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.todo-done-toggle:hover {
+  color: var(--text-primary);
+}
+
+.todo-section-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.todo-section-empty {
+  padding: 8px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.todo-row {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+}
+
+.todo-row:focus {
+  outline: none;
+}
+
+.todo-row.selected {
+  border-color: var(--accent);
+}
+
+.todo-row.over-limit {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, var(--bg-secondary));
+}
+
+.todo-row.over-limit .todo-title {
+  color: #ffb3b3;
+}
+
+.todo-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
+.todo-row[draggable='true'] .todo-row-main {
+  cursor: grab;
+}
+
+.todo-check {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.todo-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.todo-row.done .todo-title {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.todo-due-flag,
+.todo-over-note {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.todo-due-flag.today {
+  background: color-mix(in srgb, var(--warning) 22%, transparent);
+  color: var(--warning);
+}
+
+.todo-due-flag.tomorrow {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: #a8c7ff;
+}
+
+.todo-due-flag.overdue {
+  background: color-mix(in srgb, var(--danger) 24%, transparent);
+  color: var(--danger);
+}
+
+.todo-over-note {
+  background: var(--danger);
+  color: #fff;
+  font-weight: 600;
+}
+
+.todo-chip {
+  flex-shrink: 0;
+  appearance: none;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.todo-chip.priority-urgent {
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+  color: #ffb3b3;
+}
+
+.todo-chip.priority-medium {
+  border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+  color: #ffd09e;
+}
+
+.todo-chip.priority-later {
+  border-color: color-mix(in srgb, var(--fyi) 50%, transparent);
+  color: #a6ece5;
+}
+
+.todo-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 12px 12px 34px;
+}
+
+.todo-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.todo-editor input,
+.todo-editor textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  color-scheme: dark;
+}
+
+.todo-editor textarea {
+  resize: vertical;
+}
+
+.todo-editor-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.todo-delete {
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 60%, transparent);
+  border-radius: 6px;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.todo-delete:hover {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
 }
 
 .thread-list {

@@ -41,6 +41,7 @@ const storePath = () => path.join(app.getPath('userData'), 'store.json');
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
 const inboxDir = () => path.join(app.getPath('userData'), 'inbox');
 const windowStatePath = () => path.join(app.getPath('userData'), 'window-state.json');
+const todosPath = () => path.join(app.getPath('userData'), 'todos.json');
 const rejectedDir = () => path.join(inboxDir(), 'rejected');
 
 /**
@@ -524,6 +525,13 @@ function start() {
   ipcMain.on('set-badge', (_event, count) => setBadge(count));
 
   ipcMain.handle('load-state', () => store);
+
+  // The renderer owns the list's shape (data/todos.ts); main only keeps it on disk as { updated_at, items }.
+  ipcMain.handle('load-todos', () => readJson(todosPath())?.items ?? []);
+
+  ipcMain.handle('save-todos', (_event, items) => {
+    if (Array.isArray(items)) writeJsonAtomic(todosPath(), { updated_at: new Date().toISOString(), items });
+  });
 
   ipcMain.handle('save-state', (_event, data) => {
     store = {

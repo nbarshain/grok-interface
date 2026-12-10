@@ -1,0 +1,108 @@
+export type Priority = 'unsorted' | 'urgent' | 'medium' | 'later';
+
+/** Section order on the To-dos tab. */
+export const PRIORITIES: readonly Priority[] = ['unsorted', 'urgent', 'medium', 'later'];
+export const PRIORITY_LABEL: Record<Priority, string> = { unsorted: 'Unsorted', urgent: 'Urgent', medium: 'Medium', later: 'Later' };
+/** Urgent holds this many; the rest show as over the limit but never move on their own. */
+export const URGENT_LIMIT = 3;
+
+export type TodoLink = { label: string; url: string } | { label?: string; threadId: string; messageId?: string };
+
+export interface Todo {
+  id: string;
+  title: string;
+  description?: string;
+  priority: Priority;
+  /** Local calendar date, YYYY-MM-DD. */
+  due?: string;
+  created_at: string;
+  updated_at: string;
+  /** ISO time it was done; null while open. */
+  done_at: string | null;
+  /** Who added it: 'noah' or a bot name. */
+  source?: string;
+  /** A short reason line. */
+  why?: string;
+  links?: TodoLink[];
+}
+
+export const isPriority = (v: unknown): v is Priority => typeof v === 'string' && (PRIORITIES as readonly string[]).includes(v);
+
+// "!u", "!urgent", "!m", "!medium", "!l", "!later" as a word of its own; the first one wins.
+const PRIORITY_TOKEN = /(^|\s)!(u|urgent|m|medium|l|later)(?=\s|$)/gi;
+const BY_LETTER: Record<string, Priority> = { u: 'urgent', m: 'medium', l: 'later' };
+
+/** Quick-add text to a title and priority (Unsorted without a token); null when nothing is left to add. */
+export function parseQuickAdd(text: string): { title: string; priority: Priority } | null {
+  let priority: Priority | undefined;
+  const title = text
+    .replace(PRIORITY_TOKEN, (_match, lead: string, word: string) => {
+      priority ??= BY_LETTER[word[0].toLowerCase()];
+      return lead;
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+  return title ? { title, priority: priority ?? 'unsorted' } : null;
+}
+
+export function newTodo(title: string, priority: Priority, now: Date, id = `todo-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`): Todo {
+  const at = now.toISOString();
+  return { id, title, priority, created_at: at, updated_at: at, done_at: null, source: 'noah' };
+}
+
+const time = (iso: string | null | undefined) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(t) ? Infinity : t;
+};
+
+/** Oldest first by created_at; an unreadable date goes last; ties keep the list's order. */
+const byAge = (a: Todo, b: Todo) => time(a.created_at) - time(b.created_at) || 0;
+
+/** Open to-dos in each priority section, then done ones, each oldest first. */
+export function groupTodos(todos: readonly Todo[]): Record<Priority, Todo[]> & { done: Todo[] } {
+  const groups = { unsorted: [], urgent: [], medium: [], later: [], done: [] } as Record<Priority, Todo[]> & { done: Todo[] };
+  for (const t of [...todos].sort(byAge)) groups[t.done_at ? 'done' : t.priority].push(t);
+  return groups;
+}
+
+/** Whether the item at this index of its section is past what the section holds. */
+export function isOverLimit(priority: Priority, index: number): boolean {
+  return priority === 'urgent' && index >= URGENT_LIMIT;
+}
+
+/** Local YYYY-MM-DD. */
+export function localDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export type DueFlag = 'overdue' | 'today' | 'tomorrow';
+export const DUE_LABEL: Record<DueFlag, string> = { overdue: 'Overdue', today: 'Due today', tomorrow: 'Due tomorrow' };
+
+/** Flag for an open to-do due today, tomorrow or earlier; null otherwise. */
+export function dueFlag(todo: Pick<Todo, 'due' | 'done_at'>, now: Date): DueFlag | null {
+  if (todo.done_at || !todo.due || !/^\d{4}-\d{2}-\d{2}$/.test(todo.due)) return null;
+  const today = localDate(now);
+  const tomorrow = localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  if (todo.due < today) return 'overdue';
+  if (todo.due === today) return 'today';
+  return todo.due === tomorrow ? 'tomorrow' : null;
+}
+
+/** Returns todos with that item changed and updated_at set. */
+export function updateTodo(todos: readonly Todo[], id: string, change: Partial<Omit<Todo, 'id' | 'created_at'>>, now: Date): Todo[] {
+  return todos.map((t) => (t.id === id ? { ...t, ...change, updated_at: now.toISOString() } : t));
+}
+
+/** Keys on a selected row: 1/2/3 Urgent/Medium/Later, 0 or U Unsorted. */
+export function priorityForKey(key: string): Priority | null {
+  return ({ '1': 'urgent', '2': 'medium', '3': 'later', '0': 'unsorted', u: 'unsorted', U: 'unsorted' } as Record<string, Priority>)[key] ?? null;
+}
+
+/** Loaded data to valid to-dos: drops entries without an id or title, and reads an unknown priority as Unsorted. */
+export function parseTodos(data: unknown): Todo[] {
+  const items = Array.isArray(data) ? data : data && typeof data === 'object' && Array.isArray((data as { items?: unknown }).items) ? (data as { items: unknown[] }).items : [];
+  return items
+    .filter((t): t is Todo => !!t && typeof t === 'object' && typeof t.id === 'string' && typeof t.title === 'string')
+    .map((t) => ({ ...t, priority: isPriority(t.priority) ? t.priority : 'unsorted', done_at: t.done_at ?? null }));
+}

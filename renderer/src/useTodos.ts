@@ -1,0 +1,49 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { newTodo, parseQuickAdd, parseTodos, updateTodo, type Priority, type Todo } from './data/todos';
+
+export interface TodoActions {
+  /** Quick-add text, with optional !u / !m / !l tokens; returns false when there's nothing to add. */
+  add: (text: string) => boolean;
+  setPriority: (id: string, priority: Priority) => void;
+  setDone: (id: string, done: boolean) => void;
+  edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due'>>) => void;
+  remove: (id: string) => void;
+}
+
+/** The to-do list, kept in todos.json by main. App owns one, so every view of it shares the same state. */
+export function useTodos(): [Todo[], TodoActions] {
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const loadedRef = useRef(false);
+
+  useEffect(() => {
+    const done = (items: Todo[]) => {
+      loadedRef.current = true;
+      setTodos((prev) => [...items, ...prev.filter((t) => !items.some((i) => i.id === t.id))]);
+    };
+    if (!window.grok?.loadTodos) return done([]);
+    window.grok.loadTodos().then((data) => done(parseTodos(data)), () => done([]));
+  }, []);
+
+  // Saved on every change, so nothing is lost if the app quits right after an edit; the file is small.
+  useEffect(() => {
+    if (loadedRef.current) window.grok?.saveTodos?.(todos).catch((err) => console.error('[Renderer] Failed to save to-dos:', err));
+  }, [todos]);
+
+  const actions = useMemo<TodoActions>(() => {
+    const change = (id: string, c: Partial<Todo>) => setTodos((prev) => updateTodo(prev, id, c, new Date()));
+    return {
+      add: (text) => {
+        const parsed = parseQuickAdd(text);
+        if (!parsed) return false;
+        setTodos((prev) => [...prev, newTodo(parsed.title, parsed.priority, new Date())]);
+        return true;
+      },
+      setPriority: (id, priority) => change(id, { priority }),
+      setDone: (id, done) => change(id, { done_at: done ? new Date().toISOString() : null }),
+      edit: (id, c) => change(id, c),
+      remove: (id) => setTodos((prev) => prev.filter((t) => t.id !== id)),
+    };
+  }, []);
+
+  return [todos, actions];
+}
