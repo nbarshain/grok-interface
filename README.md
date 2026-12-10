@@ -183,7 +183,8 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
   "text": "Ship it Friday?",
   "options": ["Yes", "No"],
   "from": "Chief of Staff",
-  "title": "Only used when thread_id is unknown",
+  "title": "Names a new thread, or renames this one (see rename)",
+  "rename": false,
   "status": "building",
   "created_at": "2026-12-02T21:30:00Z"
 }
@@ -195,7 +196,8 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 - `needs_reply`: optional, any non-decision kind. `true` marks the message as asking you something, so it counts toward the needs-attention badge until you send a message later in that thread. Anything other than `true` is ignored. Without the flag, a bot message still counts if one of its lines ends in `?` (code blocks and inline code don't count).
 - `from`: optional sender name shown on the message
 - `status`: optional, `building` or `researching`. While the thread's last message is a bot message with a status, its sidebar row shows crossed tools, a wrench and screwdriver ("Building"), or an open book with a magnifier ("Researching"); the next bot message without a status clears it. Unknown values are ignored, not rejected. If your own message is last, the row shows the waiting hourglass instead.
-- `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title. If it matches a thread that still has a default name ("New discussion" or "New thread"), that thread is renamed to `title`. Threads with any other name, and threads you renamed yourself (even back to "New discussion"), are never renamed.
+- `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title. If it matches a thread that still has a default name ("New discussion" or "New thread"), that thread is renamed to `title`. Threads with any other name, and threads you renamed yourself (even back to "New discussion"), are never renamed, unless `rename` is `true`.
+- `rename`: optional boolean. Set it to `true` only when Noah asks Chief of Staff to rename the thread: the existing thread's title becomes `title` (trimmed) whatever its current name, including one he set himself, and later auto-titles won't change it. Ignored without a non-empty `title` or when `thread_id` is a new thread. The reply itself still shows in the thread as usual. Example: `{ "id": "fake-reply-42", "thread_id": "t1796245573077", "kind": "chat", "text": "Renamed the thread.", "title": "Fake renamed thread", "rename": true, "created_at": "2026-12-10T04:20:00Z" }`
 
 ### Catching up after sleep or offline (sync)
 

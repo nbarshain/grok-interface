@@ -28,13 +28,14 @@ function appendNew<T extends { id: string }>(existing: T[], incoming: T[]): T[] 
   return [...existing, ...incoming.filter((x) => !ids.has(x.id))];
 }
 
-// A manual rename may not have reached the main process yet, so named threads keep the local copy.
-function upsertThreads(existing: Thread[], incoming: Thread[]): Thread[] {
+// A manual rename may not have reached the main process yet, so named threads keep the local copy,
+// unless CoS renamed them because Noah asked.
+function upsertThreads(existing: Thread[], incoming: Thread[], renamed: string[] = []): Thread[] {
   const byId = new Map(incoming.map((t) => [t.id, t]));
   return appendNew(
     existing.map((t) => {
       const next = byId.get(t.id);
-      if (t.named || !next) return t;
+      if (!next || (t.named && !renamed.includes(t.id))) return t;
       const merged = keepLocalUnread(t, next);
       return t.forkedFrom ? { ...merged, forkedFrom: t.forkedFrom } : merged;
     }),
@@ -96,7 +97,7 @@ export function App() {
   useEffect(() => {
     return window.grok?.onInboxUpdate((update) => {
       setState((prev) => {
-        const next = { ...prev, threads: upsertThreads(prev.threads, update.threads), messages: appendNew(prev.messages, update.messages) };
+        const next = { ...prev, threads: upsertThreads(prev.threads, update.threads, update.renamed), messages: appendNew(prev.messages, update.messages) };
         return prev.selectedThreadId && document.hasFocus() ? readReplies(next, prev.selectedThreadId) : next;
       });
       void openFetchedFiles(update.messages);

@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
 const { createSyncer } = require('./sync');
+const { replyTitle, validateReply } = require('./inbox');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -17,8 +18,6 @@ const BASE_URL = isDev
 const DEFAULT_WEBHOOK_URL =
   'https://api2.cursor.sh/automations/webhook/96d26888-31ba-5683-8d64-c05ee709975a';
 const INBOX_POLL_MS = 5000;
-const KINDS = ['fyi', 'decision', 'chat'];
-const DEFAULT_THREAD_TITLES = ['New discussion', 'New thread'];
 
 /** @type {BrowserWindow | null} */
 let win = null;
@@ -145,26 +144,6 @@ const BOT_STATUSES = ['building', 'researching'];
 
 /**
  * @param {any} r
- * @returns {string | null} reason the reply is invalid, or null if valid
- */
-function validateReply(r) {
-  const nonEmpty = (/** @type {unknown} */ v) => typeof v === 'string' && v.trim() !== '';
-  if (!r || typeof r !== 'object') return 'not an object';
-  if (!nonEmpty(r.id)) return 'missing id';
-  if (!nonEmpty(r.thread_id)) return 'missing thread_id';
-  if (!KINDS.includes(r.kind)) return `invalid kind ${JSON.stringify(r.kind)}`;
-  if (!nonEmpty(r.text)) return 'missing text';
-  if (!nonEmpty(r.created_at) || Number.isNaN(Date.parse(r.created_at))) return 'invalid created_at';
-  if (r.options !== undefined && (!Array.isArray(r.options) || !r.options.every(nonEmpty))) {
-    return 'options must be an array of strings';
-  }
-  if (r.from !== undefined && typeof r.from !== 'string') return 'from must be a string';
-  if (r.title !== undefined && typeof r.title !== 'string') return 'title must be a string';
-  return null;
-}
-
-/**
- * @param {any} r
  */
 function replyToMessage(r) {
   const status =
@@ -214,6 +193,8 @@ function processInbox() {
   const changedThreads = new Map();
   /** @type {any[]} */
   const newMessages = [];
+  /** @type {string[]} thread ids CoS renamed because Noah asked */
+  const renamed = [];
   /** @type {string[]} */
   const consumed = [];
 
@@ -239,10 +220,14 @@ function processInbox() {
       };
       threads.push(thread);
       changedThreads.set(thread.id, thread);
-    } else if (reply.title && !threads[index].named && DEFAULT_THREAD_TITLES.includes(threads[index].title)) {
-      threads[index] = { ...threads[index], title: reply.title };
-      changedThreads.set(reply.thread_id, threads[index]);
-      console.log(`[Electron] inbox: renamed thread ${reply.thread_id} to ${JSON.stringify(reply.title)}`);
+    } else {
+      const title = replyTitle(threads[index], reply);
+      if (title !== null) {
+        threads[index] = { ...threads[index], title, ...(reply.rename === true ? { named: true } : {}) };
+        changedThreads.set(reply.thread_id, threads[index]);
+        if (reply.rename === true) renamed.push(reply.thread_id);
+        console.log(`[Electron] inbox: renamed thread ${reply.thread_id} to ${JSON.stringify(title)}`);
+      }
     }
     newMessages.push(replyToMessage(reply));
     console.log(`[Electron] inbox: accepted ${reply.kind} ${reply.id} into thread ${reply.thread_id}`);
@@ -251,7 +236,7 @@ function processInbox() {
   if (newMessages.length > 0) {
     store = { threads, messages: [...current.messages, ...newMessages] };
     persistStore();
-    win?.webContents.send('inbox-update', { threads: [...changedThreads.values()], messages: newMessages });
+    win?.webContents.send('inbox-update', { threads: [...changedThreads.values()], messages: newMessages, renamed });
   }
   for (const file of consumed) {
     fs.rmSync(path.join(inboxDir(), file), { force: true });

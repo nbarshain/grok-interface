@@ -101,7 +101,8 @@ export interface GrokApi {
   getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
-  onInboxUpdate: (callback: (update: StoredState) => void) => () => void;
+  /** `renamed`: ids of threads CoS renamed on Noah's request; those take the new title even if he named them. */
+  onInboxUpdate: (callback: (update: StoredState & { renamed?: string[] }) => void) => () => void;
   openDiff: (fileName: string) => Promise<OpenDiffResult>;
   copyText: (text: string) => Promise<void>;
   readClipboardText: () => Promise<string>;
