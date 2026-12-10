@@ -110,6 +110,7 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 | --- | --- |
 | `store.json` | Threads and messages |
 | `todos.json` | To-dos, as `{ "updated_at": "...", "items": [...], "received": [...] }`; written on every change. `received` lists the `{ id, at }` of bot to-dos from the last 30 days, kept even after you delete one |
+| `backup-state.json` | `{ "last_backup_at": "..." }`, the last successful [to-do backup](#to-do-backup) |
 | `config.json` | `{ "webhookUrl": "...", "webhookKey": "..." }`, edited with the gear button |
 | `window-state.json` | Window position and size, and whether it was maximized or full screen; saved half a second after a move or resize and on close. Saved bounds whose center isn't on a connected display (a monitor unplugged) open at the default 1280×860 centered on the main display instead |
 | `inbox/` | Incoming bot replies, one JSON file each |
@@ -273,6 +274,29 @@ A bot adds a to-do by writing an inbox file with `"kind": "todo"`, in the same f
 - `links`: `{ label, url }` (an `http(s)` URL, opened in the browser) or `{ threadId, messageId? }` (shown as Open chat). `thread_id` is a shortcut for a thread link.
 - `created_at`: ISO 8601; defaults to when it arrived.
 - An invalid `priority` or `due`, a missing `id` or `title`, or a badly shaped field moves the file to `inbox/rejected/`. A to-do never shows in a chat thread; one with a `thread_id` counts as a reply there for the `no-reply` sync.
+
+### To-do backup
+
+Once a day main POSTs the whole `todos.json` to the same webhook, with the same `Authorization: Bearer <webhookKey>` header:
+
+```json
+{
+  "type": "todo-backup",
+  "created_at": "2026-12-10T17:40:00.000Z",
+  "todos": {
+    "updated_at": "2026-12-10T17:39:12.000Z",
+    "items": [
+      { "id": "fake-todo-0001", "title": "Fake: renew the demo domain", "priority": "urgent", "created_at": "2026-12-10T17:30:00Z", "updated_at": "2026-12-10T17:30:00Z", "done_at": null, "source": "Chief of Staff" }
+    ],
+    "received": [{ "id": "fake-todo-0001", "at": "2026-12-10T17:30:00Z" }]
+  }
+}
+```
+
+- `todos` is `todos.json` exactly as on disk (see [Where data lives](#where-data-lives)).
+- On launch it sends one if the last successful backup is 24 h old or more (or there has never been one), then checks hourly. The time of each success is kept in `backup-state.json`. A failed POST retries like sync (30 s, 1, 2, 4 min), then waits for the next hourly check. It runs in main and never blocks the UI. Logs: `backup: todos (N items) -> HTTP <code>`, or `backup: skipped (...)`.
+- The bot side saves each backup under `/workspace/grok-interface-todo-backups/` and keeps 14 days of them. That's Chief of Staff's job, not the app's.
+- For testing, `GROK_BACKUP_INTERVAL_MS` replaces the 24 h (checks then run that often, at most hourly).
 
 ## Draft cards (Slack and other outgoing messages)
 

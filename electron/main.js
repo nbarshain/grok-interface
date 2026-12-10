@@ -8,6 +8,7 @@ const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTa
 const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
 const { mergeInboxTodos, replyTitle, validateReply } = require('./inbox');
+const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -43,11 +44,23 @@ const syncer = createSyncer({
   log: (line) => console.log(`[Electron] sync: ${line}`),
 });
 
+// GROK_BACKUP_INTERVAL_MS replaces the 24 h between backups (for testing); checks run that often, at most hourly.
+const backupEveryMs = Number(process.env.GROK_BACKUP_INTERVAL_MS) || BACKUP_EVERY_MS;
+const backup = createBackup({
+  send: sendToBot,
+  getTodos: () => readJson(todosPath()) ?? { items: [], received: [] },
+  getLastAt: () => Date.parse(readJson(backupStatePath())?.last_backup_at) || 0,
+  setLastAt: (at) => writeJsonAtomic(backupStatePath(), { last_backup_at: new Date(at).toISOString() }),
+  everyMs: backupEveryMs,
+  log: (line) => console.log(`[Electron] backup: ${line}`),
+});
+
 const storePath = () => path.join(app.getPath('userData'), 'store.json');
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
 const inboxDir = () => path.join(app.getPath('userData'), 'inbox');
 const windowStatePath = () => path.join(app.getPath('userData'), 'window-state.json');
 const todosPath = () => path.join(app.getPath('userData'), 'todos.json');
+const backupStatePath = () => path.join(app.getPath('userData'), 'backup-state.json');
 const rejectedDir = () => path.join(inboxDir(), 'rejected');
 
 /**
@@ -133,14 +146,18 @@ function readConfig() {
 }
 
 /**
- * A chat message, or a sync request (see sync.js) on the same webhook.
- * @param {{ thread_id: string, message: string, context: unknown } | ReturnType<typeof import('./sync').syncPayload>} payload
+ * A chat message, a sync request (see sync.js) or a to-do backup (see backup.js) on the same webhook.
+ * @param {{ thread_id: string, message: string, context: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
  */
 async function sendToBot(payload) {
   const { webhookUrl, webhookKey } = readConfig();
-  const what = 'type' in payload ? `sync (${payload.reason})` : `thread ${payload.thread_id}`;
+  const what = !('type' in payload)
+    ? `send: thread ${payload.thread_id}`
+    : 'reason' in payload
+      ? `send: sync (${payload.reason})`
+      : `backup: todos (${/** @type {any} */ (payload.todos)?.items?.length ?? 0} items)`;
   if (!webhookKey) {
-    console.log(`[Electron] send: ${what} not sent (no webhook key)`);
+    console.log(`[Electron] ${what} not sent (no webhook key)`);
     return { ok: false, error: 'No webhook key configured' };
   }
   try {
@@ -150,11 +167,11 @@ async function sendToBot(payload) {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15000),
     });
-    console.log(`[Electron] send: ${what} -> HTTP ${res.status}`);
+    console.log(`[Electron] ${what} -> HTTP ${res.status}`);
     return res.ok ? { ok: true } : { ok: false, error: `HTTP ${res.status}` };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
-    console.log(`[Electron] send: ${what} failed: ${error}`);
+    console.log(`[Electron] ${what} failed: ${error}`);
     return { ok: false, error };
   }
 }
@@ -660,6 +677,9 @@ function start() {
     setInterval(() => syncer.request('timer'), syncMs('TIMER', SYNC_TIMER_MS));
     powerMonitor.on('resume', () => syncer.request('resume'));
     powerMonitor.on('unlock-screen', () => syncer.request('resume'));
+
+    backup.check();
+    setInterval(() => backup.check(), Math.min(BACKUP_CHECK_MS, backupEveryMs));
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
