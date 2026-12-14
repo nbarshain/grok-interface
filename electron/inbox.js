@@ -40,8 +40,6 @@ function validateTodo(r) {
   if (r.title === undefined && r.quick !== undefined) return null;
   if (!nonEmpty(r.title)) return 'missing title';
   if (!nonEmpty(r.created_at) || Number.isNaN(Date.parse(r.created_at))) return 'invalid created_at';
-  if (r.priority !== undefined && !TODO_PRIORITIES.includes(r.priority)) return `invalid priority ${JSON.stringify(r.priority)}`;
-  if (r.due !== undefined && !validDate(r.due)) return `invalid due ${JSON.stringify(r.due)} (YYYY-MM-DD)`;
   return validateDetails(r);
 }
 
@@ -65,6 +63,8 @@ function validateFollowup(r) {
  * @returns {string | null}
  */
 function validateDetails(r) {
+  if (r.priority !== undefined && !TODO_PRIORITIES.includes(r.priority)) return `invalid priority ${JSON.stringify(r.priority)}`;
+  if (r.due !== undefined && !validDate(r.due)) return `invalid due ${JSON.stringify(r.due)} (YYYY-MM-DD)`;
   for (const key of ['why', 'description', 'from', 'thread_id']) {
     if (r[key] !== undefined && typeof r[key] !== 'string') return `${key} must be a string`;
   }
@@ -153,12 +153,12 @@ function mergeInboxTodos(todos, replies, now) {
 }
 
 /**
- * A validated inbox follow-up: a to-do with a `person` (renderer/src/data/followups.ts) and no priority, due or quick.
+ * A validated inbox follow-up: a to-do with a `person` (renderer/src/data/followups.ts). Quick Wins are to-dos only.
  * @param {any} r
  * @param {Date} now
  */
 function inboxFollowup(r, now) {
-  return { ...inboxTodo({ ...r, priority: undefined, due: undefined, quick: undefined }, now), person: r.person.trim() };
+  return { ...inboxTodo({ ...r, quick: undefined }, now), person: r.person.trim() };
 }
 
 /**

@@ -126,7 +126,7 @@ The To-dos tab is a list in sections Quick Wins, Unsorted, Urgent, Medium and La
 - The box at the top adds to Unsorted on Enter. `!u`/`!urgent`, `!m`/`!medium` or `!l`/`!later` as a word of its own sets the priority instead (the first one wins) and is removed from the title.
 - Urgent holds 3. Items past the third (the newest) show red with "over limit". Nothing ever changes section on its own.
 - Change priority with the chip on each row, by dragging a row to another section, or with 1, 2, 3 (Urgent, Medium, Later) and 0 or U (Unsorted) on the selected row. Arrow keys move the selection. The checkbox marks it done; uncheck it in Done to reopen.
-- Rows show the title, source badge, due flag and priority chip. Clicking or selecting a row shows it in Detail: the title (click to edit; Enter saves, Esc cancels), the done checkbox, priority, due date, source, Drop (with Undo), the `why` line, the "Still doing this?" nudge, the description and the links. The description is Markdown, like chat messages: headings, bold, bullets, `http(s)` links (opened in the browser), ticket file names, and `[label](grok://thread/<threadId>/<messageId>)` links that open that message (the message part is optional). A line that is only a short `Label:` (`Context:`, `Who's waiting:`, `Links:` …) shows bold. Edit turns it into a text box that saves on blur or Cmd+Enter (Ctrl+Enter); Esc cancels.
+- Rows show the title, source badge, due flag and priority chip. Clicking or selecting a row shows it in Detail: the title (click to edit; Enter saves, Esc cancels), the done checkbox, priority, due date, source, when it was added (`created_at`), Drop (with Undo), the `why` line, the "Still doing this?" nudge, the description and the links. The description is Markdown, like chat messages: headings, bold, bullets, `http(s)` links (opened in the browser), ticket file names, and `[label](grok://thread/<threadId>/<messageId>)` links that open that message (the message part is optional). A line that is only a short `Label:` (`Context:`, `Who's waiting:`, `Links:` …) shows bold. Edit turns it into a text box that saves on blur or Cmd+Enter (Ctrl+Enter); Esc cancels.
 - Chat is a Chief of Staff chat about to-dos: one persistent thread (`todo-chat`) that never shows in the Chats sidebar, its search, the badge or the Not addressed list. It works like any chat (replies, decisions, retries); what you send carries `"topic": "todo-chat"` (see [Sending to Chief of Staff](#sending-to-chief-of-staff)), and to-dos Chief of Staff adds still arrive as inbox to-do files. Cmd+Shift+C (Ctrl+Shift+C) opens it from anywhere and focuses its composer.
 - A flag shows when an open to-do is overdue, due today or due tomorrow.
 - Quick Wins holds every open to-do with `quick: true`, whatever its priority; it shows only there (not in its priority section, nor the Urgent column, nor Urgent's 3-limit), with a small badge for its priority (none for Unsorted). Mark or unmark one with ⚡ Quick win in Detail, or drag a row onto Quick Wins (dragging it onto a priority section takes it out). Checking one off keeps it in Quick Wins, struck through, asking "Took more than 10 min?": Yes or No saves `took_over_10: true/false` and tells Chief of Staff (see [Sending to Chief of Staff](#sending-to-chief-of-staff)); × skips (`took_over_10: null`, nothing sent). Either way it then moves to Done.
@@ -138,7 +138,7 @@ The To-dos tab is a list in sections Quick Wins, Unsorted, Urgent, Medium and La
 
 ## Follow-ups
 
-The Follow-ups tab (third on the rail, Cmd+3) lists what Noah wants to raise next time he meets someone. It is the To-dos tab grouped by person: the same rows, Detail/Chat pane, resizing, arrow keys, drag, checkbox and collapsed Done (N), with no priorities, due dates, Quick Wins or "Still doing this?" nudges.
+The Follow-ups tab (third on the rail, Cmd+3) lists what Noah wants to raise next time he meets someone. It is the To-dos tab grouped by person: the same rows (title, source badge, due flag, priority chip), the same Detail (why, description, source, priority, due, added time, links including the link back to the source chat) from the same component, Detail/Chat pane, resizing, arrow keys (and 1/2/3/0 for priority), drag, checkbox and collapsed Done (N). Priority is shown and editable but doesn't change the grouping. Only Quick Wins and the "Still doing this?" nudge are to-dos only (a follow-up waits for the next meeting); Detail adds a "With" field for the person.
 
 - Each person with something open gets a large header with their name and open count; people are ordered by their newest open item, and each person's items newest first. People with nothing open are hidden. Names match ignoring case and extra spaces.
 - Check one off and it moves to Done (shared by everyone, most recently done first); uncheck it there to reopen. Drop in Detail deletes it with Undo.
@@ -355,15 +355,17 @@ A follow-up is something to raise with a person next time Noah meets them. Chief
   ],
   "from": "Chief of Staff",
   "thread_id": "t1796245573077",
+  "priority": "medium",
+  "due": "2026-12-18",
   "created_at": "2026-12-14T17:30:00Z"
 }
 ```
 
 - `kind` (required): `"followup"`.
-- `id` (required): non-empty. A later file with the same `id` replaces that follow-up's fields (person, title, why, description, links, from, created_at), keeping whether it's done; send every field again, since a field left out is removed. A follow-up Noah deleted stays deleted (its `id` is remembered for 30 days).
+- `id` (required): non-empty. A later file with the same `id` replaces that follow-up's fields (person, title, why, description, links, from, priority, due, created_at), keeping whether it's done; send every field again, since a field left out is removed. A follow-up Noah deleted stays deleted (its `id` is remembered for 30 days).
 - `person` (required): the person's display name, e.g. `"Alex Example"`; follow-ups are grouped by it (ignoring case and extra spaces).
 - `title` (required): non-empty text. `created_at` (required): ISO 8601; ordering is newest first by it.
-- `why`, `description`, `from`, `thread_id`, `links`: optional, exactly as for to-dos (`description` in the same Chief of Staff Markdown format; `from` defaults to `Bot`; `thread_id` adds a thread link). Any other field (`priority`, `due`, `quick`) is ignored.
+- `why`, `description`, `from`, `thread_id`, `links`, `priority`, `due`: optional, exactly as for to-dos (`description` in the same Chief of Staff Markdown format; `from` defaults to `Bot`; `thread_id` adds a link back to that chat; `priority` is `unsorted`, `urgent`, `medium` or `later`, default `unsorted`; `due` is `YYYY-MM-DD`). A follow-up file is a to-do file plus `person`, and shows the same way. `quick` is ignored (Quick Wins are to-dos only).
 - A missing or badly shaped field moves the file to `inbox/rejected/`. Logs: `inbox: accepted follow-up <id> for <person> from <from>` or `inbox: updated follow-up <id> …`.
 
 ### To-do backup

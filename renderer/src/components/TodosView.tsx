@@ -81,7 +81,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
       return;
     }
     const current = visible[index];
-    const priority = followups ? null : priorityForKey(e.key);
+    const priority = priorityForKey(e.key);
     if (current && priority && !current.done_at) {
       e.preventDefault();
       actions.setPriority(current.id, priority);

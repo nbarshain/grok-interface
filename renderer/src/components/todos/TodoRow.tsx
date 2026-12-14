@@ -10,7 +10,7 @@ interface TodoRowProps {
   overLimit: boolean;
   /** Shows the priority as a small badge (none for Unsorted) and asks "Took more than 10 min?" once checked off. */
   inQuickWins?: boolean;
-  /** A follow-up: no priority and no "Still doing this?" (it waits for the next meeting). */
+  /** A follow-up: no "Still doing this?" (it waits for the next meeting). */
   followup?: boolean;
   onSelect: () => void;
   /** A click on the row (the To-dos tab shows it in the detail pane). */
@@ -43,7 +43,7 @@ export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = fals
         {inQuickWins ? (
           todo.priority !== 'unsorted' && <span className={`todo-chip priority-${todo.priority} todo-badge`}>{PRIORITY_LABEL[todo.priority]}</span>
         ) : (
-          !done && !followup && <PriorityChip todo={todo} actions={actions} />
+          !done && <PriorityChip todo={todo} actions={actions} />
         )}
       </div>
       {!followup && <TodoNudge todo={todo} actions={actions} />}

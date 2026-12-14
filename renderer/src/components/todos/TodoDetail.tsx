@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { formatMessageTime } from '../../data/formatThreadTime';
 import { boldLabelLines } from '../../data/todoPane';
 import { threadLink, type Todo, type TodoLink } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
@@ -32,21 +33,23 @@ function DetailBody({ todo, actions, onOpenThread }: { todo: Todo; actions: Todo
     <div className={`todo-detail${done ? ' done' : ''}`}>
       <div className="todo-detail-meta">
         <TodoCheck todo={todo} actions={actions} />
-        {followup ? (
+        {followup && (
           <label className="todo-detail-due">
             With
             <TextField key={todo.person} className="todo-detail-person" label="Person" value={todo.person ?? ''} onCommit={(person) => actions.edit(todo.id, { person })} />
           </label>
-        ) : (
-          <>
-            {!done && <PriorityChip todo={todo} actions={actions} />}
-            <label className="todo-detail-due">
-              Due
-              <input type="date" value={todo.due ?? ''} onChange={(e) => actions.edit(todo.id, { due: e.target.value || undefined })} />
-            </label>
-          </>
         )}
+        {!done && <PriorityChip todo={todo} actions={actions} />}
+        <label className="todo-detail-due">
+          Due
+          <input type="date" value={todo.due ?? ''} onChange={(e) => actions.edit(todo.id, { due: e.target.value || undefined })} />
+        </label>
         <TodoSource todo={todo} />
+        {!Number.isNaN(Date.parse(todo.created_at)) && (
+          <span className="todo-detail-due" title={todo.created_at}>
+            Added {formatMessageTime(Date.parse(todo.created_at))}
+          </span>
+        )}
         {!followup && (
           <button type="button" className={`todo-quick-toggle${todo.quick ? ' on' : ''}`} aria-pressed={!!todo.quick} onClick={() => actions.edit(todo.id, { quick: !todo.quick })}>
             ⚡ Quick win

@@ -4,7 +4,7 @@ import { groupFollowups, newFollowup } from '../renderer/src/data/followups.ts';
 import { parseTodos } from '../renderer/src/data/todos.ts';
 
 const require = createRequire(import.meta.url);
-const { mergeInboxFollowups, validateReply } = require('../electron/inbox.js');
+const { mergeInboxFollowups, mergeInboxTodos, validateReply } = require('../electron/inbox.js');
 const { backupPayload } = require('../electron/backup.js');
 const { syncPayload } = require('../electron/sync.js');
 
@@ -50,7 +50,10 @@ const cases = [
     id: 'fake-f1', title: 'Fake fake-f1', priority: 'unsorted', description: full.description, created_at: at(0), updated_at: now.toISOString(), done_at: null,
     source: 'Chief of Staff', why: full.why, links: [...full.links, { threadId: 'fake-thread-1' }], person: 'Alex Example',
   }],
-  ['add: no due or quick even if sent', Object.keys(mergeInboxFollowups(empty, [file('x', { due: '2026-12-20', quick: true, priority: 'urgent' })], now).list.items[0]).filter((k) => ['due', 'quick'].includes(k)).concat(mergeInboxFollowups(empty, [file('x', { priority: 'urgent' })], now).list.items[0].priority), ['unsorted']],
+  ['add: priority and due kept like a to-do; quick is to-dos only', (({ priority, due, quick }) => ({ priority, due, quick }))(mergeInboxFollowups(empty, [file('x', { due: '2026-12-20', quick: true, priority: 'urgent' })], now).list.items[0]), { priority: 'urgent', due: '2026-12-20' }],
+  ['add: priority defaults to unsorted', mergeInboxFollowups(empty, [file('x')], now).list.items[0].priority, 'unsorted'],
+  ['reject: bad priority or due, as for to-dos', [validateReply(file('x', { priority: 'asap' })), validateReply(file('x', { due: '2026-02-30' }))], ['invalid priority "asap"', 'invalid due "2026-02-30" (YYYY-MM-DD)']],
+  ['same fields as the to-do built from the same file', (() => { const t = mergeInboxTodos(empty, [{ ...full, kind: 'todo', due: '2026-12-20', priority: 'medium' }], now).todos.items[0]; const fo = mergeInboxFollowups(empty, [{ ...full, due: '2026-12-20', priority: 'medium' }], now).list.items[0]; const { person, ...rest } = fo; return [JSON.stringify(rest) === JSON.stringify(t), person]; })(), [true, 'Alex Example']],
   ['add: reported and remembered', [first.added, first.changed.length, first.list.received], [['fake-f1'], 1, [{ id: 'fake-f1', at: now.toISOString() }]]],
   ['update by id: fields replaced, stays done', [updated.updated, updated.added, updated.list.items.length, updated.list.items[0].person, updated.list.items[0].title, updated.list.items[0].done_at, updated.list.items[0].created_at], [['fake-f1'], [], 1, 'Blake Sample', 'Fake f1, reworded', at(30), at(5)]],
   ['update by id: dropped fields go away', 'why' in updated.list.items[0] || 'description' in updated.list.items[0], false],
