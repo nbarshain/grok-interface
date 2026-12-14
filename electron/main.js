@@ -11,9 +11,8 @@ const { mergeInboxTodos, replyTitle, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 
 const isDev = !app.isPackaged;
-const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
 const BASE_URL = isDev
-  ? `http://127.0.0.1:${RENDERER_PORT}`
+  ? `http://127.0.0.1:${require('../dev-port')}`
   : `file://${path.join(__dirname, '../renderer/dist/index.html')}`;
 
 const DEFAULT_WEBHOOK_URL =

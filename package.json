@@ -7,7 +7,7 @@
     "setup": "npm ci && npm ci --prefix electron && npm ci --prefix renderer && npm run build:renderer && node scripts/rename-electron.js",
     "dev": "concurrently --kill-others \"npm run dev:renderer\" \"npm run dev:electron-wait\"",
     "dev:electron": "npm run --prefix electron dev",
-    "dev:electron-wait": "wait-on http://127.0.0.1:5173 && npm run dev:electron",
+    "dev:electron-wait": "wait-on http://127.0.0.1:$(node -p \"require('./dev-port')\") && npm run dev:electron",
     "dev:renderer": "npm run --prefix renderer dev",
     "build:renderer": "npm run --prefix renderer build",
     "typecheck": "npm run --prefix electron typecheck && npm run --prefix renderer typecheck",

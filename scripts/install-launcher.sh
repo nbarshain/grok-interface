@@ -71,13 +71,21 @@ LOG_DIR="\$HOME/Library/Logs/Grok Interface"
 ELECTRON_APP="\$REPO/electron/node_modules/electron/dist/Electron.app"
 
 # Already running (started here or from a terminal): bring it forward instead of starting a second dev server.
-if lsof -nP -iTCP:5173 -sTCP:LISTEN >/dev/null 2>&1; then
-  if pgrep -f "\$ELECTRON_APP/Contents/MacOS/" >/dev/null 2>&1; then open -a "\$ELECTRON_APP" || true; fi
+if pgrep -f "\$ELECTRON_APP/Contents/MacOS/" >/dev/null 2>&1; then
+  open -a "\$ELECTRON_APP" || true
   exit 0
 fi
 
 mkdir -p "\$LOG_DIR"
 cd "\$REPO"
+# Something else holding the dev server's port would make Vite fail; say so instead of failing silently.
+PORT=\$(node -p "require('./dev-port')")
+if lsof -nP -iTCP:"\$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  MSG="Port \$PORT is in use by another process, so the dev server can't start. Run: lsof -nP -iTCP:\$PORT -sTCP:LISTEN"
+  { echo "--- \$(date) not started: \$MSG"; lsof -nP -iTCP:"\$PORT" -sTCP:LISTEN; } >> "\$LOG_DIR/dev.log" 2>&1
+  osascript -e "display alert \"Grok Interface can't start\" message \"\$MSG\"" >/dev/null 2>&1 || true
+  exit 1
+fi
 echo "--- \$(date) npm run dev" >> "\$LOG_DIR/dev.log"
 # Stays in the foreground: quitting the app ends npm run dev, and a second launch only re-activates this one.
 exec npm run dev >> "\$LOG_DIR/dev.log" 2>&1
