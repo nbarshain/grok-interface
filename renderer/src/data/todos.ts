@@ -28,6 +28,8 @@ export interface Todo {
   quick?: boolean;
   /** Asked when a quick win is checked off; null if he skipped the question, absent until asked. */
   took_over_10?: boolean | null;
+  /** Follow-ups only (data/followups.ts): who to raise it with. */
+  person?: string;
 }
 
 export const isPriority = (v: unknown): v is Priority => typeof v === 'string' && (PRIORITIES as readonly string[]).includes(v);

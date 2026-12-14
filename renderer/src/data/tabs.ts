@@ -1,4 +1,4 @@
-export type TabId = 'todos' | 'chats';
+export type TabId = 'todos' | 'chats' | 'followups';
 
 export interface TabDef {
   id: TabId;
@@ -11,6 +11,7 @@ export interface TabDef {
 export const TABS: TabDef[] = [
   { id: 'todos', label: 'To-dos', key: '1' },
   { id: 'chats', label: 'Chats', key: '2' },
+  { id: 'followups', label: 'Follow-ups', key: '3' },
 ];
 
 export type ChatsPanelId = 'threads' | 'thread' | 'file' | 'urgent';

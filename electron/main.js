@@ -7,12 +7,15 @@ const { spawn } = require('child_process');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
-const { mergeInboxTodos, replyTitle, validateReply } = require('./inbox');
+const { mergeInboxFollowups, mergeInboxTodos, replyTitle, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 
-/** The To-dos tab's chat: its messages have no thread record, so it never shows in Chats. Same id as renderer/src/data/todoPane.ts. */
-const TODO_CHAT_ID = 'todo-chat';
+/**
+ * The To-dos and Follow-ups tabs' chats: their messages have no thread record, so they never show in Chats. Same ids
+ * as renderer/src/data/todoPane.ts.
+ */
+const PANE_CHAT_IDS = ['todo-chat', 'followup-chat'];
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -30,10 +33,35 @@ let win = null;
 /** @type {{ threads: any[], messages: any[] } | null} */
 let store = null;
 
-/** @type {{ items: any[], received: { id: string, at: string }[] } | null} todos.json; `received` is main's alone */
-let todos = null;
-/** Bot to-dos sent to the renderer that no renderer save has included yet; a save that predates them keeps them. */
-const pendingBotTodos = new Set();
+/**
+ * todos.json or followups.json as { updated_at, items, received }. The renderer owns the items' shape
+ * (data/todos.ts); `received` (bot item ids, kept 30 days) is main's alone.
+ * @param {string} name
+ */
+function listFile(name) {
+  /** @type {{ items: any[], received: { id: string, at: string }[] } | null} */
+  let data = null;
+  const file = () => path.join(app.getPath('userData'), name);
+  return {
+    file,
+    /** Bot items sent to the renderer that no renderer save has included yet; a save that predates them keeps them. */
+    pending: /** @type {Set<string>} */ (new Set()),
+    load() {
+      if (!data) {
+        const saved = readJson(file());
+        data = { items: Array.isArray(saved?.items) ? saved.items : [], received: Array.isArray(saved?.received) ? saved.received : [] };
+      }
+      return data;
+    },
+    /** @param {{ items: any[], received: { id: string, at: string }[] }} next */
+    save(next) {
+      data = next;
+      writeJsonAtomic(file(), { updated_at: new Date().toISOString(), items: next.items, received: next.received });
+    },
+  };
+}
+const todoList = listFile('todos.json');
+const followupList = listFile('followups.json');
 
 // Replies CoS wrote while the Mac couldn't receive them never reached the inbox; ask it to resend them.
 // Resent replies arrive as ordinary inbox files, and ids already in the store are skipped there.
@@ -49,7 +77,8 @@ const syncer = createSyncer({
     return result;
   },
   getMessages: () => store?.messages ?? [],
-  getReceivedTodos: () => loadTodos().received,
+  getReceivedTodos: () => todoList.load().received,
+  getReceivedFollowups: () => followupList.load().received,
   throttleMs: syncMs('THROTTLE', SYNC_THROTTLE_MS),
   noReplyMs: syncMs('NO_REPLY', SYNC_NO_REPLY_MS),
   log: (line) => console.log(`[Electron] sync: ${line}`),
@@ -59,7 +88,8 @@ const syncer = createSyncer({
 const backupEveryMs = Number(process.env.GROK_BACKUP_INTERVAL_MS) || BACKUP_EVERY_MS;
 const backup = createBackup({
   send: sendToBot,
-  getTodos: () => readJson(todosPath()) ?? { items: [], received: [] },
+  getTodos: () => readJson(todoList.file()) ?? { items: [], received: [] },
+  getFollowups: () => readJson(followupList.file()) ?? { items: [], received: [] },
   getLastAt: () => Date.parse(readJson(backupStatePath())?.last_backup_at) || 0,
   setLastAt: (at) => writeJsonAtomic(backupStatePath(), { last_backup_at: new Date(at).toISOString() }),
   everyMs: backupEveryMs,
@@ -70,7 +100,6 @@ const storePath = () => path.join(app.getPath('userData'), 'store.json');
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
 const inboxDir = () => path.join(app.getPath('userData'), 'inbox');
 const windowStatePath = () => path.join(app.getPath('userData'), 'window-state.json');
-const todosPath = () => path.join(app.getPath('userData'), 'todos.json');
 const backupStatePath = () => path.join(app.getPath('userData'), 'backup-state.json');
 const rejectedDir = () => path.join(inboxDir(), 'rejected');
 
@@ -166,7 +195,7 @@ async function sendToBot(payload) {
     ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}`
     : 'reason' in payload
       ? `send: sync (${payload.reason})`
-      : `backup: todos (${/** @type {any} */ (payload.todos)?.items?.length ?? 0} items)`;
+      : `backup: todos (${/** @type {any} */ (payload.todos)?.items?.length ?? 0} items), followups (${/** @type {any} */ (payload.followups)?.items?.length ?? 0} items)`;
   if (!webhookKey) {
     console.log(`[Electron] ${what} not sent (no webhook key)`);
     return { ok: false, error: 'No webhook key configured' };
@@ -229,19 +258,6 @@ function rejectInboxFile(file, reason) {
   console.log(`[Electron] inbox: rejected ${file} (${reason})`);
 }
 
-function loadTodos() {
-  if (!todos) {
-    const data = readJson(todosPath());
-    todos = { items: Array.isArray(data?.items) ? data.items : [], received: Array.isArray(data?.received) ? data.received : [] };
-  }
-  return todos;
-}
-
-function persistTodos() {
-  const { items, received } = loadTodos();
-  writeJsonAtomic(todosPath(), { updated_at: new Date().toISOString(), items, received });
-}
-
 function processInbox() {
   fs.mkdirSync(inboxDir(), { recursive: true });
   const files = fs.readdirSync(inboxDir()).filter((f) => f.endsWith('.json'));
@@ -259,6 +275,8 @@ function processInbox() {
   const consumed = [];
   /** @type {any[]} */
   const todoReplies = [];
+  /** @type {any[]} */
+  const followupReplies = [];
 
   for (const file of files) {
     const reply = readJson(path.join(inboxDir(), file));
@@ -268,8 +286,8 @@ function processInbox() {
       continue;
     }
     consumed.push(file);
-    if (reply.kind === 'todo') {
-      todoReplies.push(reply);
+    if (reply.kind === 'todo' || reply.kind === 'followup') {
+      (reply.kind === 'todo' ? todoReplies : followupReplies).push(reply);
       if (reply.thread_id) syncer.replyArrived(reply.thread_id);
       continue;
     }
@@ -279,7 +297,7 @@ function processInbox() {
       continue;
     }
     const index = threads.findIndex((t) => t.id === reply.thread_id);
-    if (index === -1 && reply.thread_id !== TODO_CHAT_ID) {
+    if (index === -1 && !PANE_CHAT_IDS.includes(reply.thread_id)) {
       const thread = {
         id: reply.thread_id,
         title: reply.title || 'New thread',
@@ -302,15 +320,25 @@ function processInbox() {
   }
 
   if (todoReplies.length > 0) {
-    const { todos: next, added, updated, duplicates } = mergeInboxTodos(loadTodos(), todoReplies, new Date());
+    const { todos: next, added, updated, duplicates } = mergeInboxTodos(todoList.load(), todoReplies, new Date());
     duplicates.forEach((id) => console.log(`[Electron] inbox: duplicate to-do ${id}, skipped`));
     if (added.length > 0 || updated.length > 0) {
-      todos = next;
-      persistTodos();
-      added.forEach((t) => pendingBotTodos.add(t.id));
+      todoList.save(next);
+      added.forEach((t) => todoList.pending.add(t.id));
       win?.webContents.send('todos-update', [...added, ...updated]);
       added.forEach((t) => console.log(`[Electron] inbox: accepted to-do ${t.id} (${t.priority}${t.quick ? ', quick' : ''}) from ${t.source}`));
       updated.forEach((t) => console.log(`[Electron] inbox: to-do ${t.id} quick=${t.quick}`));
+    }
+  }
+
+  if (followupReplies.length > 0) {
+    const { list, added, updated, duplicates, changed } = mergeInboxFollowups(followupList.load(), followupReplies, new Date());
+    duplicates.forEach((id) => console.log(`[Electron] inbox: follow-up ${id} was deleted, skipped`));
+    if (changed.length > 0) {
+      followupList.save(list);
+      added.forEach((id) => followupList.pending.add(id));
+      win?.webContents.send('followups-update', changed);
+      changed.forEach((f) => console.log(`[Electron] inbox: ${added.includes(f.id) ? 'accepted' : 'updated'} follow-up ${f.id} for ${f.person} from ${f.source}`));
     }
   }
 
@@ -625,20 +653,21 @@ function start() {
 
   ipcMain.handle('load-state', () => store);
 
-  // The renderer owns the list's shape (data/todos.ts); main only keeps it on disk as { updated_at, items }.
-  ipcMain.handle('load-todos', () => {
-    pendingBotTodos.clear();
-    return loadTodos().items;
-  });
-
-  ipcMain.handle('save-todos', (_event, items) => {
-    if (!Array.isArray(items)) return;
-    const saved = new Set(items.map((t) => t?.id));
-    for (const id of pendingBotTodos) if (saved.has(id)) pendingBotTodos.delete(id);
-    const current = loadTodos();
-    todos = { ...current, items: [...items, ...current.items.filter((t) => pendingBotTodos.has(t.id))] };
-    persistTodos();
-  });
+  /** @type {[string, ReturnType<typeof listFile>][]} */
+  const lists = [['todos', todoList], ['followups', followupList]];
+  for (const [name, list] of lists) {
+    ipcMain.handle(`load-${name}`, () => {
+      list.pending.clear();
+      return list.load().items;
+    });
+    ipcMain.handle(`save-${name}`, (_event, items) => {
+      if (!Array.isArray(items)) return;
+      const saved = new Set(items.map((t) => t?.id));
+      for (const id of list.pending) if (saved.has(id)) list.pending.delete(id);
+      const current = list.load();
+      list.save({ ...current, items: [...items, ...current.items.filter((t) => list.pending.has(t.id))] });
+    });
+  }
 
   ipcMain.handle('save-state', (_event, data) => {
     store = {

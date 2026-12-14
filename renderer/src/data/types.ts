@@ -2,7 +2,7 @@ import type { OpenDiffResult } from './diffFiles';
 import type { DraftAction, DraftEdit } from './messageDrafts';
 import type { FileState } from './fileExistence';
 import type { Todo } from './todos';
-import type { TODO_CHAT_TOPIC } from './todoPane';
+import type { FOLLOWUP_CHAT_TOPIC, TODO_CHAT_TOPIC } from './todoPane';
 
 export interface Thread {
   id: string;
@@ -98,8 +98,8 @@ export interface BotPayload {
   message_ids?: string[];
   /** Earlier messages in the thread the bot hasn't replied to yet; this POST follows on from them. */
   continues?: { message_ids: string[]; text: string };
-  /** "todo-chat" on messages from the To-dos tab's chat. */
-  topic?: typeof TODO_CHAT_TOPIC;
+  /** "todo-chat" / "followup-chat" on messages from the To-dos / Follow-ups tab's chat. */
+  topic?: typeof TODO_CHAT_TOPIC | typeof FOLLOWUP_CHAT_TOPIC;
   /** Quick-win feedback (data/todoPane.ts quickFeedbackPayload). */
   feedback?: { type: 'quick-feedback'; todo_id: string; title: string; took_over_10: boolean };
 }
@@ -111,6 +111,9 @@ export interface GrokApi {
   loadTodos: () => Promise<unknown>;
   saveTodos: (items: Todo[]) => Promise<void>;
   onTodosUpdate: (callback: (items: unknown) => void) => () => void;
+  loadFollowups: () => Promise<unknown>;
+  saveFollowups: (items: Todo[]) => Promise<void>;
+  onFollowupsUpdate: (callback: (items: unknown) => void) => () => void;
   deleteThread: (threadId: string) => Promise<{ ok: boolean }>;
   getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;

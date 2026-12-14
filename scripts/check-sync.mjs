@@ -115,7 +115,7 @@ const cases = [
   ['no-reply: skipped when a sync already ran after the send', noReplyAfterNewerSync, ['launch', 'no-reply', 'timer']],
   ['a sync never starts while one is in flight', [whileInFlight, nr.sent.slice(-1)[0]], [false, 'timer']],
   ['skips and cancellations are logged', nr.logs.filter((l) => /cancelled|skipped/.test(l)), ['reply in thread-b, no-reply check cancelled', 'no-reply skipped (throttled)', 'timer skipped (one in flight)']],
-  ['payload fields', Object.keys(payload), ['type', 'reason', 'since', 'knownReplyIds', 'knownTodoIds']],
+  ['payload fields', Object.keys(payload), ['type', 'reason', 'since', 'knownReplyIds', 'knownTodoIds', 'knownFollowupIds']],
   ['payload: knownTodoIds are bot to-dos received in the last 14 days', syncPayload([], 'timer', now, [{ id: 'fake-todo-1', at: new Date(now - day).toISOString() }, { id: 'fake-todo-old', at: new Date(now - 20 * day).toISOString() }]).knownTodoIds, ['fake-todo-1']],
   ['payload: knownTodoIds empty without to-dos', payload.knownTodoIds, []],
   ['payload: type and reason', [payload.type, payload.reason], ['sync', 'launch']],

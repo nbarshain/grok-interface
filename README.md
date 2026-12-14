@@ -110,6 +110,7 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 | --- | --- |
 | `store.json` | Threads and messages |
 | `todos.json` | To-dos, as `{ "updated_at": "...", "items": [...], "received": [...] }`; written on every change. `received` lists the `{ id, at }` of bot to-dos from the last 30 days, kept even after you delete one |
+| `followups.json` | Follow-ups, the same shape as `todos.json` (items carry a `person`) |
 | `backup-state.json` | `{ "last_backup_at": "..." }`, the last successful [to-do backup](#to-do-backup) |
 | `config.json` | `{ "webhookUrl": "...", "webhookKey": "..." }`, edited with the gear button |
 | `window-state.json` | Window position and size, and whether it was maximized or full screen; saved half a second after a move or resize and on close. Saved bounds whose center isn't on a connected display (a monitor unplugged) open at the default 1280×860 centered on the main display instead |
@@ -134,6 +135,17 @@ The To-dos tab is a list in sections Quick Wins, Unsorted, Urgent, Medium and La
 - Bots can add to-dos through the inbox; they appear live in their section (see [Adding to-dos](#adding-to-dos-inbox)).
 - An open to-do whose `updated_at` is 3 or more days old asks "Still doing this?" on its row, in every section and in the Urgent column: Keep (bumps `updated_at`, so it asks again in 3 days), Move to Later, or Drop (deletes it; Undo in the toast for 5 seconds). Any other edit also counts as touching it. A count of these shows under the add box.
 - A to-do has `id`, `title`, `description?`, `priority` (`unsorted`, `urgent`, `medium` or `later`), `due?` (`YYYY-MM-DD`), `created_at`, `updated_at`, `done_at` (null while open), `source?` (`noah` or a bot name, shown as a badge for bots), `why?` (shown under the title in Detail), `quick?` (boolean), `took_over_10?` (true, false, or null when skipped; absent until asked) and `links?` (`{ label, url }` or `{ label?, threadId, messageId? }`). The logic is in `renderer/src/data/todos.ts`; each section is a `TodoSection` that can be shown on its own.
+
+## Follow-ups
+
+The Follow-ups tab (third on the rail, Cmd+3) lists what Noah wants to raise next time he meets someone. It is the To-dos tab grouped by person: the same rows, Detail/Chat pane, resizing, arrow keys, drag, checkbox and collapsed Done (N), with no priorities, due dates, Quick Wins or "Still doing this?" nudges.
+
+- Each person with something open gets a large header with their name and open count; people are ordered by their newest open item, and each person's items newest first. People with nothing open are hidden. Names match ignoring case and extra spaces.
+- Check one off and it moves to Done (shared by everyone, most recently done first); uncheck it there to reopen. Drop in Detail deletes it with Undo.
+- Drag a row onto another person to move it to them, or change the person in Detail ("With").
+- The two boxes at the top add one by hand: a person (suggesting people already listed) and the follow-up, added on Enter.
+- Chat is a Chief of Staff chat about follow-ups, like the to-do chat: one persistent thread (`followup-chat`) that never shows in Chats; what you send carries `"topic": "followup-chat"`.
+- Chief of Staff adds and updates them through the inbox (see [Adding follow-ups](#adding-follow-ups-inbox)). The logic is in `renderer/src/data/followups.ts`; a follow-up is a to-do with a `person`, kept in `followups.json`.
 
 ## Markdown drawer
 
@@ -202,6 +214,8 @@ A send never disappears: the composer clears only once the message is in the thr
 
 If Noah's earlier messages in the thread were sent and the bot hasn't replied since, the POST adds `"continues": { "message_ids": ["m…"], "text": "the earlier text(s), blank-line separated" }`, so the bot can treat it as a follow-up; `message` still reads on its own. Any bot reply in the thread ends that. The main process logs `send: thread t1 (…), 2 message(s), continues -> HTTP 200`.
 
+Messages from the Follow-ups tab's chat look the same with `"thread_id": "followup-chat"`, `"thread_title": "Follow-up chat"` and `"topic": "followup-chat"`; reply with that `thread_id`, and add or update follow-ups with inbox follow-up files (see [Adding follow-ups](#adding-follow-ups-inbox)).
+
 Messages from the To-dos tab's chat have `"thread_id": "todo-chat"`, `"thread_title": "To-do chat"` and a top-level `"topic": "todo-chat"`: Noah is adding or refining to-dos. Add new to-dos with inbox to-do files (see [Adding to-dos](#adding-to-dos-inbox)) and reply with `"thread_id": "todo-chat"`; those replies show only in the To-dos tab's chat and never create a thread in Chats (`title` and `rename` are ignored for it). The main process logs these sends as `send: thread todo-chat (topic todo-chat) -> HTTP 200`.
 
 Answering "Took more than 10 min?" on a quick win sends this on the same webhook, with no chat bubble and no reply expected (it doesn't arm the missed-reply sync):
@@ -258,7 +272,8 @@ A reply Chief of Staff fails to write into `inbox/` (Mac asleep or offline, or a
   "reason": "launch",
   "since": "2026-11-25T19:30:23.939Z",
   "knownReplyIds": ["fake-reply-0002", "fake-reply-0003"],
-  "knownTodoIds": ["fake-todo-0001"]
+  "knownTodoIds": ["fake-todo-0001"],
+  "knownFollowupIds": ["fake-followup-0001"]
 }
 ```
 
@@ -271,6 +286,7 @@ A reply Chief of Staff fails to write into `inbox/` (Mac asleep or offline, or a
 - `since`: 14 days ago, as ISO 8601 UTC.
 - `knownReplyIds`: the `id` (the inbox JSON's `id` field, not the file name) of every Chief of Staff reply in `store.json` created since `since`. CoS should resend each reply from that window whose `id` isn't listed, as a normal inbox file with the same `id` and original `created_at`.
 - `knownTodoIds`: the `id` of every bot to-do the app received since `since`, including ones Noah has since completed or deleted. Resend only to-dos whose `id` isn't listed.
+- `knownFollowupIds`: the same for follow-ups.
 - At most one sync per 5 minutes, and never two at once. A `no-reply` sync skips the 5-minute limit when the last sync started before that message was sent. If the POST fails (for example still offline), it retries after 30 s, 1, 2 and 4 min, then waits for the next trigger.
 - For testing, `GROK_SYNC_THROTTLE_MS`, `GROK_SYNC_NO_REPLY_MS` and `GROK_SYNC_TIMER_MS` override the 5 min, 3 min and 15 min.
 - An inbox file whose `id` is already in the store is deleted and ignored: no duplicate message and no unread dot. Resending a reply the app already has is harmless.
@@ -308,9 +324,38 @@ A bot adds a to-do by writing an inbox file with `"kind": "todo"`, in the same f
 - `created_at`: ISO 8601; defaults to when it arrived.
 - An invalid `priority` or `due`, a missing `id` or `title`, or a badly shaped field moves the file to `inbox/rejected/`. A to-do never shows in a chat thread; one with a `thread_id` counts as a reply there for the `no-reply` sync.
 
+### Adding follow-ups (inbox)
+
+A follow-up is something to raise with a person next time Noah meets them. Chief of Staff adds one with an inbox file with `"kind": "followup"`, in the same folder and the same way as replies. Example (fake values):
+
+```json
+{
+  "kind": "followup",
+  "id": "fake-followup-0001",
+  "person": "Alex Example",
+  "title": "Fake: ask how the sample launch retro went",
+  "why": "Fake reason: Alex ran the demo retro last week",
+  "description": "Ask:\nHow did the fake retro go, and is a second session needed?\n\nContext:\n- Sample notes from the demo thread\n\nLinks:\n- [Fake retro doc](https://example.com/fake-retro)",
+  "links": [
+    { "label": "Fake retro doc", "url": "https://example.com/fake-retro" },
+    { "threadId": "t1796245573077", "messageId": "m1796245600000" }
+  ],
+  "from": "Chief of Staff",
+  "thread_id": "t1796245573077",
+  "created_at": "2026-12-14T17:30:00Z"
+}
+```
+
+- `kind` (required): `"followup"`.
+- `id` (required): non-empty. A later file with the same `id` replaces that follow-up's fields (person, title, why, description, links, from, created_at), keeping whether it's done; send every field again, since a field left out is removed. A follow-up Noah deleted stays deleted (its `id` is remembered for 30 days).
+- `person` (required): the person's display name, e.g. `"Alex Example"`; follow-ups are grouped by it (ignoring case and extra spaces).
+- `title` (required): non-empty text. `created_at` (required): ISO 8601; ordering is newest first by it.
+- `why`, `description`, `from`, `thread_id`, `links`: optional, exactly as for to-dos (`description` in the same Chief of Staff Markdown format; `from` defaults to `Bot`; `thread_id` adds a thread link). Any other field (`priority`, `due`, `quick`) is ignored.
+- A missing or badly shaped field moves the file to `inbox/rejected/`. Logs: `inbox: accepted follow-up <id> for <person> from <from>` or `inbox: updated follow-up <id> …`.
+
 ### To-do backup
 
-Once a day main POSTs the whole `todos.json` to the same webhook, with the same `Authorization: Bearer <webhookKey>` header:
+Once a day main POSTs the whole `todos.json` and `followups.json` to the same webhook, with the same `Authorization: Bearer <webhookKey>` header:
 
 ```json
 {
@@ -322,12 +367,13 @@ Once a day main POSTs the whole `todos.json` to the same webhook, with the same 
       { "id": "fake-todo-0001", "title": "Fake: renew the demo domain", "priority": "urgent", "created_at": "2026-12-10T17:30:00Z", "updated_at": "2026-12-10T17:30:00Z", "done_at": null, "source": "Chief of Staff" }
     ],
     "received": [{ "id": "fake-todo-0001", "at": "2026-12-10T17:30:00Z" }]
-  }
+  },
+  "followups": { "updated_at": "2026-12-10T17:38:00.000Z", "items": [], "received": [] }
 }
 ```
 
-- `todos` is `todos.json` exactly as on disk (see [Where data lives](#where-data-lives)).
-- On launch it sends one if the last successful backup is 24 h old or more (or there has never been one), then checks hourly. The time of each success is kept in `backup-state.json`. A failed POST retries like sync (30 s, 1, 2, 4 min), then waits for the next hourly check. It runs in main and never blocks the UI. Logs: `backup: todos (N items) -> HTTP <code>`, or `backup: skipped (...)`.
+- `todos` and `followups` are `todos.json` and `followups.json` exactly as on disk (see [Where data lives](#where-data-lives)); the `type` stays `"todo-backup"`.
+- On launch it sends one if the last successful backup is 24 h old or more (or there has never been one), then checks hourly. The time of each success is kept in `backup-state.json`. A failed POST retries like sync (30 s, 1, 2, 4 min), then waits for the next hourly check. It runs in main and never blocks the UI. Logs: `backup: todos (N items), followups (M items) -> HTTP <code>`, or `backup: skipped (...)`.
 - The bot side saves each backup under `/workspace/grok-interface-todo-backups/` and keeps 14 days of them. That's Chief of Staff's job, not the app's.
 - For testing, `GROK_BACKUP_INTERVAL_MS` replaces the 24 h (checks then run that often, at most hourly).
 

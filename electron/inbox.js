@@ -13,6 +13,7 @@ const nonEmpty = (/** @type {unknown} */ v) => typeof v === 'string' && v.trim()
 function validateReply(r) {
   if (!r || typeof r !== 'object') return 'not an object';
   if (r.kind === 'todo') return validateTodo(r);
+  if (r.kind === 'followup') return validateFollowup(r);
   if (!nonEmpty(r.id)) return 'missing id';
   if (!nonEmpty(r.thread_id)) return 'missing thread_id';
   if (!KINDS.includes(r.kind)) return `invalid kind ${JSON.stringify(r.kind)}`;
@@ -41,6 +42,29 @@ function validateTodo(r) {
   if (!nonEmpty(r.created_at) || Number.isNaN(Date.parse(r.created_at))) return 'invalid created_at';
   if (r.priority !== undefined && !TODO_PRIORITIES.includes(r.priority)) return `invalid priority ${JSON.stringify(r.priority)}`;
   if (r.due !== undefined && !validDate(r.due)) return `invalid due ${JSON.stringify(r.due)} (YYYY-MM-DD)`;
+  return validateDetails(r);
+}
+
+/**
+ * A bot follow-up: `kind: "followup"`, something to raise with `person` next time. A later file with the same id
+ * replaces it.
+ * @param {any} r
+ * @returns {string | null}
+ */
+function validateFollowup(r) {
+  if (!nonEmpty(r.id)) return 'missing id';
+  if (!nonEmpty(r.person)) return 'missing person';
+  if (!nonEmpty(r.title)) return 'missing title';
+  if (!nonEmpty(r.created_at) || Number.isNaN(Date.parse(r.created_at))) return 'invalid created_at';
+  return validateDetails(r);
+}
+
+/**
+ * The optional fields to-dos and follow-ups share.
+ * @param {any} r
+ * @returns {string | null}
+ */
+function validateDetails(r) {
   for (const key of ['why', 'description', 'from', 'thread_id']) {
     if (r[key] !== undefined && typeof r[key] !== 'string') return `${key} must be a string`;
   }
@@ -129,6 +153,52 @@ function mergeInboxTodos(todos, replies, now) {
 }
 
 /**
+ * A validated inbox follow-up: a to-do with a `person` (renderer/src/data/followups.ts) and no priority, due or quick.
+ * @param {any} r
+ * @param {Date} now
+ */
+function inboxFollowup(r, now) {
+  return { ...inboxTodo({ ...r, priority: undefined, due: undefined, quick: undefined }, now), person: r.person.trim() };
+}
+
+/**
+ * Adds new follow-ups and replaces ones already in the list (keeping whether they're done). An id received before
+ * but no longer in the list was deleted, so it stays deleted. `changed` is every added or replaced item, once.
+ * @param {{ items: any[], received: { id: string, at: string }[] }} list
+ * @param {any[]} replies validated `kind: "followup"` inbox files
+ * @param {Date} now
+ */
+function mergeInboxFollowups(list, replies, now) {
+  const items = [...list.items];
+  const received = new Set(list.received.map((r) => r.id));
+  /** @type {string[]} */
+  const added = [];
+  /** @type {string[]} */
+  const updated = [];
+  /** @type {string[]} */
+  const duplicates = [];
+  for (const r of replies) {
+    const index = items.findIndex((f) => f.id === r.id);
+    if (index !== -1) {
+      items[index] = { ...inboxFollowup(r, now), done_at: items[index].done_at ?? null };
+      if (!added.includes(r.id)) updated.push(r.id);
+    } else if (received.has(r.id)) {
+      duplicates.push(r.id);
+    } else {
+      items.push(inboxFollowup(r, now));
+      added.push(r.id);
+    }
+  }
+  const keepAfter = now.getTime() - RECEIVED_KEEP_MS;
+  const next = {
+    items,
+    received: [...list.received.filter((r) => Date.parse(r.at) >= keepAfter), ...added.map((id) => ({ id, at: now.toISOString() }))],
+  };
+  const changed = items.filter((f) => added.includes(f.id) || updated.includes(f.id));
+  return { list: next, added, updated, duplicates, changed };
+}
+
+/**
  * The title an inbox reply gives its existing thread, or null to leave it. `rename: true` means Noah asked CoS to
  * rename it, so it wins over any name; otherwise `title` only replaces a default name he hasn't set himself.
  * @param {{ title: string, named?: boolean }} thread
@@ -143,4 +213,4 @@ function replyTitle(thread, reply) {
   return reply.title && !thread.named && DEFAULT_THREAD_TITLES.includes(thread.title) ? reply.title : null;
 }
 
-module.exports = { mergeInboxTodos, replyTitle, validateReply };
+module.exports = { mergeInboxFollowups, mergeInboxTodos, replyTitle, validateReply };

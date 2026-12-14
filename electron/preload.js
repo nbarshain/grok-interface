@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {object[]} items */
   saveTodos: (items) => ipcRenderer.invoke('save-todos', items),
 
+  loadFollowups: () => ipcRenderer.invoke('load-followups'),
+
+  /** @param {object[]} items */
+  saveFollowups: (items) => ipcRenderer.invoke('save-followups', items),
+
   /** @param {string} threadId */
   deleteThread: (threadId) => ipcRenderer.invoke('delete-thread', threadId),
 
@@ -69,6 +74,14 @@ contextBridge.exposeInMainWorld('grok', {
     const listener = (_event, items) => callback(items);
     ipcRenderer.on('todos-update', listener);
     return () => ipcRenderer.removeListener('todos-update', listener);
+  },
+
+  /** @param {(items: object[]) => void} callback bot follow-ups main just added or replaced from the inbox */
+  onFollowupsUpdate: (callback) => {
+    /** @param {unknown} _event @param {object[]} items */
+    const listener = (_event, items) => callback(items);
+    ipcRenderer.on('followups-update', listener);
+    return () => ipcRenderer.removeListener('followups-update', listener);
   },
 
   /** @param {string} where @param {string} message written to dev.log */

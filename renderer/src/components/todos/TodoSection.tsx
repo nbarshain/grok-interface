@@ -4,8 +4,10 @@ import type { TodoActions } from '../../useTodos';
 import { TODO_DRAG_TYPE, TodoRow } from './TodoRow';
 
 interface TodoSectionProps {
-  /** A priority section, Quick Wins, or 'done' (collapsible, not a drop target). */
-  kind: Priority | 'quick' | 'done';
+  /** A priority section, Quick Wins, 'done' (collapsible, not a drop target), or one person's follow-ups. */
+  kind: Priority | 'quick' | 'done' | 'person';
+  /** The person, for kind 'person'; dropping a follow-up here moves it to them. */
+  person?: string;
   items: Todo[];
   actions: TodoActions;
   selectedId: string | null;
@@ -18,10 +20,10 @@ interface TodoSectionProps {
 }
 
 /** One section of the list; self-contained so a view can show any section alone (e.g. Urgent as a column). */
-export function TodoSection({ kind, items, actions, selectedId, onSelect, onOpen, open = true, onToggleOpen, header = true }: TodoSectionProps) {
+export function TodoSection({ kind, person, items, actions, selectedId, onSelect, onOpen, open = true, onToggleOpen, header = true }: TodoSectionProps) {
   const [dropping, setDropping] = useState(false);
   const isDone = kind === 'done';
-  const label = kind === 'quick' ? 'Quick Wins' : isDone ? 'Done' : PRIORITY_LABEL[kind];
+  const label = kind === 'person' ? person ?? '' : kind === 'quick' ? 'Quick Wins' : isDone ? 'Done' : PRIORITY_LABEL[kind];
   const accepts = (e: React.DragEvent) => !isDone && e.dataTransfer.types.includes(TODO_DRAG_TYPE);
   return (
     <section
@@ -37,6 +39,7 @@ export function TodoSection({ kind, items, actions, selectedId, onSelect, onOpen
         setDropping(false);
         const id = e.dataTransfer.getData(TODO_DRAG_TYPE);
         if (isDone || !id) return;
+        if (kind === 'person') return person && actions.edit(id, { person });
         // Dropped on Quick Wins it becomes one; dropped on a priority it leaves Quick Wins for that section.
         if (kind === 'quick') return actions.edit(id, { quick: true });
         actions.setPriority(id, kind);
@@ -47,6 +50,11 @@ export function TodoSection({ kind, items, actions, selectedId, onSelect, onOpen
         <button className="todo-section-header todo-done-toggle" aria-expanded={open} onClick={onToggleOpen}>
           {open ? '▾' : '▸'} Done ({items.length})
         </button>
+      ) : kind === 'person' ? (
+        <h2 className="followup-person-header">
+          {label}
+          <span className="todo-section-count">{items.length} open</span>
+        </h2>
       ) : (
         <h3 className="todo-section-header">
           {label}
@@ -63,8 +71,9 @@ export function TodoSection({ kind, items, actions, selectedId, onSelect, onOpen
               todo={t}
               actions={actions}
               selected={t.id === selectedId}
-              overLimit={kind !== 'quick' && !isDone && isOverLimit(kind, i)}
+              overLimit={kind !== 'quick' && kind !== 'person' && !isDone && isOverLimit(kind, i)}
               inQuickWins={kind === 'quick'}
+              followup={kind === 'person' || !!t.person}
               onSelect={() => onSelect(t.id)}
               onOpen={() => onOpen(t.id)}
             />

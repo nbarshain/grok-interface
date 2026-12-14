@@ -26,7 +26,7 @@ const cases = [
   ['Cmd+1 / Cmd+2 pick To-dos / Chats', [tabForKey(digitShortcut(k('1', cmd, 'Digit1')))?.id, tabForKey(digitShortcut(k('2', ctrl, 'Digit2')))?.id], ['todos', 'chats']],
   ['tab digit by code when the layout needs Shift for digits', digitShortcut(k('&', cmd, 'Digit1')), '1'],
   ['plain 1, Cmd+Shift+1, Cmd+Alt+1 and Cmd+0 are not tab keys', [digitShortcut(k('1')), digitShortcut(k('!', { ...cmd, shiftKey: true }, 'Digit1')), digitShortcut(k('1', { ...cmd, altKey: true }, 'Digit1')), digitShortcut(k('0', cmd, 'Digit0'))], [null, null, null, null]],
-  ['Cmd+3 with no third tab does nothing', tabForKey(digitShortcut(k('3', cmd, 'Digit3'))), null],
+  ['Cmd+3 picks Follow-ups; Cmd+4 with no fourth tab does nothing', [tabForKey(digitShortcut(k('3', cmd, 'Digit3')))?.id, tabForKey(digitShortcut(k('4', cmd, 'Digit4')))], ['followups', null]],
   ['Cmd+digits never match the other app shortcuts', ['1', '2'].map((d) => appShortcut(k(d, cmd, `Digit${d}`))), [null, null]],
   ['tab keys are unique', new Set(TABS.map((t) => t.key)).size, TABS.length],
   ['saved tab: first run and junk default to Chats; saved one is kept', [parseTab(null), parseTab('nope'), parseTab('todos'), parseTab('chats')], ['chats', 'chats', 'todos', 'chats']],

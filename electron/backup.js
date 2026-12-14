@@ -6,17 +6,19 @@ const BACKUP_CHECK_MS = 60 * 60 * 1000;
 /**
  * @param {unknown} todos todos.json as it is on disk
  * @param {number} now
+ * @param {unknown} [followups] followups.json as it is on disk
  */
-function backupPayload(todos, now) {
-  return { type: 'todo-backup', created_at: new Date(now).toISOString(), todos };
+function backupPayload(todos, now, followups) {
+  return { type: 'todo-backup', created_at: new Date(now).toISOString(), todos, ...(followups === undefined ? {} : { followups }) };
 }
 
 /**
- * Sends todos.json to Chief of Staff once per everyMs: check() on launch and on a timer. Never two at once; a failed
+ * Sends todos.json and followups.json to Chief of Staff once per everyMs: check() on launch and on a timer. Never two at once; a failed
  * one retries like sync (SYNC_RETRY_MS) and only a success moves the last backup time.
  * @param {{
  *   send: (payload: ReturnType<typeof backupPayload>) => Promise<{ ok: boolean }>,
  *   getTodos: () => unknown,
+ *   getFollowups?: () => unknown,
  *   getLastAt: () => number,
  *   setLastAt: (at: number) => void,
  *   now?: () => number,
@@ -25,13 +27,13 @@ function backupPayload(todos, now) {
  *   log?: (line: string) => void,
  * }} deps
  */
-function createBackup({ send, getTodos, getLastAt, setLastAt, now = () => Date.now(), schedule = setTimeout, everyMs = BACKUP_EVERY_MS, log = () => {} }) {
+function createBackup({ send, getTodos, getFollowups = () => undefined, getLastAt, setLastAt, now = () => Date.now(), schedule = setTimeout, everyMs = BACKUP_EVERY_MS, log = () => {} }) {
   let busy = false;
 
   /** @param {number} attempt */
   const run = async (attempt) => {
     const at = now();
-    const result = await send(backupPayload(getTodos(), at)).catch(() => ({ ok: false }));
+    const result = await send(backupPayload(getTodos(), at, getFollowups())).catch(() => ({ ok: false }));
     if (result.ok) setLastAt(at);
     if (result.ok || attempt >= SYNC_RETRY_MS.length) {
       busy = false;

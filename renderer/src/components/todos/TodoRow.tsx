@@ -10,13 +10,15 @@ interface TodoRowProps {
   overLimit: boolean;
   /** Shows the priority as a small badge (none for Unsorted) and asks "Took more than 10 min?" once checked off. */
   inQuickWins?: boolean;
+  /** A follow-up: no priority and no "Still doing this?" (it waits for the next meeting). */
+  followup?: boolean;
   onSelect: () => void;
   /** A click on the row (the To-dos tab shows it in the detail pane). */
   onOpen: () => void;
 }
 
 /** One scannable line: title, source badge, due flag and priority chip. The rest is in the detail pane. */
-export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = false, onSelect, onOpen }: TodoRowProps) {
+export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = false, followup = false, onSelect, onOpen }: TodoRowProps) {
   const done = !!todo.done_at;
   const flag = dueFlag(todo, new Date());
   const className = ['todo-row', selected && 'selected', overLimit && 'over-limit', done && 'done'].filter(Boolean).join(' ');
@@ -41,10 +43,10 @@ export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = fals
         {inQuickWins ? (
           todo.priority !== 'unsorted' && <span className={`todo-chip priority-${todo.priority} todo-badge`}>{PRIORITY_LABEL[todo.priority]}</span>
         ) : (
-          !done && <PriorityChip todo={todo} actions={actions} />
+          !done && !followup && <PriorityChip todo={todo} actions={actions} />
         )}
       </div>
-      <TodoNudge todo={todo} actions={actions} />
+      {!followup && <TodoNudge todo={todo} actions={actions} />}
       {inQuickWins && needsQuickAnswer(todo) && <QuickAnswer todo={todo} actions={actions} />}
     </div>
   );

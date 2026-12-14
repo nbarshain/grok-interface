@@ -11,10 +11,11 @@ interface TodoDetailProps {
   todo: Todo | null;
   actions: TodoActions;
   onOpenThread: (link: ThreadTarget) => void;
+  noun?: string;
 }
 
-export function TodoDetail({ todo, actions, onOpenThread }: TodoDetailProps) {
-  if (!todo) return <div className="todo-pane-empty">Select a to-do to see its details.</div>;
+export function TodoDetail({ todo, actions, onOpenThread, noun = 'to-do' }: TodoDetailProps) {
+  if (!todo) return <div className="todo-pane-empty">Select a {noun} to see its details.</div>;
   return <DetailBody key={todo.id} todo={todo} actions={actions} onOpenThread={onOpenThread} />;
 }
 
@@ -22,6 +23,7 @@ function DetailBody({ todo, actions, onOpenThread }: { todo: Todo; actions: Todo
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
   const done = !!todo.done_at;
+  const followup = todo.person !== undefined;
   const stopEditing = () => {
     setEditing(false);
     requestAnimationFrame(() => editRef.current?.focus());
@@ -30,22 +32,33 @@ function DetailBody({ todo, actions, onOpenThread }: { todo: Todo; actions: Todo
     <div className={`todo-detail${done ? ' done' : ''}`}>
       <div className="todo-detail-meta">
         <TodoCheck todo={todo} actions={actions} />
-        {!done && <PriorityChip todo={todo} actions={actions} />}
-        <label className="todo-detail-due">
-          Due
-          <input type="date" value={todo.due ?? ''} onChange={(e) => actions.edit(todo.id, { due: e.target.value || undefined })} />
-        </label>
+        {followup ? (
+          <label className="todo-detail-due">
+            With
+            <TextField key={todo.person} className="todo-detail-person" label="Person" value={todo.person ?? ''} onCommit={(person) => actions.edit(todo.id, { person })} />
+          </label>
+        ) : (
+          <>
+            {!done && <PriorityChip todo={todo} actions={actions} />}
+            <label className="todo-detail-due">
+              Due
+              <input type="date" value={todo.due ?? ''} onChange={(e) => actions.edit(todo.id, { due: e.target.value || undefined })} />
+            </label>
+          </>
+        )}
         <TodoSource todo={todo} />
-        <button type="button" className={`todo-quick-toggle${todo.quick ? ' on' : ''}`} aria-pressed={!!todo.quick} onClick={() => actions.edit(todo.id, { quick: !todo.quick })}>
-          ⚡ Quick win
-        </button>
+        {!followup && (
+          <button type="button" className={`todo-quick-toggle${todo.quick ? ' on' : ''}`} aria-pressed={!!todo.quick} onClick={() => actions.edit(todo.id, { quick: !todo.quick })}>
+            ⚡ Quick win
+          </button>
+        )}
         <button type="button" className="todo-detail-drop" onClick={() => actions.drop(todo.id)}>
           Drop
         </button>
       </div>
-      <TitleInput key={todo.title} todo={todo} actions={actions} />
+      <TextField key={todo.title} className="todo-detail-title" label="Title" value={todo.title} onCommit={(title) => actions.edit(todo.id, { title })} />
       {todo.why && <p className="todo-detail-why">{todo.why}</p>}
-      <TodoNudge todo={todo} actions={actions} />
+      {!followup && <TodoNudge todo={todo} actions={actions} />}
       <section className="todo-detail-section">
         <div className="todo-detail-heading">
           <h4>Description</h4>
@@ -86,24 +99,25 @@ function DetailBody({ todo, actions, onOpenThread }: { todo: Todo; actions: Todo
   );
 }
 
-function TitleInput({ todo, actions }: { todo: Todo; actions: TodoActions }) {
-  const [title, setTitle] = useState(todo.title);
+/** Commits a non-empty change on blur or Enter; Esc puts it back. */
+function TextField({ value, label, className, onCommit }: { value: string; label: string; className: string; onCommit: (next: string) => void }) {
+  const [text, setText] = useState(value);
   const commit = () => {
-    const next = title.trim();
-    if (next && next !== todo.title) actions.edit(todo.id, { title: next });
-    else setTitle(todo.title);
+    const next = text.trim();
+    if (next && next !== value) onCommit(next);
+    else setText(value);
   };
   return (
     <input
-      className="todo-detail-title"
-      value={title}
-      aria-label="Title"
-      onChange={(e) => setTitle(e.target.value)}
+      className={className}
+      value={text}
+      aria-label={label}
+      onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
         if (e.key === 'Escape') {
-          setTitle(todo.title);
+          setText(value);
           requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
         }
       }}

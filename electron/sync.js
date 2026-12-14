@@ -11,13 +11,15 @@ const SYNC_TIMER_MS = 15 * 60 * 1000;
 /**
  * Asks Chief of Staff to resend replies written while the Mac couldn't receive them. knownReplyIds are the `id`s
  * of its replies (the inbox JSON's `id`) already in the store from the window, so it only resends the others.
- * knownTodoIds are the ids of bot to-dos (inbox `kind: "todo"`) received since then, including deleted ones.
+ * knownTodoIds are the ids of bot to-dos (inbox `kind: "todo"`) received since then, including deleted ones;
+ * knownFollowupIds the same for follow-ups (`kind: "followup"`).
  * @param {{ id: string, author: string, createdAt: number }[]} messages
  * @param {SyncReason} reason
  * @param {number} now
  * @param {{ id: string, at: string }[]} receivedTodos
+ * @param {{ id: string, at: string }[]} receivedFollowups
  */
-function syncPayload(messages, reason, now, receivedTodos = []) {
+function syncPayload(messages, reason, now, receivedTodos = [], receivedFollowups = []) {
   const since = now - SYNC_WINDOW_MS;
   return {
     type: 'sync',
@@ -25,6 +27,7 @@ function syncPayload(messages, reason, now, receivedTodos = []) {
     since: new Date(since).toISOString(),
     knownReplyIds: messages.filter((m) => m.author === 'bot' && m.createdAt >= since).map((m) => m.id),
     knownTodoIds: receivedTodos.filter((r) => Date.parse(r.at) >= since).map((r) => r.id),
+    knownFollowupIds: receivedFollowups.filter((r) => Date.parse(r.at) >= since).map((r) => r.id),
   };
 }
 
@@ -35,6 +38,7 @@ function syncPayload(messages, reason, now, receivedTodos = []) {
  *   send: (payload: ReturnType<typeof syncPayload>) => Promise<{ ok: boolean }>,
  *   getMessages: () => { id: string, author: string, createdAt: number }[],
  *   getReceivedTodos?: () => { id: string, at: string }[],
+ *   getReceivedFollowups?: () => { id: string, at: string }[],
  *   now?: () => number,
  *   schedule?: (run: () => void, ms: number) => unknown,
  *   cancel?: (timer: any) => void,
@@ -47,6 +51,7 @@ function createSyncer({
   send,
   getMessages,
   getReceivedTodos = () => [],
+  getReceivedFollowups = () => [],
   now = () => Date.now(),
   schedule = setTimeout,
   cancel = clearTimeout,
@@ -64,7 +69,7 @@ function createSyncer({
   /** @param {SyncReason} reason @param {number} attempt */
   const run = async (reason, attempt) => {
     running = true;
-    const result = await send(syncPayload(getMessages(), reason, now(), getReceivedTodos())).catch(() => ({ ok: false }));
+    const result = await send(syncPayload(getMessages(), reason, now(), getReceivedTodos(), getReceivedFollowups())).catch(() => ({ ok: false }));
     running = false;
     if (result.ok || attempt >= SYNC_RETRY_MS.length) return;
     retry = schedule(() => {

@@ -57,8 +57,10 @@ interface ThreadViewProps {
   onOpenThread: (threadId: string) => void;
   /** A search result to scroll to and flash; seq changes on every click, even on the same message. */
   jumpTo: { messageId: string; seq: number } | null;
-  /** The To-dos tab's chat: no header or Not addressed panel. */
+  /** The To-dos or Follow-ups tab's chat: no header or Not addressed panel. */
   embedded?: boolean;
+  /** Shown while the thread is empty. */
+  emptyText?: string;
 }
 
 export function ThreadView({
@@ -84,6 +86,7 @@ export function ThreadView({
   onOpenThread,
   jumpTo: jumpRequest,
   embedded = false,
+  emptyText = 'Start a new conversation by typing a message below',
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
   const listRef = useRef<HTMLDivElement>(null);
@@ -290,7 +293,7 @@ export function ThreadView({
               ))
             ) : fork ? null : (
               <div className="empty-state">
-                <p>{embedded ? 'Ask Chief of Staff to add or refine to-dos' : 'Start a new conversation by typing a message below'}</p>
+                <p>{emptyText}</p>
               </div>
             )}
           </div>

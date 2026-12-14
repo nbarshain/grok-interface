@@ -4,6 +4,9 @@ import type { BotPayload } from './types';
 export const TODO_CHAT_ID = 'todo-chat';
 /** Sent as `topic` on every message from that chat, so Chief of Staff knows it's about to-dos. */
 export const TODO_CHAT_TOPIC = 'todo-chat';
+/** The Follow-ups tab's chat, the same way. */
+export const FOLLOWUP_CHAT_ID = 'followup-chat';
+export const FOLLOWUP_CHAT_TOPIC = 'followup-chat';
 
 export type TodoPane = 'detail' | 'chat';
 const PANE_KEY = 'grok-todo-pane';

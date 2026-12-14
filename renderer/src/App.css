@@ -3154,3 +3154,44 @@ body {
   background: color-mix(in srgb, var(--warning) 18%, transparent);
   color: var(--warning);
 }
+
+.followup-add {
+  display: flex;
+  gap: 8px;
+}
+
+.followup-add-person {
+  flex: 0 0 34%;
+  min-width: 0;
+}
+
+.todo-sections.followup-people {
+  gap: 30px;
+}
+
+.followup-person-header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.followup-person-header .todo-section-count {
+  font-size: 12px;
+}
+
+.todo-detail-person {
+  width: 180px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}

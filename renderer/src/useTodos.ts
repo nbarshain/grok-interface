@@ -8,7 +8,7 @@ export interface TodoActions {
   insert: (todo: Todo) => void;
   setPriority: (id: string, priority: Priority) => void;
   setDone: (id: string, done: boolean) => void;
-  edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due' | 'quick' | 'took_over_10'>>) => void;
+  edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due' | 'quick' | 'took_over_10' | 'person'>>) => void;
   remove: (id: string) => void;
   /** "Still doing this?" → Keep: bumps updated_at only. */
   keep: (id: string) => void;
@@ -18,25 +18,34 @@ export interface TodoActions {
   answerQuick: (id: string, tookOver10: boolean | null) => void;
 }
 
-/** The to-do list, kept in todos.json by main. App owns one, so every view of it shares the same state. */
-export function useTodos(): [Todo[], TodoActions] {
+const api = (list: 'todos' | 'followups') =>
+  list === 'todos'
+    ? { load: window.grok?.loadTodos, save: window.grok?.saveTodos, onUpdate: window.grok?.onTodosUpdate }
+    : { load: window.grok?.loadFollowups, save: window.grok?.saveFollowups, onUpdate: window.grok?.onFollowupsUpdate };
+
+/**
+ * The to-do list, kept in todos.json by main, or the follow-ups (to-dos with a person) in followups.json. App owns
+ * one of each, so every view of a list shares the same state.
+ */
+export function useTodos(list: 'todos' | 'followups' = 'todos'): [Todo[], TodoActions] {
   const [todos, setTodos] = useState<Todo[]>([]);
   const loadedRef = useRef(false);
+  const { load, save, onUpdate } = api(list);
 
   useEffect(() => {
     const done = (items: Todo[]) => {
       loadedRef.current = true;
       setTodos((prev) => [...items, ...prev.filter((t) => !items.some((i) => i.id === t.id))]);
     };
-    if (!window.grok?.loadTodos) return done([]);
-    window.grok.loadTodos().then((data) => done(parseTodos(data)), () => done([]));
+    if (!load) return done([]);
+    load().then((data) => done(parseTodos(data)), () => done([]));
   }, []);
 
   useEffect(
     () =>
-      window.grok?.onTodosUpdate?.((data) => {
+      onUpdate?.((data) => {
         const items = parseTodos(data);
-        // New bot to-dos, or ones whose `quick` a bot changed.
+        // New bot items, or ones a bot changed.
         setTodos((prev) => [...prev.map((p) => items.find((t) => t.id === p.id) ?? p), ...items.filter((t) => !prev.some((p) => p.id === t.id))]);
       }),
     [],
@@ -44,7 +53,7 @@ export function useTodos(): [Todo[], TodoActions] {
 
   // Saved on every change, so nothing is lost if the app quits right after an edit; the file is small.
   useEffect(() => {
-    if (loadedRef.current) window.grok?.saveTodos?.(todos).catch((err) => console.error('[Renderer] Failed to save to-dos:', err));
+    if (loadedRef.current) save?.(todos).catch((err) => console.error(`[Renderer] Failed to save ${list}:`, err));
   }, [todos]);
 
   const actions = useMemo<TodoActions>(() => {

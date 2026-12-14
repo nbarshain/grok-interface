@@ -8,7 +8,7 @@ import { loadLastFile, saveLastFile, type MarkdownDoc } from './data/markdownDra
 import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
 import { todoFromMessage } from './data/todos';
-import { quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
+import { FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
 import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
@@ -35,8 +35,13 @@ function logError(where: string, err: unknown) {
   console.error(`[Renderer] ${where} failed:`, err);
   window.grok?.logError?.(where, err instanceof Error ? (err.stack ?? err.message) : String(err));
 }
-/** Never in state.threads, so it never shows in Chats. */
+/** Never in state.threads, so they never show in Chats; each sends its own topic. */
 const TODO_CHAT_THREAD: Thread = { id: TODO_CHAT_ID, title: 'To-do chat', createdAt: 0, named: true };
+const FOLLOWUP_CHAT_THREAD: Thread = { id: FOLLOWUP_CHAT_ID, title: 'Follow-up chat', createdAt: 0, named: true };
+const PANE_CHATS: Record<string, { thread: Thread; topic: BotPayload['topic'] }> = {
+  [TODO_CHAT_ID]: { thread: TODO_CHAT_THREAD, topic: TODO_CHAT_TOPIC },
+  [FOLLOWUP_CHAT_ID]: { thread: FOLLOWUP_CHAT_THREAD, topic: FOLLOWUP_CHAT_TOPIC },
+};
 
 function appendNew<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
   const ids = new Set(existing.map((x) => x.id));
@@ -91,8 +96,8 @@ export function App() {
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
-  // The to-do chat lives in the To-dos tab, so Chats' list, search and badge leave it out.
-  const chatMessages = useMemo(() => state.messages.filter((m) => m.threadId !== TODO_CHAT_ID), [state.messages]);
+  // The to-do and follow-up chats live in their tabs, so Chats' list, search and badge leave them out.
+  const chatMessages = useMemo(() => state.messages.filter((m) => !PANE_CHATS[m.threadId]), [state.messages]);
   const counts = useMemo(() => attentionCounts(chatMessages), [chatMessages]);
   const totalDecisions = counts.total;
 
@@ -181,9 +186,9 @@ export function App() {
     setDelivery(ids, 'sending');
     let ok: boolean | null = null;
     try {
-      const thread = threadId === TODO_CHAT_ID ? TODO_CHAT_THREAD : current.threads.find((t) => t.id === threadId);
-      const base = batchPayload(thread, threadMessages, batch);
-      const payload: BotPayload = threadId === TODO_CHAT_ID ? { ...base, topic: TODO_CHAT_TOPIC } : base;
+      const paneChat = PANE_CHATS[threadId];
+      const base = batchPayload(paneChat?.thread ?? current.threads.find((t) => t.id === threadId), threadMessages, batch);
+      const payload: BotPayload = paneChat ? { ...base, topic: paneChat.topic } : base;
       ok = (await window.grok.sendToBot(payload)).ok;
     } catch (err) {
       logError('send', err);
@@ -269,8 +274,15 @@ export function App() {
     setTodoChat((prev) => ({ seq: prev.seq + 1, messageId }));
   };
 
+  const [followupChat, setFollowupChat] = useState<{ seq: number; messageId?: string }>({ seq: 0 });
+  const openFollowupChat = (messageId?: string) => {
+    selectTab('followups');
+    setFollowupChat((prev) => ({ seq: prev.seq + 1, messageId }));
+  };
+
   const openThreadLink = useStableCallback((link: { threadId: string; messageId?: string }) => {
     if (link.threadId === TODO_CHAT_ID) return openTodoChat(link.messageId);
+    if (link.threadId === FOLLOWUP_CHAT_ID) return openFollowupChat(link.messageId);
     if (!state.threads.some((t) => t.id === link.threadId)) return showToast('That chat no longer exists');
     selectTab('chats');
     if (link.messageId) handleOpenResult(link.threadId, link.messageId);
@@ -293,6 +305,7 @@ export function App() {
 
   const [tab, setTab] = useState<TabId>(loadTab);
   const [todos, baseTodoActions] = useTodos();
+  const [followups, baseFollowupActions] = useTodos('followups');
   const [toast, setToast] = useState<{ text: string; seq: number; undo?: () => void } | null>(null);
   const showToast = (text: string, undo?: () => void) => setToast((prev) => ({ text, undo, seq: (prev?.seq ?? 0) + 1 }));
   const todoActions = useMemo(
@@ -312,6 +325,18 @@ export function App() {
       },
     }),
     [baseTodoActions, todos],
+  );
+  const followupActions = useMemo(
+    () => ({
+      ...baseFollowupActions,
+      drop: (id: string) => {
+        const item = followups.find((t) => t.id === id);
+        if (!item) return;
+        baseFollowupActions.drop(id);
+        showToast('Follow-up dropped', () => baseFollowupActions.insert(item));
+      },
+    }),
+    [baseFollowupActions, followups],
   );
   useEffect(() => {
     if (!toast) return;
@@ -441,6 +466,7 @@ export function App() {
     return sendIn(target.threadId, text, replyTo);
   });
   const handleSendTodoChat = useStableCallback((text: string, replyTo?: ReplyRef) => sendIn(TODO_CHAT_ID, text, replyTo));
+  const handleSendFollowupChat = useStableCallback((text: string, replyTo?: ReplyRef) => sendIn(FOLLOWUP_CHAT_ID, text, replyTo));
 
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
   const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
@@ -614,6 +640,7 @@ export function App() {
     [state.messages, state.selectedThreadId],
   );
   const todoChatMessages = useMemo(() => getThreadMessages(state, TODO_CHAT_ID), [state.messages]);
+  const followupChatMessages = useMemo(() => getThreadMessages(state, FOLLOWUP_CHAT_ID), [state.messages]);
 
   if (!loaded) return <div className="app" />;
 
@@ -689,15 +716,16 @@ export function App() {
       selectTab('chats');
       fn(...args);
     };
-  const todoChatView = (
+  const paneChatView = (thread: Thread, messages: Message[], onSend: typeof handleSendTodoChat, open: { seq: number; messageId?: string }, emptyText: string) => (
     <ThreadView
       embedded
-      thread={TODO_CHAT_THREAD}
-      messages={todoChatMessages}
+      emptyText={emptyText}
+      thread={thread}
+      messages={messages}
       onRenameThread={noop}
       onDeleteThread={noop}
-      onSendMessage={handleSendTodoChat}
-      draft={draftsRef.current[TODO_CHAT_ID] ?? ''}
+      onSendMessage={onSend}
+      draft={draftsRef.current[thread.id] ?? ''}
       onDraftChange={setDraft}
       onAnswerDecision={handleAnswerDecision}
       onRetry={handleRetry}
@@ -711,13 +739,33 @@ export function App() {
       onActivate={noop}
       onForkThread={inChats(handleForkThread)}
       onOpenThread={inChats(handleSelectThread)}
-      jumpTo={todoChat.messageId ? { messageId: todoChat.messageId, seq: todoChat.seq } : null}
+      jumpTo={open.messageId ? { messageId: open.messageId, seq: open.seq } : null}
       onAddTodo={handleAddTodo}
     />
   );
   const views: Record<TabId, ReactNode> = {
-    todos: <TodosView todos={todos} actions={todoActions} reveal={revealTodo} chat={todoChatView} chatRequest={todoChat.seq} onOpenThread={openThreadLink} />,
+    todos: (
+      <TodosView
+        todos={todos}
+        actions={todoActions}
+        reveal={revealTodo}
+        chat={paneChatView(TODO_CHAT_THREAD, todoChatMessages, handleSendTodoChat, todoChat, 'Ask Chief of Staff to add or refine to-dos')}
+        chatRequest={todoChat.seq}
+        onOpenThread={openThreadLink}
+      />
+    ),
     chats,
+    followups: (
+      <TodosView
+        followups
+        todos={followups}
+        actions={followupActions}
+        reveal={null}
+        chat={paneChatView(FOLLOWUP_CHAT_THREAD, followupChatMessages, handleSendFollowupChat, followupChat, 'Ask Chief of Staff about your follow-ups')}
+        chatRequest={followupChat.seq}
+        onOpenThread={openThreadLink}
+      />
+    ),
   };
 
   // Inactive panels stay mounted (hidden), so Chats keeps its scroll, composer and drawer while away.
