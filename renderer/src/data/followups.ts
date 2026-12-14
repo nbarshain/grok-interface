@@ -31,3 +31,58 @@ export function groupFollowups(items: readonly Todo[]): { people: { person: stri
   const done = items.filter((f) => f.done_at).sort((a, b) => time(b.done_at) - time(a.done_at));
   return { people: [...byPerson.values()], done };
 }
+
+/** On a "Schedule call" (one follow-up) or "Schedule meeting" (all of a person's open ones) message and its POST. */
+export interface ScheduleRequest {
+  person: string;
+  followup_ids: string[];
+  scope: 'item' | 'person';
+}
+
+function followupBlock(f: Todo): string {
+  const links = (f.links ?? []).map((l) => ('url' in l ? `- ${l.label}: ${l.url}` : `- ${l.label || 'Chat message'}: grok://thread/${l.threadId}${l.messageId ? `/${l.messageId}` : ''}`));
+  return [
+    `**${f.title}**`,
+    f.why && `Why: ${f.why}`,
+    f.description,
+    links.length > 0 && `Links:\n${links.join('\n')}`,
+    `Source: ${!f.source || f.source === 'noah' ? 'Noah' : f.source}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/** The chat message asking Chief of Staff for meeting times, and the structured request that goes on its POST. */
+export function scheduleMessage(scope: ScheduleRequest['scope'], person: string, items: readonly Todo[]): { text: string; schedule: ScheduleRequest & { followups: Todo[] } } {
+  const subject = scope === 'item' ? items[0]?.title ?? '' : `${person}: ${items.map((f) => f.title).join('; ')}`;
+  const text = [
+    `Please propose a few available times that work for me and ${person}, between 9:30 AM and 6 PM ET. Guess the meeting length (15, 30, 45 or 60 minutes) from the topic. Create the event and invite ${person} only after I OK a slot.`,
+    `Subject: ${subject}`,
+    `Meeting description:\n\n${items.map(followupBlock).join('\n\n---\n\n')}`,
+  ].join('\n\n');
+  return { text, schedule: { person, followup_ids: items.map((f) => f.id), scope, followups: [...items] } };
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * The first date a Chief of Staff reply mentions, as YYYY-MM-DD: "2026-12-16", or "Dec 16" / "December 16th, 2026".
+ * A date without a year is this year's, or next year's if that's more than two months ago. Null if none.
+ */
+export function proposedDate(text: string, now: Date): string | null {
+  const iso = /\b(20\d\d)-(\d\d)-(\d\d)\b/.exec(text);
+  const named = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(20\d\d))?/i.exec(text);
+  const candidates: { index: number; y: number; m: number; d: number }[] = [];
+  if (iso) candidates.push({ index: iso.index, y: +iso[1], m: +iso[2], d: +iso[3] });
+  if (named) {
+    const m = MONTHS.indexOf(named[1].toLowerCase()) + 1;
+    let y = named[3] ? +named[3] : now.getFullYear();
+    if (!named[3] && new Date(y, m - 1, +named[2]).getTime() < now.getTime() - 60 * 24 * 60 * 60 * 1000) y++;
+    candidates.push({ index: named.index, y, m, d: +named[2] });
+  }
+  for (const c of candidates.sort((a, b) => a.index - b.index)) {
+    const date = new Date(c.y, c.m - 1, c.d);
+    if (date.getMonth() === c.m - 1 && date.getDate() === c.d) return `${c.y}-${String(c.m).padStart(2, '0')}-${String(c.d).padStart(2, '0')}`;
+  }
+  return null;
+}

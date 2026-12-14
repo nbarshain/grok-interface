@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { groupFollowups, newFollowup } from '../data/followups';
+import { groupFollowups, newFollowup, personName } from '../data/followups';
 import { groupTodos, PRIORITIES, priorityForKey, staleCount, type Todo } from '../data/todos';
 import { clampListWidth, LIST_DEFAULT_WIDTH, loadListWidth, loadTodoPane, saveListWidth, saveTodoPane, type TodoPane } from '../data/todoPane';
 import { dragResize } from '../dragResize';
@@ -18,11 +18,15 @@ interface TodosViewProps {
   /** Switches to the chat and focuses its composer each time it changes (0: never asked). */
   chatRequest: number;
   onOpenThread: (link: { threadId: string; messageId?: string }) => void;
-  /** The Follow-ups tab: the same list grouped by person, without priorities, Quick Wins or stale nudges. */
+  /** The Follow-ups tab: the same list grouped by person, without Quick Wins or stale nudges. */
   followups?: boolean;
+  /** Follow-ups: asks Chief of Staff for meeting times about these (one, or all of a person's open ones). */
+  onSchedule?: (scope: 'item' | 'person', person: string, items: Todo[]) => void;
+  /** Follow-ups: opens Google Calendar next to the chat. */
+  onOpenCalendar?: () => void;
 }
 
-export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThread, followups = false }: TodosViewProps) {
+export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThread, followups = false, onSchedule, onOpenCalendar }: TodosViewProps) {
   const [text, setText] = useState('');
   const [person, setPerson] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -143,7 +147,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
           {followups ? (
             <>
               {people.people.map((p) => (
-                <TodoSection key={p.person} kind="person" person={p.person} items={p.items} {...sectionProps} />
+                <TodoSection key={p.person} kind="person" person={p.person} items={p.items} {...sectionProps} onSchedule={onSchedule && (() => onSchedule('person', p.person, p.items))} />
               ))}
               {people.people.length === 0 && <div className="todo-section-empty">No open follow-ups</div>}
             </>
@@ -170,14 +174,29 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
         }}
       />
       <div className="todo-pane">
-        <div className="todo-pane-toggle" role="tablist" aria-label={followups ? 'Follow-up pane' : 'To-do pane'}>
-          {(['detail', 'chat'] as const).map((p) => (
-            <button key={p} type="button" role="tab" aria-selected={pane === p} className={pane === p ? 'active' : ''} title={p === 'chat' ? (followups ? 'Follow-up chat (⌘⇧C)' : 'To-do chat (⌘⇧C)') : undefined} onClick={() => choosePane(p)}>
-              {p === 'detail' ? 'Detail' : 'Chat'}
+        <div className="todo-pane-head">
+          <div className="todo-pane-toggle" role="tablist" aria-label={followups ? 'Follow-up pane' : 'To-do pane'}>
+            {(['detail', 'chat'] as const).map((p) => (
+              <button key={p} type="button" role="tab" aria-selected={pane === p} className={pane === p ? 'active' : ''} title={p === 'chat' ? (followups ? 'Follow-up chat (⌘⇧C)' : 'To-do chat (⌘⇧C)') : undefined} onClick={() => choosePane(p)}>
+                {p === 'detail' ? 'Detail' : 'Chat'}
+              </button>
+            ))}
+          </div>
+          {onOpenCalendar && (
+            <button type="button" className="todo-quick-toggle todo-pane-calendar" title="Open Google Calendar (the week Chief of Staff last proposed, if any)" onClick={onOpenCalendar}>
+              Calendar
             </button>
-          ))}
+          )}
         </div>
-        {pane === 'detail' && <TodoDetail todo={selected} actions={actions} onOpenThread={onOpenThread} noun={followups ? 'follow-up' : 'to-do'} />}
+        {pane === 'detail' && (
+          <TodoDetail
+            todo={selected}
+            actions={actions}
+            onOpenThread={onOpenThread}
+            noun={followups ? 'follow-up' : 'to-do'}
+            onSchedule={onSchedule && ((t) => onSchedule('item', personName(t), [t]))}
+          />
+        )}
         <div className="todo-pane-chat" hidden={pane !== 'chat'}>
           {chat}
         </div>

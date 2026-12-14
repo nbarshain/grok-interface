@@ -187,12 +187,12 @@ function readConfig() {
 
 /**
  * A chat message, a sync request (see sync.js) or a to-do backup (see backup.js) on the same webhook.
- * @param {{ thread_id: string, message: string, context: unknown, topic?: string, feedback?: unknown, message_ids?: unknown, continues?: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
+ * @param {{ thread_id: string, message: string, context: unknown, topic?: string, feedback?: unknown, message_ids?: unknown, continues?: unknown, schedule?: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
  */
 async function sendToBot(payload) {
   const { webhookUrl, webhookKey } = readConfig();
   const what = !('type' in payload)
-    ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}`
+    ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}${'schedule' in payload ? `, schedule ${/** @type {any} */ (payload.schedule)?.scope} for ${/** @type {any} */ (payload.schedule)?.person} (${/** @type {any} */ (payload.schedule)?.followup_ids?.length} follow-up(s))` : ''}`
     : 'reason' in payload
       ? `send: sync (${payload.reason})`
       : `backup: todos (${/** @type {any} */ (payload.todos)?.items?.length ?? 0} items), followups (${/** @type {any} */ (payload.followups)?.items?.length ?? 0} items)`;
@@ -668,6 +668,14 @@ function start() {
       list.save({ ...current, items: [...items, ...current.items.filter((t) => list.pending.has(t.id))] });
     });
   }
+
+  // The Follow-ups tab's calendar button: Google Calendar's week view, at a proposed date's week if there is one.
+  ipcMain.handle('open-calendar-week', (_event, date) => {
+    const m = typeof date === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null;
+    const url = `https://calendar.google.com/calendar/r/week${m ? `/${+m[1]}/${+m[2]}/${+m[3]}` : ''}`;
+    console.log(`[Electron] calendar: opening ${url}`);
+    return shell.openExternal(url);
+  });
 
   ipcMain.handle('save-state', (_event, data) => {
     store = {

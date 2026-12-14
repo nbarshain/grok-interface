@@ -41,11 +41,14 @@ export function batchPayload(thread: Thread | undefined, threadMessages: Message
     .map((m) => ({ role: m.author === 'me' ? ('user' as const) : ('assistant' as const), text: m.text }));
   const replyTo = batch.find((m) => m.replyTo)?.replyTo;
   const earlier = unansweredMessages(threadMessages, ids);
+  // Two schedule requests held together: the later one wins.
+  const schedule = [...batch].reverse().find((m) => m.schedule)?.schedule;
   return {
     thread_id: first.threadId,
     message: needsForkContext(thread, threadMessages, first.id) ? withForkContext(text, thread!.forkedFrom!) : text,
     message_ids: batch.map((m) => m.id),
-    context: { thread_title: thread?.title ?? '', recent },
+    context: { thread_title: thread?.title ?? '', recent, ...(schedule ? { followups: schedule.followups } : {}) },
+    ...(schedule ? { schedule: { person: schedule.person, followup_ids: schedule.followup_ids, scope: schedule.scope } } : {}),
     ...(replyTo ? { reply_to: replyTo } : {}),
     ...(earlier.length ? { continues: { message_ids: earlier.map((m) => m.id), text: earlier.map((m) => m.text).join('\n\n') } } : {}),
   };

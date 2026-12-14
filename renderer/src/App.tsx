@@ -7,7 +7,8 @@ import { MarkdownDrawer } from './components/MarkdownDrawer';
 import { loadLastFile, saveLastFile, type MarkdownDoc } from './data/markdownDrawer';
 import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
-import { todoFromMessage } from './data/todos';
+import { todoFromMessage, type Todo } from './data/todos';
+import { proposedDate, scheduleMessage } from './data/followups';
 import { FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
 import { UrgentColumn } from './components/todos/UrgentColumn';
@@ -403,7 +404,7 @@ export function App() {
     if (fork) openNewThread(fork);
   });
 
-  const postMessage = (threadId: string, text: string, answersDecisions: boolean, replyTo?: ReplyRef, answersFor?: string) => {
+  const postMessage = (threadId: string, text: string, answersDecisions: boolean, replyTo?: ReplyRef, answersFor?: string, schedule?: Message['schedule']) => {
     const newMessage: Message = {
       id: `m${Date.now()}`,
       threadId,
@@ -415,6 +416,7 @@ export function App() {
       delivery: 'held',
       ...(replyTo ? { replyTo } : {}),
       ...(answersFor ? { answersFor } : {}),
+      ...(schedule ? { schedule } : {}),
     };
 
     setState((prev) => ({
@@ -470,6 +472,17 @@ export function App() {
   });
   const handleSendTodoChat = useStableCallback((text: string, replyTo?: ReplyRef) => sendIn(TODO_CHAT_ID, text, replyTo));
   const handleSendFollowupChat = useStableCallback((text: string, replyTo?: ReplyRef) => sendIn(FOLLOWUP_CHAT_ID, text, replyTo));
+  // "Schedule call" / "Schedule meeting": a normal send in the follow-up chat (hold, retry, Not sent), shown there.
+  const handleSchedule = useStableCallback((scope: 'item' | 'person', person: string, items: Todo[]) => {
+    if (!items.length) return;
+    const { text, schedule } = scheduleMessage(scope, person, items);
+    postMessage(FOLLOWUP_CHAT_ID, text, true, undefined, undefined, schedule);
+    openFollowupChat();
+  });
+  const handleOpenCalendar = useStableCallback(() => {
+    const reply = [...getThreadMessages(state, FOLLOWUP_CHAT_ID)].reverse().find((m) => m.author === 'bot');
+    void window.grok?.openCalendarWeek(reply ? proposedDate(reply.text, new Date()) : null).catch((err) => logError('calendar', err));
+  });
 
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
   const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
@@ -767,6 +780,8 @@ export function App() {
         chat={paneChatView(FOLLOWUP_CHAT_THREAD, followupChatMessages, handleSendFollowupChat, followupChat, 'Ask Chief of Staff to add, change or explain follow-ups')}
         chatRequest={followupChat.seq}
         onOpenThread={openThreadLink}
+        onSchedule={handleSchedule}
+        onOpenCalendar={handleOpenCalendar}
       />
     ),
   };

@@ -2,6 +2,7 @@ import type { OpenDiffResult } from './diffFiles';
 import type { DraftAction, DraftEdit } from './messageDrafts';
 import type { FileState } from './fileExistence';
 import type { Todo } from './todos';
+import type { ScheduleRequest } from './followups';
 import type { FOLLOWUP_CHAT_TOPIC, TODO_CHAT_TOPIC } from './todoPane';
 
 export interface Thread {
@@ -53,6 +54,8 @@ export interface Message {
   answers?: Record<string, string>;
   /** On Noah's message: sent from the question card of this bot message, so it doesn't count as a later reply. */
   answersFor?: string;
+  /** A "Schedule call" / "Schedule meeting" request from the Follow-ups tab, with the follow-ups as they were. */
+  schedule?: ScheduleRequest & { followups: Todo[] };
   /** What Noah did with each draft card in this bot message, by draft key (`d1` is the first). */
   /** A bot reply Noah hasn't seen yet (set by main on arrival; FYIs use status.read instead). */
   unread?: boolean;
@@ -92,7 +95,10 @@ export interface StoredState {
 export interface BotPayload {
   thread_id: string;
   message: string;
-  context: { thread_title: string; recent: { role: 'user' | 'assistant'; text: string }[] };
+  /** `followups`: the full follow-ups of a schedule request. */
+  context: { thread_title: string; recent: { role: 'user' | 'assistant'; text: string }[]; followups?: Todo[] };
+  /** Asks Chief of Staff to propose meeting times (data/followups.ts scheduleMessage). */
+  schedule?: ScheduleRequest;
   reply_to?: ReplyRef;
   /** Every message in this POST, oldest first; `message` joins their texts. */
   message_ids?: string[];
@@ -114,6 +120,8 @@ export interface GrokApi {
   loadFollowups: () => Promise<unknown>;
   saveFollowups: (items: Todo[]) => Promise<void>;
   onFollowupsUpdate: (callback: (items: unknown) => void) => () => void;
+  /** Opens Google Calendar's week view in the browser, at that YYYY-MM-DD's week if given. */
+  openCalendarWeek: (date: string | null) => Promise<void>;
   deleteThread: (threadId: string) => Promise<{ ok: boolean }>;
   getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;

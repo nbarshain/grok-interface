@@ -13,14 +13,16 @@ interface TodoDetailProps {
   actions: TodoActions;
   onOpenThread: (link: ThreadTarget) => void;
   noun?: string;
+  /** Follow-ups: asks Chief of Staff for times to meet about this one. */
+  onSchedule?: (todo: Todo) => void;
 }
 
-export function TodoDetail({ todo, actions, onOpenThread, noun = 'to-do' }: TodoDetailProps) {
+export function TodoDetail({ todo, noun = 'to-do', ...props }: TodoDetailProps) {
   if (!todo) return <div className="todo-pane-empty">Select a {noun} to see its details.</div>;
-  return <DetailBody key={todo.id} todo={todo} actions={actions} onOpenThread={onOpenThread} />;
+  return <DetailBody key={todo.id} todo={todo} {...props} />;
 }
 
-function DetailBody({ todo, actions, onOpenThread }: { todo: Todo; actions: TodoActions; onOpenThread: (link: ThreadTarget) => void }) {
+function DetailBody({ todo, actions, onOpenThread, onSchedule }: Omit<TodoDetailProps, 'todo' | 'noun'> & { todo: Todo }) {
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
   const done = !!todo.done_at;
@@ -53,6 +55,11 @@ function DetailBody({ todo, actions, onOpenThread }: { todo: Todo; actions: Todo
         {!followup && (
           <button type="button" className={`todo-quick-toggle${todo.quick ? ' on' : ''}`} aria-pressed={!!todo.quick} onClick={() => actions.edit(todo.id, { quick: !todo.quick })}>
             ⚡ Quick win
+          </button>
+        )}
+        {followup && !done && onSchedule && (
+          <button type="button" className="todo-quick-toggle" title={`Ask Chief of Staff for times to meet ${todo.person}`} onClick={() => onSchedule(todo)}>
+            Schedule call
           </button>
         )}
         <button type="button" className="todo-detail-drop" onClick={() => actions.drop(todo.id)}>

@@ -1,6 +1,7 @@
 // Run: node scripts/check-followups.mjs
 import { createRequire } from 'node:module';
-import { groupFollowups, newFollowup } from '../renderer/src/data/followups.ts';
+import { groupFollowups, newFollowup, proposedDate, scheduleMessage } from '../renderer/src/data/followups.ts';
+import { batchPayload } from '../renderer/src/data/sendHold.ts';
 import { parseTodos } from '../renderer/src/data/todos.ts';
 
 const require = createRequire(import.meta.url);
@@ -72,6 +73,30 @@ const cases = [
   ['backup: followups go along', backupPayload({ items: [] }, now.getTime(), { items: [item] }), { type: 'todo-backup', created_at: now.toISOString(), todos: { items: [] }, followups: { items: [item] } }],
   ['sync: knownFollowupIds from the last 14 days', syncPayload([], 'timer', now.getTime(), [], [{ id: 'fake-f1', at: at(0) }, { id: 'fake-old', at: '2026-11-01T00:00:00.000Z' }]).knownFollowupIds, ['fake-f1']],
 ];
+
+const fa = f('s1', 'Alex Example', 1, { why: 'Fake why', description: 'Ask:\nFake ask', source: 'Chief of Staff', links: [{ label: 'Fake doc', url: 'https://example.com/doc' }, { threadId: 'fake-t', messageId: 'fake-m' }] });
+const fb = f('s2', 'Alex Example', 2, { source: 'noah' });
+const one = scheduleMessage('item', 'Alex Example', [fa]);
+const person = scheduleMessage('person', 'Alex Example', [fb, fa]);
+const msg = (id, extra = {}) => ({ id, threadId: 'followup-chat', author: 'me', kind: 'chat', text: `Fake ${id}`, createdAt: Number(id.slice(1)), status: { type: 'chat' }, delivery: 'held', ...extra });
+const thread = { id: 'followup-chat', title: 'Follow-up chat', createdAt: 0 };
+const withSchedule = batchPayload(thread, [msg('m1'), msg('m2', { schedule: one.schedule })], [msg('m2', { schedule: one.schedule })]);
+const plain = batchPayload(thread, [msg('m1')], [msg('m1')]);
+const dec = new Date(2026, 11, 14, 12);
+cases.push(
+  ['schedule item: asks for times 9:30-6 ET, 15/30/45/60 min, invite only after OK', [/9:30 AM and 6 PM ET/.test(one.text), /15, 30, 45 or 60 minutes/.test(one.text), /only after I OK a slot/.test(one.text)], [true, true, true]],
+  ['schedule item: subject is the title', one.text.includes('Subject: Fake s1\n'), true],
+  ['schedule item: description has why, description, links, source', ['Why: Fake why', 'Ask:\nFake ask', '- Fake doc: https://example.com/doc', '- Chat message: grok://thread/fake-t/fake-m', 'Source: Chief of Staff'].map((x) => one.text.includes(x)), [true, true, true, true, true]],
+  ['schedule item: structured request', (({ followups, ...rest }) => [rest, followups.map((x) => x.id)])(one.schedule), [{ person: 'Alex Example', followup_ids: ['s1'], scope: 'item' }, ['s1']]],
+  ['schedule person: subject covers all, each block, Noah as source', [person.text.includes('Subject: Alex Example: Fake s2; Fake s1'), person.text.split('\n\n---\n\n').length, person.text.includes('Source: Noah'), person.schedule.scope, person.schedule.followup_ids], [true, 2, true, 'person', ['s2', 's1']]],
+  ['POST: schedule field and full follow-ups in context', [withSchedule.schedule, withSchedule.context.followups.map((x) => x.id), withSchedule.context.followups[0].description], [{ person: 'Alex Example', followup_ids: ['s1'], scope: 'item' }, ['s1'], 'Ask:\nFake ask']],
+  ['POST: plain chat has neither', ['schedule' in plain, 'followups' in plain.context], [false, false]],
+  ['calendar date: ISO', proposedDate('How about 2026-12-16 at 10:00 ET?', dec), '2026-12-16'],
+  ['calendar date: "Tue, Dec 16 at 2:30 PM"', proposedDate('Options: Tue, Dec 16 at 2:30 PM or Wed Dec 17', dec), '2026-12-16'],
+  ['calendar date: "January 5th" in December is next year', proposedDate('Earliest is January 5th, 30 min', dec), '2027-01-05'],
+  ['calendar date: explicit year, first mention wins', proposedDate('Either March 3, 2027 or 2027-03-10', dec), '2027-03-03'],
+  ['calendar date: none or impossible', [proposedDate('Any time works, 30 minutes', dec), proposedDate('Feb 30', dec), proposedDate('may I suggest 3pm?', dec)], [null, null, null]],
+);
 
 let failures = 0;
 for (const [name, actual, expected] of cases) {

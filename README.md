@@ -145,6 +145,8 @@ The Follow-ups tab (third on the rail, Cmd+3) lists what Noah wants to raise nex
 - Drag a row onto another person to move it to them, or change the person in Detail ("With").
 - The two boxes at the top add one by hand: a person (suggesting people already listed) and the follow-up, added on Enter.
 - Chat is the to-do chat's twin for follow-ups, in the same place and the same component: one persistent thread (`followup-chat`) that never shows in Chats, its search, the badge or the Not addressed list, where Noah tells Chief of Staff to add, change or explain follow-ups. What you send carries `"topic": "followup-chat"`. Cmd+Shift+C (Ctrl+Shift+C) opens it while you're on the Follow-ups tab (anywhere else it opens the to-do chat).
+- "Schedule call" in a follow-up's Detail, and "Schedule meeting" on each person's header (covering all their open follow-ups), send a message as Noah in the follow-up chat and switch to it. It asks Chief of Staff to propose a few times that work for Noah and the person between 9:30 AM and 6 PM ET, guessing a length of 15, 30, 45 or 60 minutes from the topic, and to create the event and invite them only after Noah OKs a slot. The subject is the follow-up's title (or the person and all titles), and the meeting description is each follow-up's full content: title, why, description, links and source. It's a normal send (hold, Retry, Not sent), with the structured request in the POST (see [Sending to Chief of Staff](#sending-to-chief-of-staff)). Noah changes the time or length by chatting as usual.
+- "Calendar" (top right, next to Detail/Chat) opens Google Calendar's week view in the default browser. If the latest Chief of Staff reply in the follow-up chat mentions a date (`2026-12-16`, `Dec 16`, `December 16th, 2027`; the first one wins, a date with no year means this year unless that was over 60 days ago), it opens that week (`https://calendar.google.com/calendar/r/week/2026/12/16`); otherwise `https://calendar.google.com/calendar/r/week`. dev.log gets `calendar: opening <url>`.
 - Chief of Staff adds and updates them through the inbox (see [Adding follow-ups](#adding-follow-ups-inbox)). The logic is in `renderer/src/data/followups.ts`; a follow-up is a to-do with a `person`, kept in `followups.json`.
 
 ## Markdown drawer
@@ -214,7 +216,7 @@ A send never disappears: the composer clears only once the message is in the thr
 
 If Noah's earlier messages in the thread were sent and the bot hasn't replied since, the POST adds `"continues": { "message_ids": ["m…"], "text": "the earlier text(s), blank-line separated" }`, so the bot can treat it as a follow-up; `message` still reads on its own. Any bot reply in the thread ends that. The main process logs `send: thread t1 (…), 2 message(s), continues -> HTTP 200`.
 
-Messages from the Follow-ups tab's chat look the same with `"thread_id": "followup-chat"`, `"thread_title": "Follow-up chat"` and `"topic": "followup-chat"`: Noah wants Chief of Staff to add, change or explain follow-ups. Like the to-do chat, `context.recent` holds only that chat's last 10 messages; the follow-up list itself isn't sent (Chief of Staff has it from the daily backup and the inbox files it wrote). Reply with that `thread_id`, and add or update follow-ups with inbox follow-up files (see [Adding follow-ups](#adding-follow-ups-inbox)). Example (fake values):
+Messages from the Follow-ups tab's chat look the same with `"thread_id": "followup-chat"`, `"thread_title": "Follow-up chat"` and `"topic": "followup-chat"`: Noah wants Chief of Staff to add, change or explain follow-ups. Like the to-do chat, `context.recent` holds only that chat's last 10 messages; the follow-up list itself isn't sent, except with a schedule request below (Chief of Staff has it from the daily backup and the inbox files it wrote). Reply with that `thread_id`, and add or update follow-ups with inbox follow-up files (see [Adding follow-ups](#adding-follow-ups-inbox)). Example (fake values):
 
 ```json
 {
@@ -225,6 +227,37 @@ Messages from the Follow-ups tab's chat look the same with `"thread_id": "follow
     "thread_title": "Follow-up chat",
     "recent": [{ "role": "assistant", "text": "Fake: added \"Fake: review the sample budget with Alex\"." }]
   },
+  "topic": "followup-chat"
+}
+```
+
+A "Schedule call" or "Schedule meeting" send adds a top-level `schedule` with the person, the follow-up ids and `scope` (`"item"` for one follow-up, `"person"` for all of that person's open ones), and the full follow-up objects (as in the backup) in `context.followups`. If a held batch has several, the last one is used. The main process logs `send: thread followup-chat (topic followup-chat), 1 message(s), schedule item for Alex Example (1 follow-up(s)) -> HTTP 200`. Example (fake values, `message` and `recent` shortened):
+
+```json
+{
+  "thread_id": "followup-chat",
+  "message": "Please propose a few available times that work for me and Alex Example, between 9:30 AM and 6 PM ET. Guess the meeting length (15, 30, 45 or 60 minutes) from the topic. Create the event and invite Alex Example only after I OK a slot.\n\nSubject: Fake: ask how the sample launch retro went\n\nMeeting description:\n\n**Fake: ask how the sample launch retro went**\n\nWhy: Fake: Alex ran the demo retro\n\n…\n\nSource: Chief of Staff",
+  "message_ids": ["m1797280891426"],
+  "context": {
+    "thread_title": "Follow-up chat",
+    "recent": [{ "role": "assistant", "text": "Fake: added \"Fake: review the sample budget with Alex\"." }],
+    "followups": [
+      {
+        "id": "fake-fu-alex-1",
+        "title": "Fake: ask how the sample launch retro went",
+        "priority": "unsorted",
+        "description": "Ask:\nHow did the fake retro go?",
+        "created_at": "2026-12-13T14:30:01.785Z",
+        "updated_at": "2026-12-14T20:30:02.008Z",
+        "done_at": null,
+        "source": "Chief of Staff",
+        "why": "Fake: Alex ran the demo retro",
+        "links": [{ "label": "Fake retro doc", "url": "https://example.com/retro" }],
+        "person": "Alex Example"
+      }
+    ]
+  },
+  "schedule": { "person": "Alex Example", "followup_ids": ["fake-fu-alex-1"], "scope": "item" },
   "topic": "followup-chat"
 }
 ```

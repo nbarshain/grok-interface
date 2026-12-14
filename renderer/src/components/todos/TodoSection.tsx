@@ -17,10 +17,12 @@ interface TodoSectionProps {
   onToggleOpen?: () => void;
   /** False when the host shows its own header (e.g. a column). */
   header?: boolean;
+  /** A person's section: asks Chief of Staff for times to meet about all of these. */
+  onSchedule?: () => void;
 }
 
 /** One section of the list; self-contained so a view can show any section alone (e.g. Urgent as a column). */
-export function TodoSection({ kind, person, items, actions, selectedId, onSelect, onOpen, open = true, onToggleOpen, header = true }: TodoSectionProps) {
+export function TodoSection({ kind, person, items, actions, selectedId, onSelect, onOpen, open = true, onToggleOpen, header = true, onSchedule }: TodoSectionProps) {
   const [dropping, setDropping] = useState(false);
   const isDone = kind === 'done';
   const label = kind === 'person' ? person ?? '' : kind === 'quick' ? 'Quick Wins' : isDone ? 'Done' : PRIORITY_LABEL[kind];
@@ -54,6 +56,11 @@ export function TodoSection({ kind, person, items, actions, selectedId, onSelect
         <h2 className="followup-person-header">
           {label}
           <span className="todo-section-count">{items.length} open</span>
+          {onSchedule && (
+            <button type="button" className="todo-quick-toggle followup-schedule" title={`Ask Chief of Staff for times to meet ${label} about all of these`} onClick={onSchedule}>
+              Schedule meeting
+            </button>
+          )}
         </h2>
       ) : (
         <h3 className="todo-section-header">

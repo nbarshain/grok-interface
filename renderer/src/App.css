@@ -3195,3 +3195,20 @@ body {
   font: inherit;
   font-size: 13px;
 }
+
+.todo-pane-head {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.todo-pane-calendar {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+}
+
+.followup-schedule {
+  margin-left: auto;
+  font-weight: 400;
+}

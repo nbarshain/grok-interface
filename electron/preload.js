@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('grok', {
 
   loadFollowups: () => ipcRenderer.invoke('load-followups'),
 
+  /** @param {string | null} date YYYY-MM-DD: open that week; null: this week */
+  openCalendarWeek: (date) => ipcRenderer.invoke('open-calendar-week', date),
+
   /** @param {object[]} items */
   saveFollowups: (items) => ipcRenderer.invoke('save-followups', items),
 
