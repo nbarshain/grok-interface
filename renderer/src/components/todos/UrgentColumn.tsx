@@ -37,9 +37,8 @@ export function UrgentColumn({ todos, actions, onOpenTodo }: { todos: Todo[]; ac
             items={urgent}
             actions={actions}
             selectedId={null}
-            expandedId={null}
             onSelect={() => {}}
-            onToggleExpand={onOpenTodo}
+            onOpen={onOpenTodo}
             header={false}
           />
         </div>

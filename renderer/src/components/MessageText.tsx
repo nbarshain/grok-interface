@@ -8,6 +8,7 @@ import { fileWaits } from '../data/fileWaits';
 import { isMarkdownFile, type MarkdownDoc } from '../data/markdownDrawer';
 import { fileExistence, useFileState } from '../useFileExists';
 import { ContextMenu, copyItems, menuPosition, type MenuItem, type MenuPosition } from './ContextMenu';
+import { parseThreadHref } from '../data/todoPane';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
@@ -150,9 +151,11 @@ interface MessageTextProps {
   onDiffFallback?: DiffFallback;
   /** Shows a Markdown file in the drawer; without it, .md files open in Cursor. */
   onOpenMarkdown?: (doc: MarkdownDoc) => void;
+  /** Makes grok://thread/<threadId>[/<messageId>] links work (to-do descriptions); they're dropped otherwise. */
+  onThreadLink?: (link: { threadId: string; messageId?: string }) => void;
 }
 
-export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: MessageTextProps) {
+export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, onThreadLink }: MessageTextProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ fileName: string; at: MenuPosition; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -160,6 +163,8 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
   fallbackRef.current = onDiffFallback;
   const openMarkdownRef = useRef(onOpenMarkdown);
   openMarkdownRef.current = onOpenMarkdown;
+  const threadLinkRef = useRef(onThreadLink);
+  threadLinkRef.current = onThreadLink;
 
   const components = useMemo<Components>(() => {
     // A missing file is requested from the bot and opens here when its reply lands; other failures go through Cursor.
@@ -201,6 +206,14 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
             </FileLink>
           );
         }
+        const link = href ? parseThreadHref(href) : null;
+        if (link) {
+          return (
+            <button type="button" className="thread-link" onClick={() => threadLinkRef.current?.(link)}>
+              {children}
+            </button>
+          );
+        }
         return href ? (
           <a href={href} target="_blank" rel="noreferrer" title={href}>
             {children}
@@ -216,7 +229,13 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown }: 
   return (
     <>
       <div className="message-text">
-        <Markdown remarkPlugins={[remarkGfm, remarkDiffFiles]} rehypePlugins={[rehypeTrimListItems]} skipHtml urlTransform={safeUrl} components={components}>
+        <Markdown
+          remarkPlugins={[remarkGfm, remarkDiffFiles]}
+          rehypePlugins={[rehypeTrimListItems]}
+          skipHtml
+          urlTransform={(url) => (onThreadLink && parseThreadHref(url) ? url : safeUrl(url))}
+          components={components}
+        >
           {text}
         </Markdown>
       </div>

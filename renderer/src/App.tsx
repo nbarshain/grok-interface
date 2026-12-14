@@ -7,7 +7,8 @@ import { MarkdownDrawer } from './components/MarkdownDrawer';
 import { loadLastFile, saveLastFile, type MarkdownDoc } from './data/markdownDrawer';
 import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
-import { threadLink, todoFromMessage, type Todo } from './data/todos';
+import { todoFromMessage } from './data/todos';
+import { TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
@@ -28,6 +29,9 @@ import { useStableCallback } from './useStableCallback';
 import './App.css';
 
 const RECENT_CONTEXT = 10;
+const noop = () => {};
+/** Never in state.threads, so it never shows in Chats. */
+const TODO_CHAT_THREAD: Thread = { id: TODO_CHAT_ID, title: 'To-do chat', createdAt: 0, named: true };
 
 function appendNew<T extends { id: string }>(existing: T[], incoming: T[]): T[] {
   const ids = new Set(existing.map((x) => x.id));
@@ -80,7 +84,9 @@ export function App() {
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
-  const counts = useMemo(() => attentionCounts(state.messages), [state.messages]);
+  // The to-do chat lives in the To-dos tab, so Chats' list, search and badge leave it out.
+  const chatMessages = useMemo(() => state.messages.filter((m) => m.threadId !== TODO_CHAT_ID), [state.messages]);
+  const counts = useMemo(() => attentionCounts(chatMessages), [chatMessages]);
   const totalDecisions = counts.total;
 
   useEffect(() => {
@@ -139,7 +145,7 @@ export function App() {
   const deliver = async (message: Message) => {
     if (!window.grok?.sendToBot) return;
     setDelivery(message.id, 'sending');
-    const thread = state.threads.find((t) => t.id === message.threadId);
+    const thread = message.threadId === TODO_CHAT_ID ? TODO_CHAT_THREAD : state.threads.find((t) => t.id === message.threadId);
     const recent = getThreadMessages(state, message.threadId)
       .filter((m) => m.id !== message.id && m.createdAt <= message.createdAt)
       .slice(-RECENT_CONTEXT)
@@ -152,6 +158,7 @@ export function App() {
           : outboundMessage(message.text, message.replyTo),
         context: { thread_title: thread?.title ?? '', recent },
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+        ...(message.threadId === TODO_CHAT_ID ? { topic: TODO_CHAT_TOPIC } : {}),
       })
       .catch(() => ({ ok: false }));
     setDelivery(message.id, result.ok ? 'sent' : 'failed');
@@ -184,9 +191,15 @@ export function App() {
     setRevealTodo((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
   };
 
-  const openTodoChat = useStableCallback((todo: Todo) => {
-    const link = threadLink(todo);
-    if (!link || !state.threads.some((t) => t.id === link.threadId)) return showToast('That chat no longer exists');
+  const [todoChat, setTodoChat] = useState<{ seq: number; messageId?: string }>({ seq: 0 });
+  const openTodoChat = (messageId?: string) => {
+    selectTab('todos');
+    setTodoChat((prev) => ({ seq: prev.seq + 1, messageId }));
+  };
+
+  const openThreadLink = useStableCallback((link: { threadId: string; messageId?: string }) => {
+    if (link.threadId === TODO_CHAT_ID) return openTodoChat(link.messageId);
+    if (!state.threads.some((t) => t.id === link.threadId)) return showToast('That chat no longer exists');
     selectTab('chats');
     if (link.messageId) handleOpenResult(link.threadId, link.messageId);
     else handleSelectThread(link.threadId);
@@ -272,6 +285,7 @@ export function App() {
       if (shortcut === 'new-thread') handleNewThread();
       else if (shortcut === 'paste-new-thread') void handlePasteNewThread();
       else if (shortcut === 'message-to-todo') addTodoFromActiveMessage();
+      else if (shortcut === 'todo-chat') openTodoChat();
       else void openLastFile();
     };
     window.addEventListener('keydown', onKey, true);
@@ -318,10 +332,10 @@ export function App() {
     void deliver(newMessage);
   };
 
-  const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef) => {
-    if (!state.selectedThreadId || !text.trim()) return;
-    setDraft(state.selectedThreadId, '');
-    const edits = unsharedDraftEdits(state.messages, state.selectedThreadId);
+  const sendIn = (threadId: string, text: string, replyTo?: ReplyRef) => {
+    if (!text.trim()) return;
+    setDraft(threadId, '');
+    const edits = unsharedDraftEdits(state.messages, threadId);
     if (edits.length) {
       setState((prev) => ({
         ...prev,
@@ -329,8 +343,10 @@ export function App() {
       }));
     }
     const blocks = edits.map((e) => `${draftEditBlock(e.text)}\n\n`).join('');
-    postMessage(state.selectedThreadId, blocks + text.trim(), true, replyTo);
-  });
+    postMessage(threadId, blocks + text.trim(), true, replyTo);
+  };
+  const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef) => state.selectedThreadId && sendIn(state.selectedThreadId, text, replyTo));
+  const handleSendTodoChat = useStableCallback((text: string, replyTo?: ReplyRef) => sendIn(TODO_CHAT_ID, text, replyTo));
 
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
   const handleDiffFallback = useStableCallback((threadId: string, text: string) => postMessage(threadId, text, false));
@@ -500,6 +516,7 @@ export function App() {
     () => (state.selectedThreadId ? getThreadMessages(state, state.selectedThreadId) : []),
     [state.messages, state.selectedThreadId],
   );
+  const todoChatMessages = useMemo(() => getThreadMessages(state, TODO_CHAT_ID), [state.messages]);
 
   if (!loaded) return <div className="app" />;
 
@@ -520,7 +537,7 @@ export function App() {
         isUnread={(threadId) => isThreadUnread(state, threadId)}
         onSetUnread={handleSetUnread}
         totalDecisions={totalDecisions}
-        messages={state.messages}
+        messages={chatMessages}
         onOpenResult={handleOpenResult}
       />
     ),
@@ -568,7 +585,43 @@ export function App() {
       ))}
     </>
   );
-  const views: Record<TabId, ReactNode> = { todos: <TodosView todos={todos} actions={todoActions} reveal={revealTodo} onOpenChat={openTodoChat} />, chats };
+  // Anything that opens in Chats (a file, a fork, another thread) switches tabs.
+  const inChats =
+    <A extends unknown[]>(fn: (...args: A) => void) =>
+    (...args: A) => {
+      selectTab('chats');
+      fn(...args);
+    };
+  const todoChatView = (
+    <ThreadView
+      embedded
+      thread={TODO_CHAT_THREAD}
+      messages={todoChatMessages}
+      onRenameThread={noop}
+      onDeleteThread={noop}
+      onSendMessage={handleSendTodoChat}
+      draft={draftsRef.current[TODO_CHAT_ID] ?? ''}
+      onDraftChange={setDraft}
+      onAnswerDecision={handleAnswerDecision}
+      onRetry={handleRetry}
+      onSetNotAddressed={handleSetNotAddressed}
+      onAnswerQuestions={handleAnswerQuestions}
+      onDraftAction={handleDraftAction}
+      onDraftEdit={handleDraftEdit}
+      onShareDraftEdit={handleShareDraftEdit}
+      onDiffFallback={handleDiffFallback}
+      onOpenMarkdown={inChats(handleOpenMarkdown)}
+      onActivate={noop}
+      onForkThread={inChats(handleForkThread)}
+      onOpenThread={inChats(handleSelectThread)}
+      jumpTo={todoChat.messageId ? { messageId: todoChat.messageId, seq: todoChat.seq } : null}
+      onAddTodo={handleAddTodo}
+    />
+  );
+  const views: Record<TabId, ReactNode> = {
+    todos: <TodosView todos={todos} actions={todoActions} reveal={revealTodo} chat={todoChatView} chatRequest={todoChat.seq} onOpenThread={openThreadLink} />,
+    chats,
+  };
 
   // Inactive panels stay mounted (hidden), so Chats keeps its scroll, composer and drawer while away.
   return (

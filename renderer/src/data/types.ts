@@ -2,6 +2,7 @@ import type { OpenDiffResult } from './diffFiles';
 import type { DraftAction, DraftEdit } from './messageDrafts';
 import type { FileState } from './fileExistence';
 import type { Todo } from './todos';
+import type { TODO_CHAT_TOPIC } from './todoPane';
 
 export interface Thread {
   id: string;
@@ -92,6 +93,8 @@ export interface BotPayload {
   message: string;
   context: { thread_title: string; recent: { role: 'user' | 'assistant'; text: string }[] };
   reply_to?: ReplyRef;
+  /** "todo-chat" on messages from the To-dos tab's chat. */
+  topic?: typeof TODO_CHAT_TOPIC;
 }
 
 export interface GrokApi {

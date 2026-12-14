@@ -10,6 +10,9 @@ const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = requ
 const { mergeInboxTodos, replyTitle, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 
+/** The To-dos tab's chat: its messages have no thread record, so it never shows in Chats. Same id as renderer/src/data/todoPane.ts. */
+const TODO_CHAT_ID = 'todo-chat';
+
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
 const BASE_URL = isDev
@@ -147,12 +150,12 @@ function readConfig() {
 
 /**
  * A chat message, a sync request (see sync.js) or a to-do backup (see backup.js) on the same webhook.
- * @param {{ thread_id: string, message: string, context: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
+ * @param {{ thread_id: string, message: string, context: unknown, topic?: string } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
  */
 async function sendToBot(payload) {
   const { webhookUrl, webhookKey } = readConfig();
   const what = !('type' in payload)
-    ? `send: thread ${payload.thread_id}`
+    ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}`
     : 'reason' in payload
       ? `send: sync (${payload.reason})`
       : `backup: todos (${/** @type {any} */ (payload.todos)?.items?.length ?? 0} items)`;
@@ -268,7 +271,7 @@ function processInbox() {
       continue;
     }
     const index = threads.findIndex((t) => t.id === reply.thread_id);
-    if (index === -1) {
+    if (index === -1 && reply.thread_id !== TODO_CHAT_ID) {
       const thread = {
         id: reply.thread_id,
         title: reply.title || 'New thread',
@@ -276,7 +279,7 @@ function processInbox() {
       };
       threads.push(thread);
       changedThreads.set(thread.id, thread);
-    } else {
+    } else if (index !== -1) {
       const title = replyTitle(threads[index], reply);
       if (title !== null) {
         threads[index] = { ...threads[index], title, ...(reply.rename === true ? { named: true } : {}) };

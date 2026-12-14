@@ -117,10 +117,257 @@ body {
   flex: 1;
   min-width: 0;
   display: flex;
+}
+
+.todos-list {
+  flex-shrink: 0;
+  min-width: 300px;
+  display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px max(24px, calc((100% - 760px) / 2));
+  padding: 20px 20px 20px 24px;
   overflow-y: auto;
+}
+
+.todos-divider {
+  flex: 0 0 7px;
+  margin: 0 -3px;
+  z-index: 1;
+  background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat;
+  cursor: col-resize;
+}
+
+.todos-divider:hover,
+.todos-divider:active {
+  background: var(--accent);
+  opacity: 0.5;
+}
+
+.todo-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.todo-pane-toggle {
+  align-self: center;
+  display: inline-flex;
+  margin: 14px 0 4px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+}
+
+.todo-pane-toggle button {
+  padding: 4px 16px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.todo-pane-toggle button:hover {
+  color: var(--text-primary);
+}
+
+.todo-pane-toggle button.active {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.todo-pane-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.todo-pane-chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.todo-pane-chat[hidden] {
+  display: none;
+}
+
+.todo-detail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px max(32px, calc((100% - 760px) / 2)) 40px;
+  overflow-y: auto;
+}
+
+.todo-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.todo-detail-due {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.todo-detail-due input {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  color-scheme: dark;
+}
+
+.todo-detail-drop {
+  margin-left: auto;
+  padding: 3px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 60%, transparent);
+  border-radius: 6px;
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.todo-detail-drop:hover {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+}
+
+.todo-detail-title {
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.todo-detail-title:hover {
+  border-color: var(--border);
+}
+
+.todo-detail-title:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.todo-detail.done .todo-detail-title {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.todo-detail-why {
+  margin: -6px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.todo-detail .todo-nudge {
+  padding: 0;
+}
+
+.todo-detail-section h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.todo-detail-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.todo-detail-heading button {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.todo-detail-heading button:hover {
+  color: var(--text-primary);
+  border-color: var(--text-muted);
+}
+
+.todo-detail .message-text {
+  padding: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.todo-detail-placeholder {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.todo-detail-editor {
+  width: 100%;
+  min-height: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.todo-detail-editor:focus {
+  outline: none;
+}
+
+.todo-detail-links {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.todo-detail-links a {
+  color: var(--link-on-bot);
+}
+
+.thread-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--link-on-bot);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .todo-quick-add {
@@ -227,8 +474,9 @@ body {
 
 .todo-row-main {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 7px 10px;
   cursor: pointer;
 }
@@ -243,37 +491,11 @@ body {
   cursor: pointer;
 }
 
-.todo-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
+/* Badges wrap under the title rather than squeeze it in a narrow list. */
 .todo-title {
+  flex: 1 1 160px;
+  min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.todo-why {
-  color: var(--text-muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.todo-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  font-size: 12px;
-}
-
-.todo-links a {
-  color: var(--link-on-bot);
-  text-decoration: none;
-}
-
-.todo-links a:hover {
-  text-decoration: underline;
 }
 
 .todo-source {
@@ -347,58 +569,6 @@ body {
 .todo-chip.priority-later {
   border-color: color-mix(in srgb, var(--fyi) 50%, transparent);
   color: #a6ece5;
-}
-
-.todo-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 4px 12px 12px 34px;
-}
-
-.todo-editor label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.todo-editor input,
-.todo-editor textarea {
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-  color-scheme: dark;
-}
-
-.todo-editor textarea {
-  resize: vertical;
-}
-
-.todo-editor-footer {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-}
-
-.todo-delete {
-  padding: 5px 12px;
-  border: 1px solid color-mix(in srgb, var(--danger) 60%, transparent);
-  border-radius: 6px;
-  background: none;
-  color: var(--danger);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.todo-delete:hover {
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
 }
 
 .thread-list {
@@ -2818,13 +2988,8 @@ body {
   padding: 0;
 }
 
-.urgent-panel .todo-row-main {
-  flex-wrap: wrap;
-  row-gap: 6px;
-}
-
 /* Narrow column: the title gets its own line, badges and chip wrap below it. */
-.urgent-panel .todo-text {
+.urgent-panel .todo-title {
   flex-basis: calc(100% - 30px);
 }
 
@@ -2834,21 +2999,6 @@ body {
 
 .urgent-panel .todo-row[draggable='true'] .todo-row-main {
   cursor: pointer;
-}
-
-.todo-open-chat {
-  flex-shrink: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--link-on-bot);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.todo-open-chat:hover {
-  text-decoration: underline;
 }
 
 .toast {

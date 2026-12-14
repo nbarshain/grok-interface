@@ -56,6 +56,8 @@ interface ThreadViewProps {
   onOpenThread: (threadId: string) => void;
   /** A search result to scroll to and flash; seq changes on every click, even on the same message. */
   jumpTo: { messageId: string; seq: number } | null;
+  /** The To-dos tab's chat: no header or Not addressed panel. */
+  embedded?: boolean;
 }
 
 export function ThreadView({
@@ -80,6 +82,7 @@ export function ThreadView({
   onAddTodo,
   onOpenThread,
   jumpTo: jumpRequest,
+  embedded = false,
 }: ThreadViewProps) {
   const threadId = thread?.id ?? null;
   const listRef = useRef<HTMLDivElement>(null);
@@ -176,7 +179,8 @@ export function ThreadView({
   useEffect(() => {
     if (!threadId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || !isFindShortcut(e)) return;
+      // Both tabs have a thread view; only the visible one finds.
+      if (e.defaultPrevented || !isFindShortcut(e) || !listRef.current?.offsetParent) return;
       e.preventDefault();
       setFindCount((n) => (n ?? 0) + 1);
     };
@@ -208,11 +212,11 @@ export function ThreadView({
 
   return (
     <div className="thread-area" onMouseDown={onActivate} onFocus={onActivate}>
-      {thread && (
+      {thread && !embedded && (
         <NotAddressedPanel threadId={thread.id} messages={messages} onJump={jumpTo} onReply={startReply} onSetNotAddressed={onSetNotAddressed} />
       )}
       <div className="thread-view">
-        {thread && (
+        {thread && !embedded && (
           <div className="thread-header">
             <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
             {flagged.length > 0 && (
@@ -284,7 +288,7 @@ export function ThreadView({
               ))
             ) : fork ? null : (
               <div className="empty-state">
-                <p>Start a new conversation by typing a message below</p>
+                <p>{embedded ? 'Ask Chief of Staff to add or refine to-dos' : 'Start a new conversation by typing a message below'}</p>
               </div>
             )}
           </div>

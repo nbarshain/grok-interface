@@ -9,18 +9,16 @@ interface TodoSectionProps {
   items: Todo[];
   actions: TodoActions;
   selectedId: string | null;
-  expandedId: string | null;
   onSelect: (id: string) => void;
-  onToggleExpand: (id: string) => void;
+  onOpen: (id: string) => void;
   open?: boolean;
   onToggleOpen?: () => void;
   /** False when the host shows its own header (e.g. a column). */
   header?: boolean;
-  onOpenChat?: (todo: Todo) => void;
 }
 
 /** One section of the list; self-contained so a view can show any section alone (e.g. Urgent as a column). */
-export function TodoSection({ kind, items, actions, selectedId, expandedId, onSelect, onToggleExpand, open = true, onToggleOpen, header = true, onOpenChat }: TodoSectionProps) {
+export function TodoSection({ kind, items, actions, selectedId, onSelect, onOpen, open = true, onToggleOpen, header = true }: TodoSectionProps) {
   const [dropping, setDropping] = useState(false);
   const isDone = kind === 'done';
   const accepts = (e: React.DragEvent) => !isDone && e.dataTransfer.types.includes(TODO_DRAG_TYPE);
@@ -60,11 +58,9 @@ export function TodoSection({ kind, items, actions, selectedId, expandedId, onSe
               todo={t}
               actions={actions}
               selected={t.id === selectedId}
-              expanded={t.id === expandedId}
               overLimit={!isDone && isOverLimit(kind, i)}
               onSelect={() => onSelect(t.id)}
-              onToggleExpand={() => onToggleExpand(t.id)}
-              onOpenChat={onOpenChat && (() => onOpenChat(t))}
+              onOpen={() => onOpen(t.id)}
             />
           ))}
           {items.length === 0 && !isDone && <div className="todo-section-empty">Nothing here</div>}

@@ -1,4 +1,5 @@
 // Run: node scripts/check-todos.mjs
+import { boldLabelLines, clampListWidth, parseThreadHref } from '../renderer/src/data/todoPane.ts';
 import { dueFlag, groupTodos, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
@@ -46,6 +47,10 @@ const cases = [
   ['stale: done or unreadable updated_at never nudges', [isStale({ updated_at: new Date(now - 9 * 864e5).toISOString(), done_at: at(0) }, now), isStale({ updated_at: 'nope', done_at: null }, now)], [false, false]],
   ['stale: Keep (updateTodo) clears it for another 3 days', (() => { const old = [todo('s1', 'urgent', 0, { updated_at: new Date(now - 4 * 864e5).toISOString() })]; const kept = updateTodo(old, 's1', {}, now); return [isStale(old[0], now), isStale(kept[0], now), isStale(kept[0], new Date(+now + STALE_MS))]; })(), [true, false, true]],
   ['stale: count across sections', staleCount([todo('a', 'urgent', 0, { updated_at: new Date(now - 5 * 864e5).toISOString() }), todo('b', 'later', 0, { updated_at: new Date(now - 3 * 864e5).toISOString() }), todo('c', 'medium', 0, { updated_at: now.toISOString() }), todo('d', 'medium', 0, { updated_at: new Date(now - 5 * 864e5).toISOString(), done_at: at(1) })], now), 2],
+  ['body: standalone "Label:" lines are bolded', boldLabelLines("Ask: Fake yes or no on FAKE-1.\n\nContext:\n- Option A: ship\nWho's waiting:\nFake Person\nLinks:"), "Ask: Fake yes or no on FAKE-1.\n\n**Context:**\n- Option A: ship\n**Who's waiting:**\nFake Person\n**Links:**"],
+  ['body: label-like lines inside code fences, bullets, long lines and already bold are left alone', boldLabelLines(['```', 'Note:', '```', '- Item:', 'https:', 'Something much longer than a short heading would ever be:', '**Done:**'].join('\n')), ['```', 'Note:', '```', '- Item:', '**https:**', 'Something much longer than a short heading would ever be:', '**Done:**'].join('\n')],
+  ['thread href: thread, thread + message, anything else none', [parseThreadHref('grok://thread/t1'), parseThreadHref('grok://thread/t%201/m2'), parseThreadHref('https://example.com'), parseThreadHref('grok://thread/')], [{ threadId: 't1' }, { threadId: 't 1', messageId: 'm2' }, null, null]],
+  ['list width: kept between 300px and the tab width minus a 360px pane', [clampListWidth(440, 1200), clampListWidth(100, 1200), clampListWidth(1000, 1200), clampListWidth(500.4, 1200)], [440, 300, 840, 500]],
   ['load: junk is empty', [parseTodos(null), parseTodos('x'), parseTodos({})], [[], [], []]],
 ];
 
