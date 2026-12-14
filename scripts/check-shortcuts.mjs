@@ -30,6 +30,7 @@ const cases = [
   ['Cmd+digits never match the other app shortcuts', ['1', '2'].map((d) => appShortcut(k(d, cmd, `Digit${d}`))), [null, null]],
   ['tab keys are unique', new Set(TABS.map((t) => t.key)).size, TABS.length],
   ['saved tab: first run and junk default to Chats; saved one is kept', [parseTab(null), parseTab('nope'), parseTab('todos'), parseTab('chats')], ['chats', 'chats', 'todos', 'chats']],
+  ['Cmd+Shift+D / Ctrl+Shift+D: collapse or expand Detail; plain Cmd+D is not taken', [appShortcut(k('D', { ...cmd, shiftKey: true }, 'KeyD')), appShortcut(k('D', { ...ctrl, shiftKey: true }, 'KeyD')), appShortcut(k('d', cmd, 'KeyD'))], ['toggle-detail', 'toggle-detail', null]],
   ['Cmd+Shift+C / Ctrl+Shift+C: to-do chat; plain Cmd+C stays copy', [appShortcut(k('C', { ...cmd, shiftKey: true }, 'KeyC')), appShortcut(k('C', { ...ctrl, shiftKey: true }, 'KeyC')), appShortcut(k('c', cmd, 'KeyC'))], ['todo-chat', 'todo-chat', null]],
   ['last file: saved value round-trips', parseLastFile(JSON.stringify({ fileName: 'ticket-1-proposed-rewrite.md', threadId: 't1', extra: 1 })), { fileName: 'ticket-1-proposed-rewrite.md', threadId: 't1' }],
   ['last file: nothing or junk is none', [parseLastFile(null), parseLastFile('{oops'), parseLastFile('{"fileName":""}'), parseLastFile('"x"')], [null, null, null, null]],

@@ -1,5 +1,5 @@
 // Run: node scripts/check-todos.mjs
-import { boldLabelLines, clampListWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
+import { boldLabelLines, clampColumnWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
 import { dueFlag, groupTodos, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
@@ -50,7 +50,7 @@ const cases = [
   ['body: standalone "Label:" lines are bolded', boldLabelLines("Ask: Fake yes or no on FAKE-1.\n\nContext:\n- Option A: ship\nWho's waiting:\nFake Person\nLinks:"), "Ask: Fake yes or no on FAKE-1.\n\n**Context:**\n- Option A: ship\n**Who's waiting:**\nFake Person\n**Links:**"],
   ['body: label-like lines inside code fences, bullets, long lines and already bold are left alone', boldLabelLines(['```', 'Note:', '```', '- Item:', 'https:', 'Something much longer than a short heading would ever be:', '**Done:**'].join('\n')), ['```', 'Note:', '```', '- Item:', '**https:**', 'Something much longer than a short heading would ever be:', '**Done:**'].join('\n')],
   ['thread href: thread, thread + message, anything else none', [parseThreadHref('grok://thread/t1'), parseThreadHref('grok://thread/t%201/m2'), parseThreadHref('https://example.com'), parseThreadHref('grok://thread/')], [{ threadId: 't1' }, { threadId: 't 1', messageId: 'm2' }, null, null]],
-  ['list width: kept between 300px and the tab width minus a 360px pane', [clampListWidth(440, 1200), clampListWidth(100, 1200), clampListWidth(1000, 1200), clampListWidth(500.4, 1200)], [440, 300, 840, 500]],
+  ['column widths: list at least 320px, Detail at least 380px, both at most 1400px, whole pixels', [clampColumnWidth('list', 440), clampColumnWidth('list', 100), clampColumnWidth('detail', 100), clampColumnWidth('detail', 5000), clampColumnWidth('detail', 500.4)], [440, 320, 380, 1400, 500]],
   ['quick: open quick wins only in Quick Wins; done ones stay until answered or skipped', (() => {
     const g = groupTodos([
       { ...newTodo('Fake open quick', 'urgent', new Date(0), 'q-open'), quick: true },

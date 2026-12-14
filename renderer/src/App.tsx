@@ -275,6 +275,7 @@ export function App() {
     setTodoChat((prev) => ({ seq: prev.seq + 1, messageId }));
   };
 
+  const [detailToggle, setDetailToggle] = useState({ todos: 0, followups: 0 });
   const [followupChat, setFollowupChat] = useState<{ seq: number; messageId?: string }>({ seq: 0 });
   const openFollowupChat = (messageId?: string) => {
     selectTab('followups');
@@ -393,6 +394,10 @@ export function App() {
       else if (shortcut === 'message-to-todo') addTodoFromActiveMessage();
       // On the Follow-ups tab it opens that tab's chat instead.
       else if (shortcut === 'todo-chat') (tabRef.current === 'followups' ? openFollowupChat : openTodoChat)();
+      else if (shortcut === 'toggle-detail') {
+        const tab = tabRef.current;
+        if (tab === 'todos' || tab === 'followups') setDetailToggle((t) => ({ ...t, [tab]: t[tab] + 1 }));
+      }
       else void openLastFile();
     };
     window.addEventListener('keydown', onKey, true);
@@ -767,6 +772,7 @@ export function App() {
         reveal={revealTodo}
         chat={paneChatView(TODO_CHAT_THREAD, todoChatMessages, handleSendTodoChat, todoChat, 'Ask Chief of Staff to add or refine to-dos')}
         chatRequest={todoChat.seq}
+        detailToggleRequest={detailToggle.todos}
         onOpenThread={openThreadLink}
       />
     ),
@@ -779,6 +785,7 @@ export function App() {
         reveal={null}
         chat={paneChatView(FOLLOWUP_CHAT_THREAD, followupChatMessages, handleSendFollowupChat, followupChat, 'Ask Chief of Staff to add, change or explain follow-ups')}
         chatRequest={followupChat.seq}
+        detailToggleRequest={detailToggle.followups}
         onOpenThread={openThreadLink}
         onSchedule={handleSchedule}
         onOpenCalendar={handleOpenCalendar}

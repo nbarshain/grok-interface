@@ -117,11 +117,14 @@ body {
   flex: 1;
   min-width: 0;
   display: flex;
+  /* list | Detail | Chat keep their minimums; a narrow window scrolls the tab sideways and each column scrolls down. */
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .todos-list {
   flex-shrink: 0;
-  min-width: 300px;
+  min-width: 320px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -143,41 +146,90 @@ body {
   opacity: 0.5;
 }
 
-.todo-pane {
-  flex: 1;
-  min-width: 0;
+.todo-detail-column {
+  flex-shrink: 0;
+  min-width: 380px;
   display: flex;
   flex-direction: column;
 }
 
-.todo-pane-toggle {
-  align-self: center;
-  display: inline-flex;
-  margin: 14px 0 4px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-secondary);
+.todo-pane-chat {
+  flex: 1 0 360px;
+  min-width: 360px;
+  display: flex;
+  flex-direction: column;
 }
 
-.todo-pane-toggle button {
-  padding: 4px 16px;
-  border: none;
-  border-radius: 6px;
-  background: none;
+.todo-pane-chat > .thread-view {
+  flex: 1;
+  min-height: 0;
+}
+
+.todo-column-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--border);
   color: var(--text-secondary);
-  font: inherit;
   font-size: 12px;
+  font-weight: 600;
+}
+
+.todo-column-collapse {
+  display: flex;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
-.todo-pane-toggle button:hover {
+.todo-column-collapse:hover,
+.todo-column-collapse:focus-visible {
+  background: var(--bg-tertiary);
   color: var(--text-primary);
 }
 
-.todo-pane-toggle button.active {
-  background: var(--bg-tertiary);
+/* Collapsed Detail: the drawer's close strip, with the selected item's title running down it. */
+.todo-detail-strip {
+  flex: 0 0 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  overflow: hidden;
+  border: none;
+  border-right: 1px solid var(--border);
+  background: var(--bg-primary);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.todo-detail-strip:hover,
+.todo-detail-strip:focus-visible {
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-primary));
   color: var(--text-primary);
+}
+
+.todo-detail-strip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.todo-detail-strip-title {
+  min-height: 0;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .todo-pane-empty {
@@ -187,16 +239,6 @@ body {
   justify-content: center;
   color: var(--text-muted);
   font-size: 13px;
-}
-
-.todo-pane-chat {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-
-.todo-pane-chat[hidden] {
-  display: none;
 }
 
 .todo-detail {
@@ -3199,18 +3241,6 @@ body {
   color: var(--text-primary);
   font: inherit;
   font-size: 13px;
-}
-
-.todo-pane-head {
-  position: relative;
-  display: flex;
-  justify-content: center;
-}
-
-.todo-pane-calendar {
-  position: absolute;
-  right: 16px;
-  top: 16px;
 }
 
 .followup-schedule {

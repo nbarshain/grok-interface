@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { groupFollowups, newFollowup, personName } from '../data/followups';
 import { groupTodos, PRIORITIES, priorityForKey, staleCount, type Todo } from '../data/todos';
-import { clampListWidth, LIST_DEFAULT_WIDTH, loadListWidth, loadTodoPane, saveListWidth, saveTodoPane, type TodoPane } from '../data/todoPane';
+import { clampColumnWidth, COLUMNS, loadColumnWidth, loadDetailCollapsed, saveColumnWidth, saveDetailCollapsed, type Column } from '../data/todoPane';
 import { dragResize } from '../dragResize';
 import type { TodoActions } from '../useTodos';
 import { TodoDetail } from './todos/TodoDetail';
@@ -13,10 +13,12 @@ interface TodosViewProps {
   actions: TodoActions;
   /** A row to select and scroll to; seq changes on every request. */
   reveal: { id: string; seq: number } | null;
-  /** The to-do chat's thread view; stays mounted while Detail shows. */
+  /** The to-do chat's thread view, in the Chat column. */
   chat: ReactNode;
-  /** Switches to the chat and focuses its composer each time it changes (0: never asked). */
+  /** Focuses the chat composer each time it changes (0: never asked). */
   chatRequest: number;
+  /** Collapses or expands Detail each time it changes (0: never asked). */
+  detailToggleRequest: number;
   onOpenThread: (link: { threadId: string; messageId?: string }) => void;
   /** The Follow-ups tab: the same list grouped by person, without Quick Wins or stale nudges. */
   followups?: boolean;
@@ -26,13 +28,13 @@ interface TodosViewProps {
   onOpenCalendar?: () => void;
 }
 
-export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThread, followups = false, onSchedule, onOpenCalendar }: TodosViewProps) {
+export function TodosView({ todos, actions, reveal, chat, chatRequest, detailToggleRequest, onOpenThread, followups = false, onSchedule, onOpenCalendar }: TodosViewProps) {
   const [text, setText] = useState('');
   const [person, setPerson] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
-  const [pane, setPane] = useState<TodoPane>(loadTodoPane);
-  const [listWidth, setListWidth] = useState(loadListWidth);
+  const [widths, setWidths] = useState(() => ({ list: loadColumnWidth('list'), detail: loadColumnWidth('detail') }));
+  const [collapsed, setCollapsed] = useState(() => loadDetailCollapsed(followups));
   const viewRef = useRef<HTMLDivElement>(null);
   const groups = groupTodos(followups ? [] : todos);
   const people = groupFollowups(followups ? todos : []);
@@ -42,21 +44,26 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
   const find = <T extends Element>(selector: string) => viewRef.current?.querySelector<T>(selector) ?? null;
   const rowSelector = (id: string) => `.todos-list .todo-row[data-todo-id="${CSS.escape(id)}"]`;
   const focusRow = (id: string) => requestAnimationFrame(() => find<HTMLElement>(rowSelector(id))?.focus());
-  // Counts requests to focus the chat composer; the effect runs once the pane showing it has rendered.
-  const [chatFocus, setChatFocus] = useState(0);
+  // Waits a frame so a tab switch has shown this view; scrolls the chat into view when the tab scrolls sideways.
   useEffect(() => {
-    if (chatFocus) find<HTMLElement>('.todo-pane-chat .composer textarea')?.focus();
-  }, [chatFocus]);
+    if (!chatRequest) return;
+    requestAnimationFrame(() => {
+      find('.todo-pane-chat')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      find<HTMLElement>('.todo-pane-chat .composer textarea')?.focus({ preventScroll: true });
+    });
+  }, [chatRequest]);
 
-  const choosePane = (next: TodoPane) => {
-    setPane(next);
-    saveTodoPane(next);
-    if (next === 'chat') setChatFocus((n) => n + 1);
-  };
-  const select = (id: string) => {
-    setSelectedId(id);
-    if (pane !== 'detail') choosePane('detail');
-  };
+  const toggleDetail = () =>
+    setCollapsed((c) => {
+      saveDetailCollapsed(followups, !c);
+      return !c;
+    });
+  useEffect(() => {
+    if (detailToggleRequest) toggleDetail();
+  }, [detailToggleRequest]);
+
+  // Selecting never expands a collapsed Detail: Noah folds it to work across several items in the chat.
+  const select = (id: string) => setSelectedId(id);
 
   useEffect(() => {
     if (!reveal) return;
@@ -64,10 +71,6 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
     requestAnimationFrame(() => find(rowSelector(reveal.id))?.scrollIntoView({ block: 'center' }));
     focusRow(reveal.id);
   }, [reveal]);
-
-  useEffect(() => {
-    if (chatRequest) choosePane('chat');
-  }, [chatRequest]);
 
   const done = followups ? people.done : groups.done;
   const visible = [...groups.quick, ...PRIORITIES.flatMap((p) => groups[p]), ...people.people.flatMap((p) => p.items), ...(doneOpen ? done : [])];
@@ -93,16 +96,36 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
     }
   };
 
-  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
-    const box = viewRef.current!.getBoundingClientRect();
-    dragResize(e, listWidth, (x) => clampListWidth(x - box.left, box.width), setListWidth, saveListWidth);
-  };
+  const setWidth = (column: Column, width: number) => setWidths((w) => ({ ...w, [column]: width }));
+  // Drags the divider on the column's right edge; the column's own left edge moves with the sideways scroll.
+  const divider = (column: Column, selector: string) => (
+    <div
+      className="todos-divider"
+      role="separator"
+      aria-orientation="vertical"
+      title="Drag to resize; double-click to reset"
+      onPointerDown={(e) => {
+        const left = find(selector)!.getBoundingClientRect().left;
+        dragResize(e, widths[column], (x) => clampColumnWidth(column, x - left), (w) => setWidth(column, w), (w) => saveColumnWidth(column, w));
+      }}
+      onDoubleClick={() => {
+        setWidth(column, COLUMNS[column].initial);
+        saveColumnWidth(column, COLUMNS[column].initial);
+      }}
+    />
+  );
+  const chevron = (d: string) => (
+    <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+  const noun = followups ? 'follow-up' : 'to-do';
 
   const sectionProps = { actions, selectedId, onSelect: select, onOpen: select };
 
   return (
     <div className="todos-view" ref={viewRef}>
-      <div className="todos-list" style={{ width: listWidth }} onKeyDown={onKeyDown}>
+      <div className="todos-list" style={{ width: widths.list }} onKeyDown={onKeyDown}>
         {followups ? (
           <div className="followup-add">
             <input className="todo-quick-add followup-add-person" value={person} placeholder="Person" list="followup-people" aria-label="Person" onChange={(e) => setPerson(e.target.value)} />
@@ -162,44 +185,36 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
           <TodoSection kind="done" items={done} {...sectionProps} open={doneOpen} onToggleOpen={() => setDoneOpen((o) => !o)} />
         </div>
       </div>
-      <div
-        className="todos-divider"
-        role="separator"
-        aria-orientation="vertical"
-        title="Drag to resize; double-click to reset"
-        onPointerDown={startResize}
-        onDoubleClick={() => {
-          setListWidth(LIST_DEFAULT_WIDTH);
-          saveListWidth(LIST_DEFAULT_WIDTH);
-        }}
-      />
-      <div className="todo-pane">
-        <div className="todo-pane-head">
-          <div className="todo-pane-toggle" role="tablist" aria-label={followups ? 'Follow-up pane' : 'To-do pane'}>
-            {(['detail', 'chat'] as const).map((p) => (
-              <button key={p} type="button" role="tab" aria-selected={pane === p} className={pane === p ? 'active' : ''} title={p === 'chat' ? (followups ? 'Follow-up chat (⌘⇧C)' : 'To-do chat (⌘⇧C)') : undefined} onClick={() => choosePane(p)}>
-                {p === 'detail' ? 'Detail' : 'Chat'}
+      {divider('list', '.todos-list')}
+      {collapsed ? (
+        <button type="button" className="todo-detail-strip" title={`Show Detail (⌘⇧D)${selected ? `: ${selected.title}` : ''}`} aria-label="Show Detail" onClick={toggleDetail}>
+          {chevron('M3.5 1.5 7 5l-3.5 3.5')}
+          {selected && <span className="todo-detail-strip-title">{selected.title}</span>}
+        </button>
+      ) : (
+        <>
+          <div className="todo-detail-column" style={{ width: widths.detail }}>
+            <div className="todo-column-head">
+              <span>Detail</span>
+              <button type="button" className="todo-column-collapse" title="Collapse Detail (⌘⇧D)" aria-label="Collapse Detail" onClick={toggleDetail}>
+                {chevron('M6.5 1.5 3 5l3.5 3.5')}
               </button>
-            ))}
+            </div>
+            <TodoDetail todo={selected} actions={actions} onOpenThread={onOpenThread} noun={noun} onSchedule={onSchedule && ((t) => onSchedule('item', personName(t), [t]))} />
           </div>
+          {divider('detail', '.todo-detail-column')}
+        </>
+      )}
+      <div className="todo-pane-chat">
+        <div className="todo-column-head">
+          <span title="Focus the composer: ⌘⇧C">{followups ? 'Follow-up chat' : 'To-do chat'}</span>
           {onOpenCalendar && (
-            <button type="button" className="todo-quick-toggle todo-pane-calendar" title="Open Google Calendar (the week Chief of Staff last proposed, if any)" onClick={onOpenCalendar}>
+            <button type="button" className="todo-quick-toggle" title="Open Google Calendar (the week Chief of Staff last proposed, if any)" onClick={onOpenCalendar}>
               Calendar
             </button>
           )}
         </div>
-        {pane === 'detail' && (
-          <TodoDetail
-            todo={selected}
-            actions={actions}
-            onOpenThread={onOpenThread}
-            noun={followups ? 'follow-up' : 'to-do'}
-            onSchedule={onSchedule && ((t) => onSchedule('item', personName(t), [t]))}
-          />
-        )}
-        <div className="todo-pane-chat" hidden={pane !== 'chat'}>
-          {chat}
-        </div>
+        {chat}
       </div>
     </div>
   );

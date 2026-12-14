@@ -8,17 +8,6 @@ export const TODO_CHAT_TOPIC = 'todo-chat';
 export const FOLLOWUP_CHAT_ID = 'followup-chat';
 export const FOLLOWUP_CHAT_TOPIC = 'followup-chat';
 
-export type TodoPane = 'detail' | 'chat';
-const PANE_KEY = 'grok-todo-pane';
-
-export function loadTodoPane(): TodoPane {
-  return localStorage.getItem(PANE_KEY) === 'chat' ? 'chat' : 'detail';
-}
-
-export function saveTodoPane(pane: TodoPane) {
-  localStorage.setItem(PANE_KEY, pane);
-}
-
 /** A description link to a chat message: grok://thread/<threadId>[/<messageId>]. */
 export function parseThreadHref(href: string): { threadId: string; messageId?: string } | null {
   const m = /^grok:\/\/thread\/([^/?#]+)(?:\/([^/?#]+))?$/.exec(href);
@@ -42,23 +31,39 @@ export function boldLabelLines(text: string): string {
     .join('\n');
 }
 
-const LIST_WIDTH_KEY = 'grok-todo-list-width';
-export const LIST_DEFAULT_WIDTH = 440;
-const LIST_MIN_WIDTH = 300;
-const PANE_MIN_WIDTH = 360;
+/**
+ * The To-dos and Follow-ups columns: list | Detail | Chat. List and Detail keep a saved width (shared by both tabs);
+ * Chat takes the rest. Past the minimums (Chat's is in CSS) the tab scrolls sideways instead of squeezing them.
+ */
+export const COLUMNS = {
+  list: { key: 'grok-todo-list-width', min: 320, initial: 440 },
+  detail: { key: 'grok-todo-detail-width', min: 380, initial: 520 },
+} as const;
+export type Column = keyof typeof COLUMNS;
+const MAX_WIDTH = 1400;
 
-/** The list keeps 300px and leaves the pane at least 360px of the tab's width. */
-export function clampListWidth(width: number, total: number): number {
-  return Math.round(Math.max(LIST_MIN_WIDTH, Math.min(width, total - PANE_MIN_WIDTH)));
+export function clampColumnWidth(column: Column, width: number): number {
+  return Math.round(Math.max(COLUMNS[column].min, Math.min(width, MAX_WIDTH)));
 }
 
-export function loadListWidth(): number {
-  const saved = Number(localStorage.getItem(LIST_WIDTH_KEY));
-  return Number.isFinite(saved) && saved > 0 ? saved : LIST_DEFAULT_WIDTH;
+export function loadColumnWidth(column: Column): number {
+  const saved = Number(localStorage.getItem(COLUMNS[column].key));
+  return Number.isFinite(saved) && saved > 0 ? clampColumnWidth(column, saved) : COLUMNS[column].initial;
 }
 
-export function saveListWidth(width: number) {
-  localStorage.setItem(LIST_WIDTH_KEY, String(width));
+export function saveColumnWidth(column: Column, width: number) {
+  localStorage.setItem(COLUMNS[column].key, String(width));
+}
+
+/** Whether Detail is folded into its strip, kept per tab. */
+const collapsedKey = (followups: boolean) => (followups ? 'grok-followup-detail-collapsed' : 'grok-todo-detail-collapsed');
+
+export function loadDetailCollapsed(followups: boolean): boolean {
+  return localStorage.getItem(collapsedKey(followups)) === '1';
+}
+
+export function saveDetailCollapsed(followups: boolean, collapsed: boolean) {
+  localStorage.setItem(collapsedKey(followups), collapsed ? '1' : '0');
 }
 
 /** Sent to Chief of Staff when Noah answers "Took more than 10 min?" on a checked-off quick win; no chat bubble. */
