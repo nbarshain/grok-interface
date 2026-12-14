@@ -118,6 +118,8 @@ export interface GrokApi {
   copyFilePath: (fileName: string) => Promise<string | null>;
   /** `current` is the backup's text, present only when the file has a current/proposed pair. */
   readMarkdown: (fileName: string) => Promise<OpenDiffResult & { text?: string; current?: string; backupPath?: string }>;
+  /** Calls back with the open file's new text when it changes on disk, or null once it's removed; returns the stop. */
+  watchMarkdown: (fileName: string, callback: (text: string | null) => void) => () => void;
   waitForBackup: (fileName: string, waitMs: number) => Promise<boolean>;
   saveMarkdown: (fileName: string, text: string) => Promise<{ ok: boolean }>;
   /** Names that aren't ticket/PR files are left out of the result. */

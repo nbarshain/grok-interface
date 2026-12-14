@@ -90,6 +90,13 @@ const FIND_POPUPS = `${EDITOR_POPUPS}, .messages-wrap .markdown-find:focus-withi
 /** The find bar closes on Escape too, but only once the popups above have had theirs. */
 const OPEN_POPUP = `${FIND_POPUPS}, .markdown-drawer .markdown-find`;
 const FIND_HIGHLIGHTS = { match: 'drawer-find-match', current: 'drawer-find-current' };
+const FILE_REMOVED = 'File was removed';
+
+/** The element that scrolls the open file (MDXEditor's root or the plain textarea). */
+function drawerScroller(drawer: HTMLElement | null): HTMLElement | null {
+  const els = drawer?.querySelectorAll<HTMLElement>('.markdown-drawer-body *') ?? [];
+  return [...els].find((el) => el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) ?? null;
+}
 
 interface MarkdownDrawerProps {
   doc: MarkdownDoc;
@@ -145,15 +152,47 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
     setFind((f) => ({ prefill: (!picked.includes('\n') && picked) || lastFind.current.query, count: (f?.count ?? 0) + 1, top }));
     return true;
   });
+  /** What the drawer last wrote, so the watcher's echo of its own save isn't taken for an outside change. */
+  const writtenRef = useRef<string | null>(null);
   const saver = useMemo(
     () =>
       createDocSaver(
         doc.text,
-        (text) => window.grok?.saveMarkdown(fileName, withFinalNewline(text)).then((r) => r.ok) ?? Promise.resolve(false),
+        (text) => {
+          writtenRef.current = withFinalNewline(text);
+          return window.grok?.saveMarkdown(fileName, writtenRef.current).then((r) => r.ok) ?? Promise.resolve(false);
+        },
         setState,
       ),
     [],
   );
+
+  // A bot editing the open file on disk shows up in place, at the same scroll position. Unsaved edits win (with a note).
+  const scrollRef = useRef<number | null>(null);
+  useEffect(
+    () =>
+      window.grok?.watchMarkdown?.(fileName, (text) => {
+        if (text === null) return setNotice(FILE_REMOVED);
+        setNotice((n) => (n === FILE_REMOVED ? null : n));
+        if (text === writtenRef.current || text === withFinalNewline(saver.text())) return;
+        if (saver.isDirty()) return setNotice('The file changed on disk. Your unsaved edits are kept and will be saved over it.');
+        saver.rebase(text);
+        scrollRef.current = drawerScroller(drawerRef.current)?.scrollTop ?? null;
+        setDiff((d) => d && { ...d, modified: text });
+        setFileView((n) => n + 1);
+      }),
+    [fileName, saver],
+  );
+  useEffect(() => {
+    const top = scrollRef.current;
+    if (top === null) return;
+    scrollRef.current = null;
+    // The editor fills in after mount; setting scrollTop past the end clamps it.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const el = drawerScroller(drawerRef.current);
+      if (el) el.scrollTop = top;
+    }));
+  }, [fileView]);
 
   const close = useStableCallback(async () => {
     if ((await saver.save()) || window.confirm(`Couldn't save ${fileName}. Close and lose the changes?`)) onClose();
@@ -357,7 +396,7 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
         )}
         {diff ? (
           <Suspense fallback={<div className="markdown-drawer-loading">Loading diff…</div>}>
-            <DiffView original={diff.original} modified={diff.modified} theme={theme} onChange={saver.edit} />
+            <DiffView key={fileView} original={diff.original} modified={diff.modified} theme={theme} onChange={saver.edit} />
           </Suspense>
         ) : plain ? (
           <PlainEditor key={fileView} text={saver.text()} onChange={saver.edit} />

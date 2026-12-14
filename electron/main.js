@@ -9,6 +9,7 @@ const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
 const { mergeInboxTodos, replyTitle, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
+const { watchTextFile } = require('./fileWatch');
 
 /** The To-dos tab's chat: its messages have no thread record, so it never shows in Chats. Same id as renderer/src/data/todoPane.ts. */
 const TODO_CHAT_ID = 'todo-chat';
@@ -452,6 +453,32 @@ function readMarkdown(fileName) {
   return { code: OPEN_RESULT.OK, text, ...(current !== undefined && { current }), ...(backupPath && { backupPath }) };
 }
 
+/** The drawer's open file, watched so a bot's edits show up; one drawer, so one watcher. */
+/** @type {{ fileName: string, path: string, stop: () => void } | null} */
+let drawerWatch = null;
+
+/** @param {unknown} fileName */
+function watchMarkdown(fileName) {
+  const target = diffTarget(fileName, os.homedir());
+  if (typeof fileName !== 'string' || !target || !openedMarkdown.has(target.proposed)) return;
+  unwatchMarkdown(drawerWatch?.fileName);
+  const file = target.proposed;
+  const stop = watchTextFile(file, (text) => {
+    console.log(text === null ? `[Electron] markdown: removed on disk ${file}` : `[Electron] markdown: changed on disk ${file} (${text.length} chars), reloading`);
+    win?.webContents.send('markdown-changed', { fileName, text });
+  });
+  drawerWatch = { fileName, path: file, stop };
+  console.log(`[Electron] markdown: watching ${file}`);
+}
+
+/** @param {unknown} fileName only stops the watcher if it's still for this file */
+function unwatchMarkdown(fileName) {
+  if (!drawerWatch || drawerWatch.fileName !== fileName) return;
+  drawerWatch.stop();
+  console.log(`[Electron] markdown: stopped watching ${drawerWatch.path}`);
+  drawerWatch = null;
+}
+
 const BACKUP_POLL_MS = 1000;
 const BACKUP_WAIT_MAX_MS = 10 * 60_000;
 
@@ -651,6 +678,8 @@ function start() {
   ipcMain.handle('open-diff', (_event, fileName) => openDiff(fileName));
 
   ipcMain.handle('read-markdown', (_event, fileName) => readMarkdown(fileName));
+  ipcMain.handle('watch-markdown', (_event, fileName) => watchMarkdown(fileName));
+  ipcMain.handle('unwatch-markdown', (_event, fileName) => unwatchMarkdown(fileName));
 
   ipcMain.handle('wait-for-backup', (_event, fileName, waitMs) => waitForBackup(fileName, waitMs));
 

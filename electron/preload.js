@@ -31,6 +31,21 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} fileName same names as openDiff; reads the proposed file */
   readMarkdown: (fileName) => ipcRenderer.invoke('read-markdown', fileName),
 
+  /**
+   * Watches a file open in the drawer; the callback gets its new text, or null once it's removed. Returns the stop.
+   * @param {string} fileName @param {(text: string | null) => void} callback
+   */
+  watchMarkdown: (fileName, callback) => {
+    /** @param {unknown} _event @param {{ fileName: string, text: string | null }} change */
+    const listener = (_event, change) => change.fileName === fileName && callback(change.text);
+    ipcRenderer.on('markdown-changed', listener);
+    void ipcRenderer.invoke('watch-markdown', fileName);
+    return () => {
+      ipcRenderer.removeListener('markdown-changed', listener);
+      void ipcRenderer.invoke('unwatch-markdown', fileName);
+    };
+  },
+
   /** @param {string} fileName a ticket rewrite name @param {number} waitMs resolves true once its backup exists */
   waitForBackup: (fileName, waitMs) => ipcRenderer.invoke('wait-for-backup', fileName, waitMs),
 
