@@ -9,7 +9,7 @@ import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
 import { todoFromMessage } from './data/todos';
 import { quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
-import { batchPayload, SEND_HOLD_MS } from './data/sendHold';
+import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
 import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
@@ -30,6 +30,11 @@ import { useStableCallback } from './useStableCallback';
 import './App.css';
 
 const noop = () => {};
+/** Lands in dev.log as `[Renderer] error in <where>: ...`. */
+function logError(where: string, err: unknown) {
+  console.error(`[Renderer] ${where} failed:`, err);
+  window.grok?.logError?.(where, err instanceof Error ? (err.stack ?? err.message) : String(err));
+}
 /** Never in state.threads, so it never shows in Chats. */
 const TODO_CHAT_THREAD: Thread = { id: TODO_CHAT_ID, title: 'To-do chat', createdAt: 0, named: true };
 
@@ -93,10 +98,12 @@ export function App() {
 
   useEffect(() => {
     if (!window.grok?.loadState) return;
+    // StrictMode loads twice; the second load must not replace messages sent since the first.
+    let cancelled = false;
     window.grok
       .loadState()
       .then((saved) => {
-        if (saved) {
+        if (saved && !cancelled) {
           // A send interrupted by quitting never finished, so offer a retry.
           const messages = saved.messages.map((m) =>
             m.delivery === 'sending' ? { ...m, delivery: 'failed' as const } : m
@@ -105,7 +112,10 @@ export function App() {
         }
       })
       .catch((err) => console.error('[Renderer] Failed to load state:', err))
-      .finally(() => setLoaded(true));
+      .finally(() => !cancelled && setLoaded(true));
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -149,23 +159,42 @@ export function App() {
   stateRef.current = state;
   const holdTimers = useRef(new Map<string, number>());
   /** (Re)starts the thread's send hold; when it runs out, its held messages go as one POST. */
-  const hold = (threadId: string, ms = SEND_HOLD_MS) => {
+  const hold = (threadId: string, ms = SEND_HOLD_MS, retry?: (m: Message) => boolean) => {
     window.clearTimeout(holdTimers.current.get(threadId));
-    holdTimers.current.set(threadId, window.setTimeout(() => void flush(threadId), ms));
+    holdTimers.current.set(threadId, window.setTimeout(() => void flush(threadId, retry), ms));
   };
-  const flush = async (threadId: string) => {
+  /** Any failure, thrown or not, leaves the batch marked failed (red, with Retry), never stuck or gone. */
+  /** `retry` picks the failed messages that go along with the held ones. */
+  const flush = async (threadId: string, retry?: (m: Message) => boolean) => {
     holdTimers.current.delete(threadId);
     const current = stateRef.current;
     const threadMessages = getThreadMessages(current, threadId);
-    const batch = threadMessages.filter((m) => m.author === 'me' && m.delivery === 'held');
+    const batch = threadMessages.filter((m) => m.author === 'me' && (m.delivery === 'held' || (m.delivery === 'failed' && !!retry?.(m))));
     if (!batch.length || !window.grok?.sendToBot) return;
     const ids = new Set(batch.map((m) => m.id));
     setDelivery(ids, 'sending');
-    const thread = threadId === TODO_CHAT_ID ? TODO_CHAT_THREAD : current.threads.find((t) => t.id === threadId);
-    const base = batchPayload(thread, threadMessages, batch);
-    const payload: BotPayload = threadId === TODO_CHAT_ID ? { ...base, topic: TODO_CHAT_TOPIC } : base;
-    const result = await window.grok.sendToBot(payload).catch(() => ({ ok: false }));
-    setDelivery(ids, result.ok ? 'sent' : 'failed');
+    let ok: boolean | null = null;
+    try {
+      const thread = threadId === TODO_CHAT_ID ? TODO_CHAT_THREAD : current.threads.find((t) => t.id === threadId);
+      const base = batchPayload(thread, threadMessages, batch);
+      const payload: BotPayload = threadId === TODO_CHAT_ID ? { ...base, topic: TODO_CHAT_TOPIC } : base;
+      ok = (await window.grok.sendToBot(payload)).ok;
+    } catch (err) {
+      logError('send', err);
+    }
+    setDelivery(ids, ok ? 'sent' : 'failed');
+    // A throw isn't the connection: no banner, and no auto-retry to throw again (Retry still works).
+    if (ok === null) return;
+    ids.forEach((id) => (ok ? failedNow.current.delete(id) : failedNow.current.add(id)));
+    setOffline(!ok);
+  };
+  /** Failed since launch; only these retry on their own, so an old failed message never goes out unasked. */
+  const failedNow = useRef(new Set<string>());
+  /** One thread: everything unsent there goes out now. All threads: only what's held or failed since launch. */
+  const retryUnsent = (threadId?: string) => {
+    const retry = (m: Message) => (threadId ? m.threadId === threadId : failedNow.current.has(m.id));
+    const unsent = stateRef.current.messages.filter((m) => m.delivery === 'held' || (m.delivery === 'failed' && retry(m)));
+    new Set(unsent.map((m) => m.threadId)).forEach((id) => (!threadId || id === threadId) && hold(id, 0, retry));
   };
 
   // Held when the app quit or reloaded: send now.
@@ -173,6 +202,33 @@ export function App() {
     if (!loaded) return;
     new Set(state.messages.filter((m) => m.delivery === 'held').map((m) => m.threadId)).forEach((threadId) => hold(threadId, 0));
   }, [loaded]);
+
+  const [offline, setOffline] = useState(false);
+  const offlineRef = useRef(offline);
+  offlineRef.current = offline;
+  const retryAttempt = useRef(0);
+  const retryNow = useStableCallback(() => retryUnsent());
+  // A sync getting through again sends what failed while Chief of Staff was unreachable.
+  useEffect(
+    () =>
+      window.grok?.onConnection?.((ok) => {
+        if (ok && offlineRef.current) retryNow();
+        setOffline(!ok);
+      }),
+    [retryNow],
+  );
+  useEffect(() => {
+    if (!offline) retryAttempt.current = 0;
+  }, [offline]);
+  const hasFailed = state.messages.some((m) => m.delivery === 'failed' && failedNow.current.has(m.id));
+  useEffect(() => {
+    if (!offline || !hasFailed) return;
+    const timer = window.setTimeout(() => {
+      retryAttempt.current += 1;
+      retryNow();
+    }, retryDelayMs(retryAttempt.current));
+    return () => window.clearTimeout(timer);
+  }, [offline, hasFailed, retryNow]);
 
   const handleSelectThread = (threadId: string) => {
     setState((prev) => ({ ...setThreadUnread(prev, threadId, false), selectedThreadId: threadId }));
@@ -349,20 +405,31 @@ export function App() {
     hold(threadId);
   };
 
-  const sendIn = (threadId: string, text: string, replyTo?: ReplyRef) => {
-    if (!text.trim()) return;
-    setDraft(threadId, '');
-    const edits = unsharedDraftEdits(state.messages, threadId);
-    if (edits.length) {
-      setState((prev) => ({
-        ...prev,
-        messages: prev.messages.map((m) => edits.reduce((msg, e) => (e.messageId === msg.id ? withDraftEdit(msg, e.key, e.text, true) : msg), m)),
-      }));
+  /** True once the message is in state (held); the composer clears only then, so a failure keeps the text. */
+  const sendIn = (threadId: string, text: string, replyTo?: ReplyRef): boolean => {
+    if (!text.trim()) return false;
+    try {
+      const edits = unsharedDraftEdits(state.messages, threadId);
+      if (edits.length) {
+        setState((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) => edits.reduce((msg, e) => (e.messageId === msg.id ? withDraftEdit(msg, e.key, e.text, true) : msg), m)),
+        }));
+      }
+      const blocks = edits.map((e) => `${draftEditBlock(e.text)}\n\n`).join('');
+      postMessage(threadId, blocks + text.trim(), true, replyTo);
+      setDraft(threadId, '');
+      return true;
+    } catch (err) {
+      logError('send', err);
+      return false;
     }
-    const blocks = edits.map((e) => `${draftEditBlock(e.text)}\n\n`).join('');
-    postMessage(threadId, blocks + text.trim(), true, replyTo);
   };
-  const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef) => state.selectedThreadId && sendIn(state.selectedThreadId, text, replyTo));
+  const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef) => {
+    const target = sendTarget(state.threads, state.selectedThreadId, Date.now());
+    if (target.newThread) openNewThread(target.newThread);
+    return sendIn(target.threadId, text, replyTo);
+  });
   const handleSendTodoChat = useStableCallback((text: string, replyTo?: ReplyRef) => sendIn(TODO_CHAT_ID, text, replyTo));
 
   // An automatic diff request isn't an answer, so open decisions and the composer draft stay as they are.
@@ -434,12 +501,7 @@ export function App() {
   // "Send now" on a held message, or Retry on a failed one: everything unsent in that thread goes out together, now.
   const handleRetry = useStableCallback((messageId: string) => {
     const message = state.messages.find((m) => m.id === messageId);
-    if (!message) return;
-    setState((prev) => ({
-      ...prev,
-      messages: prev.messages.map((m) => (m.threadId === message.threadId && m.delivery === 'failed' ? { ...m, delivery: 'held' as const } : m)),
-    }));
-    hold(message.threadId, 0);
+    if (message) retryUnsent(message.threadId);
   });
 
   const handleSetNotAddressed = useStableCallback((messageId: string, flagged: boolean) => {
@@ -650,6 +712,14 @@ export function App() {
   // Inactive panels stay mounted (hidden), so Chats keeps its scroll, composer and drawer while away.
   return (
     <div className="app">
+      {offline && (
+        <div className="connection-banner" role="status">
+          Can't reach Chief of Staff, messages will retry
+          <button type="button" className="connection-retry" onClick={retryNow}>
+            Retry now
+          </button>
+        </div>
+      )}
       <TabRail tabs={TABS} active={tab} onSelect={selectTab} />
       {TABS.map((t) => (
         <div key={t.id} className="tab-panel" hidden={t.id !== tab}>

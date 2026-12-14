@@ -39,8 +39,15 @@ const pendingBotTodos = new Set();
 // Resent replies arrive as ordinary inbox files, and ids already in the store are skipped there.
 // GROK_SYNC_*_MS override the durations for testing.
 const syncMs = (/** @type {string} */ name, /** @type {number} */ fallback) => Number(process.env[`GROK_SYNC_${name}_MS`]) || fallback;
+// Two failed syncs in a row tell the renderer Chief of Staff is unreachable; any success tells it it's back.
+let syncFailures = 0;
 const syncer = createSyncer({
-  send: sendToBot,
+  send: async (payload) => {
+    const result = await sendToBot(payload);
+    syncFailures = result.ok ? 0 : syncFailures + 1;
+    if (result.ok || syncFailures >= 2) win?.webContents.send('connection', result.ok);
+    return result;
+  },
   getMessages: () => store?.messages ?? [],
   getReceivedTodos: () => loadTodos().received,
   throttleMs: syncMs('THROTTLE', SYNC_THROTTLE_MS),
@@ -609,6 +616,7 @@ function start() {
   app.setName('Grok Interface');
 
   ipcMain.on('set-badge', (_event, count) => setBadge(count));
+  ipcMain.on('renderer-error', (_event, where, message) => console.log(`[Renderer] error in ${String(where)}: ${String(message)}`));
 
   ipcMain.handle('load-state', () => store);
 

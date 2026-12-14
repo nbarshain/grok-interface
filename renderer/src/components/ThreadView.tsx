@@ -35,7 +35,8 @@ interface ThreadViewProps {
   messages: Message[];
   onRenameThread: (threadId: string, title: string) => void;
   onDeleteThread: (threadId: string) => void;
-  onSendMessage: (text: string, replyTo?: ReplyRef) => void;
+  /** False when the message didn't make it into the thread; the composer then keeps its text. */
+  onSendMessage: (text: string, replyTo?: ReplyRef) => boolean;
   /** The open thread's saved draft; read when the thread opens, the composer owns it after that. */
   draft: string;
   onDraftChange: (threadId: string, text: string) => void;
@@ -155,8 +156,9 @@ export function ThreadView({
 
   const send = (text: string) => {
     forceScrollRef.current = true;
-    onSendMessage(text, replyTo ?? undefined);
-    setReplyTo(null);
+    const sent = onSendMessage(text, replyTo ?? undefined);
+    if (sent) setReplyTo(null);
+    return sent;
   };
 
   const startReply = useStableCallback((message: Message) => {
@@ -331,7 +333,7 @@ interface ComposerProps {
   initialText: string;
   inputRef: RefObject<HTMLTextAreaElement>;
   onTextChange: (threadId: string, text: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string) => boolean;
   /** Escape cancels a pending reply when one is set. */
   onEscape?: () => void;
 }
@@ -351,8 +353,14 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
 
   const send = () => {
     if (!text.trim()) return;
-    onSend(text);
-    setText('');
+    let sent = false;
+    try {
+      sent = onSend(text);
+    } catch (err) {
+      console.error('[Renderer] send failed:', err);
+      window.grok?.logError?.('composer', err instanceof Error ? (err.stack ?? err.message) : String(err));
+    }
+    if (sent) setText('');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -550,7 +558,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
 
   return (
     <div
-      className={`message ${isBot ? 'bot' : 'me'}${flagged ? ' not-addressed' : ''}`}
+      className={`message ${isBot ? 'bot' : 'me'}${flagged ? ' not-addressed' : ''}${message.delivery === 'failed' ? ' not-sent' : ''}`}
       data-message-id={message.id}
       onContextMenu={(e) => {
         const copy = copyItems(e);
@@ -610,6 +618,10 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           Not sent ·{' '}
           <button className="retry-btn" onClick={() => onRetry(message.id)}>
             Retry
+          </button>
+          {' · '}
+          <button className="retry-btn" title="Copy the message text" onClick={() => void window.grok?.copyText(message.text)}>
+            Copy
           </button>
         </div>
       )}

@@ -71,6 +71,17 @@ contextBridge.exposeInMainWorld('grok', {
     return () => ipcRenderer.removeListener('todos-update', listener);
   },
 
+  /** @param {string} where @param {string} message written to dev.log */
+  logError: (where, message) => ipcRenderer.send('renderer-error', where, message),
+
+  /** @param {(ok: boolean) => void} callback false after repeated failed syncs, true after the next success */
+  onConnection: (callback) => {
+    /** @param {unknown} _event @param {boolean} ok */
+    const listener = (_event, ok) => callback(ok);
+    ipcRenderer.on('connection', listener);
+    return () => ipcRenderer.removeListener('connection', listener);
+  },
+
   /** @param {(update: object) => void} callback */
   onInboxUpdate: (callback) => {
     /** @param {unknown} _event @param {object} update */

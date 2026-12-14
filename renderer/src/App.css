@@ -2330,6 +2330,41 @@ body {
   color: var(--danger);
 }
 
+.message.me.not-sent .message-text {
+  background: color-mix(in srgb, var(--danger) 30%, var(--user-bubble));
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+/* Pushes the app down rather than covering thread headers. */
+.app:has(> .connection-banner) {
+  padding-top: 24px;
+}
+
+.connection-banner {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: color-mix(in srgb, var(--danger) 22%, var(--bg-tertiary));
+  border-bottom: 1px solid color-mix(in srgb, var(--danger) 50%, transparent);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.connection-retry {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .retry-btn {
   background: none;
   border: none;

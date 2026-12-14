@@ -6,6 +6,19 @@ import type { BotPayload, Message, Thread } from './types';
 export const SEND_HOLD_MS = 5000;
 const RECENT_CONTEXT = 10;
 
+/**
+ * Where a composer send goes: the open thread, else a new one. With none open (right after launch, or after the
+ * open thread went away) Chats still shows a composer, and a send from it must not be dropped.
+ */
+export function sendTarget(threads: Thread[], selectedId: string | null, now: number): { threadId: string; newThread?: Thread } {
+  if (selectedId && threads.some((t) => t.id === selectedId)) return { threadId: selectedId };
+  const newThread = { id: `t${now}`, title: 'New discussion', createdAt: now };
+  return { threadId: newThread.id, newThread };
+}
+
+/** Auto-retry waits while Chief of Staff is unreachable: 5 s, doubling up to 5 min. */
+export const retryDelayMs = (attempt: number) => Math.min(5000 * 2 ** attempt, 300_000);
+
 /** Noah's messages in the thread that went to the bot since its last reply, other than the ones going out now. */
 export function unansweredMessages(threadMessages: Message[], exclude: ReadonlySet<string>): Message[] {
   const lastReply = Math.max(-Infinity, ...threadMessages.filter((m) => m.author !== 'me').map((m) => m.createdAt));
