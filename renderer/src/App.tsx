@@ -154,6 +154,12 @@ export function App() {
     }));
   };
 
+  // A send goes to disk at once (main merges by id), not after the 300 ms save, so a reload or quit right after
+  // Enter (Vite reloading, pkill on restart) can't lose it.
+  const persistNow = (messages: Message[], threads: Thread[] = []) => {
+    window.grok?.saveState({ threads, messages }).catch((err) => logError('save', err));
+  };
+
   // Timers read the latest state, not the render they were set in.
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -402,6 +408,7 @@ export function App() {
         newMessage,
       ],
     }));
+    persistNow([newMessage]);
     hold(threadId);
   };
 
@@ -427,7 +434,10 @@ export function App() {
   };
   const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef) => {
     const target = sendTarget(state.threads, state.selectedThreadId, Date.now());
-    if (target.newThread) openNewThread(target.newThread);
+    if (target.newThread) {
+      openNewThread(target.newThread);
+      persistNow([], [target.newThread]);
+    }
     return sendIn(target.threadId, text, replyTo);
   });
   const handleSendTodoChat = useStableCallback((text: string, replyTo?: ReplyRef) => sendIn(TODO_CHAT_ID, text, replyTo));
@@ -495,6 +505,7 @@ export function App() {
       ...prev,
       messages: [...prev.messages, responseMessage],
     }));
+    persistNow([responseMessage]);
     hold(decision.threadId);
   });
 
