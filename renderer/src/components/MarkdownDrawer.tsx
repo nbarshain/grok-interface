@@ -13,21 +13,26 @@ import {
   NestedLexicalEditor,
   Separator,
   UndoRedo,
+  addComposerChild$,
   codeBlockPlugin,
   codeMirrorPlugin,
   headingsPlugin,
   htmlTags,
   jsxPlugin,
   linkDialogPlugin,
+  linkDialogState$,
   linkPlugin,
   listsPlugin,
   markdownShortcutPlugin,
   quotePlugin,
   realmPlugin,
+  rootEditor$,
   syntaxExtensions$,
   tablePlugin,
   thematicBreakPlugin,
   toolbarPlugin,
+  useCellValue,
+  usePublisher,
   type JsxComponentDescriptor,
   type JsxEditorProps,
 } from '@mdxeditor/editor';
@@ -444,6 +449,7 @@ const RichEditor = memo(function RichEditor({ text, light, onChange, onNormalize
       quotePlugin(),
       linkPlugin(),
       linkDialogPlugin(),
+      linkPopoverGuard(),
       tablePlugin(),
       thematicBreakPlugin(),
       codeBlockPlugin({ defaultCodeBlockLanguage: '' }),
@@ -577,6 +583,41 @@ const withoutMdxExpressions = realmPlugin({
     });
   },
 });
+
+/**
+ * MDXEditor's link popover lives in a portal on <body>, anchored to the caret's rect. Hidden with the Chats tab, that
+ * rect is 0,0 and the popover sat over the top left of To-dos. Close it whenever the editor isn't visible, and on an
+ * outside click, Escape or scroll.
+ */
+function LinkPopoverGuard() {
+  const open = useCellValue(linkDialogState$).type !== 'inactive';
+  const setLinkDialog = usePublisher(linkDialogState$);
+  const root = useCellValue(rootEditor$)?.getRootElement();
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setLinkDialog({ type: 'inactive' });
+    const hidden = () => !root?.isConnected || root.getClientRects().length === 0;
+    if (hidden()) return close();
+    const inPopup = (t: EventTarget | null) => t instanceof Element && !!t.closest('.mdxeditor-popup-container');
+    const onPointerDown = (e: PointerEvent) => !inPopup(e.target) && !root?.contains(e.target as Node) && close();
+    const onKeyDown = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    // After the editor's own scroll handler, which would reopen it at the caret.
+    const onScroll = (e: Event) => !inPopup(e.target) && requestAnimationFrame(close);
+    const resize = new ResizeObserver(() => hidden() && close());
+    if (root) resize.observe(root);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('scroll', onScroll, true);
+    return () => {
+      resize.disconnect();
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open, root, setLinkDialog]);
+  return null;
+}
+const linkPopoverGuard = realmPlugin({ init: (realm) => realm.pub(addComposerChild$, LinkPopoverGuard) });
 
 class EditorBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
