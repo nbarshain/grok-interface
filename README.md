@@ -165,6 +165,9 @@ These file names become clickable anywhere in a message, including inside inline
 | `ticket-<name>-proposed-rewrite.md` | `cursor --diff ~/rows/grok/tickets/backups/ticket-<name>-current.md ~/rows/grok/tickets/proposed-versions/ticket-<name>-proposed-rewrite.md` |
 | `pr-<name>-body-proposed.md` | `cursor --diff ~/rows/grok/pr-descriptions/backups/pr-<name>-body-current.md ~/rows/grok/pr-descriptions/proposed-versions/pr-<name>-body-proposed.md` |
 | `ticket-<name>-new.md` | `cursor ~/rows/grok/tickets/proposed-versions/ticket-<name>-new.md` (brand-new ticket, opened alone; no backup is looked for) |
+| `~/rows/grok/feature-plans/<name>.md`, or just `<name>.md` | `cursor ~/rows/grok/feature-plans/<name>.md` (a feature plan, opened alone) |
+
+Feature plans are any `.md` file directly in `~/rows/grok/feature-plans/`, with a name that starts with a letter or digit and uses only letters, digits, `.`, `_` and `-` (for example `qa-roundtable-pay-breakdown-2026-12-14.md`). Bots should write the full path, `~/rows/grok/feature-plans/<name>.md`, which always links and turns red with the usual fetch request if the file is missing. A bare `<name>.md` links only once the app has checked that the file exists in that folder, so other `.md` mentions (`README.md`, `notes.md`) stay plain text. A name after any other folder (`docs/x.md`) never links. Ticket and PR names always mean their own kind, even if a plan with that name exists. Plans open in the drawer like the others: editing, saving, live reload and the close strip all work the same, and there's no diff. The main process only resolves names inside that folder, so `..` or subfolders are refused.
 
 The main process re-checks the name and builds the paths itself from those fixed folders, then starts Cursor detached, without a shell. When that works, nothing else happens and Chief of Staff isn't contacted.
 

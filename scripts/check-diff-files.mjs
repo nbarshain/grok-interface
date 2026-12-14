@@ -18,7 +18,9 @@ const gateRuns = [
 ];
 const CMD = '/diff-tickets-and-pr-descriptions';
 
-const names = (text) => splitDiffFiles(text).filter((p) => typeof p !== 'string').map((p) => p.fileName);
+// names: always links; ifExists: bare feature-plan names, links only when the file is in feature-plans/.
+const names = (text) => splitDiffFiles(text).filter((p) => typeof p !== 'string' && !p.ifExists).map((p) => p.fileName);
+const ifExists = (text) => splitDiffFiles(text).filter((p) => typeof p !== 'string' && p.ifExists).map((p) => p.fileName);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const HOME = '/Users/example';
@@ -31,7 +33,16 @@ const cases = [
   ['path-prefixed', names('Wrote proposed-versions/ticket-4999-proposed-rewrite.md'), ['ticket-4999-proposed-rewrite.md']],
   ['inside inline code', names('`proposed-versions/pr-1467-body-proposed.md`'), ['pr-1467-body-proposed.md']],
   ['all three in list items', names('1. ticket-1-proposed-rewrite.md\n2. pr-2-body-proposed.md\n- ticket-x-new.md'), ['ticket-1-proposed-rewrite.md', 'pr-2-body-proposed.md', 'ticket-x-new.md']],
-  ['text kept around matches', same(splitDiffFiles('a pr-1-body-proposed.md b'), ['a ', { fileName: 'pr-1-body-proposed.md' }, ' b']), true],
+  ['text kept around matches', same(splitDiffFiles('a pr-1-body-proposed.md b'), ['a ', { fileName: 'pr-1-body-proposed.md', text: 'pr-1-body-proposed.md' }, ' b']), true],
+  ['plan: full path always links, text kept', same(splitDiffFiles('See ~/rows/grok/feature-plans/qa-roundtable-pay-breakdown-2026-12-14.md now'),
+    ['See ', { fileName: 'feature-plans/qa-roundtable-pay-breakdown-2026-12-14.md', text: '~/rows/grok/feature-plans/qa-roundtable-pay-breakdown-2026-12-14.md' }, ' now']), true],
+  ['plan: full path in inline code', names('`~/rows/grok/feature-plans/fake-plan.md`'), ['feature-plans/fake-plan.md']],
+  ['plan: bare name links only if it exists', [names('Plan: fake-plan.md'), ifExists('Plan: fake-plan.md')], [[], ['feature-plans/fake-plan.md']]],
+  ['plan: bare README.md is only a maybe', ifExists('see README.md'), ['feature-plans/README.md']],
+  ['plan: ticket/PR patterns win', [names('ticket-1-new.md pr-2-body-proposed.md'), ifExists('ticket-1-new.md pr-2-body-proposed.md')], [['ticket-1-new.md', 'pr-2-body-proposed.md'], []]],
+  ['plan: another folder never links', [names('docs/fake-plan.md'), ifExists('docs/fake-plan.md'), ifExists('/tmp/feature-plans/x.md')], [[], [], []]],
+  ['plan: longer prefix is not the plans path', names('x~/rows/grok/feature-plans/fake-plan.md'), []],
+  ['plan: traversal never parses', [parseDiffFile('feature-plans/../x.md'), parseDiffFile('feature-plans/a/b.md'), parseDiffFile('feature-plans/.hidden.md')], [null, null, null]],
   ['rejects ../x.md', names('../x.md'), []],
   ['rejects ticket-.md', names('ticket-.md'), []],
   ['rejects .txt extension', names('ticket-4999-proposed-rewrite.txt'), []],
@@ -68,6 +79,13 @@ const cases = [
   ['main: rejects ticket-draft-x.md', diffTarget('ticket-draft-x.md', HOME), null],
   ['main: rejects ../x.md', diffTarget('../x.md', HOME), null],
   ['main: rejects path-prefixed name', diffTarget('../../ticket-1-proposed-rewrite.md', HOME), null],
+  ['main: plan path, no backup', same(diffTarget('feature-plans/qa-roundtable-pay-breakdown-2026-12-14.md', HOME), {
+    kind: 'plan',
+    current: null,
+    proposed: `${G}/feature-plans/qa-roundtable-pay-breakdown-2026-12-14.md`,
+  }), true],
+  ['main: plan rejects traversal and folders', ['feature-plans/../x.md', 'feature-plans/a/b.md', 'feature-plans/..md', '../feature-plans/x.md', 'feature-plans/x.md/'].map((f) => diffTarget(f, HOME)), [null, null, null, null, null]],
+  ['main: a bare .md is not a plan', diffTarget('fake-plan.md', HOME), null],
   ['main: rejects non-string', diffTarget({ toString: () => 'pr-1-body-proposed.md' }, HOME), null],
   ['cli: PATH first', findCursorCli('/bin:/opt/x', (f) => f === '/opt/x/cursor' || f === CURSOR_FALLBACKS[0]), '/opt/x/cursor'],
   ['cli: app bundle fallback', findCursorCli('/usr/bin:/bin', (f) => CURSOR_FALLBACKS.includes(f)), CURSOR_FALLBACKS[0]],
@@ -95,6 +113,7 @@ const cases = [
 const samples = [
   'ticket-4999-proposed-rewrite.md', 'ticket-ab1-export-widgets-to-csv-new.md', 'pr-1467-body-proposed.md', 'ticket-new-proposed-rewrite.md', 'ticket-draft-x.md',
   '../x.md', 'ticket-.md', 'ticket-4999-proposed-rewrite.txt', 'pr-a/b-body-proposed.md', 'ticket-a..b-proposed-rewrite.md',
+  'feature-plans/fake-plan.md', 'feature-plans/a..b.md', 'feature-plans/../x.md', 'feature-plans/x/y.md',
 ];
 for (const s of samples) {
   cases.push([`renderer and main agree: ${s}`, (parseDiffFile(s) === null) === (diffTarget(s, HOME) === null), true]);
@@ -109,6 +128,9 @@ cases.push(
     `PR-1467: pr-1467-body-proposed.md isn't on disk (app: proposed file missing). Please save it to ~/rows/grok/pr-descriptions/proposed-versions/pr-1467-body-proposed.md and reply here. ${ASK}`],
   ['panel fetch: new ticket is named once', panelFetchMessage('ticket-ab1-x-new.md'),
     `ticket-ab1-x-new.md isn't on disk (app: proposed file missing). Please save it to ~/rows/grok/tickets/proposed-versions/ticket-ab1-x-new.md and reply here. ${ASK}`],
+  ['panel fetch: plan names the plans folder', panelFetchMessage('feature-plans/fake-plan.md'),
+    `feature-plans/fake-plan.md isn't on disk (app: proposed file missing). Please save it to ~/rows/grok/feature-plans/fake-plan.md and reply here. ${ASK}`],
+  ['fallback: plans never send the diff command', fallbackMessage('feature-plans/fake-plan.md', { code: OPEN_RESULT.NO_CLI }), null],
   ['panel fetch: invalid name sends nothing', panelFetchMessage('../x.md'), null],
   ['backup fetch: ticket rewrite names the exact path', backupFetchMessage('ticket-9102-proposed-rewrite.md', `${G}/tickets/backups/ticket-9102-current.md`),
     `The backup for ROWS-9102 is missing. Please fetch the current ROWS-9102 description from Linear and save it, unchanged, to ${G}/tickets/backups/ticket-9102-current.md, then reply in this thread when it's saved.`],

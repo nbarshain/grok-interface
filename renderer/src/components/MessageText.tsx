@@ -21,14 +21,14 @@ export function safeUrl(url: string): string {
   }
 }
 
-const diffLink = (fileName: string, child: PhrasingContent): Link => ({
+const diffLink = (fileName: string, ifExists: boolean, child: PhrasingContent): Link => ({
   type: 'link',
   url: '',
   children: [child],
-  data: { hProperties: { dataDiffFile: fileName } },
+  data: { hProperties: { dataDiffFile: fileName, ...(ifExists && { dataIfExists: true }) } },
 });
 
-/** Turns ticket/PR file names in text and inline code into local diff links. */
+/** Turns ticket/PR and feature-plan file names in text and inline code into local file links. */
 function remarkDiffFiles() {
   const visit = (node: Nodes) => {
     if (!('children' in node) || node.type === 'link' || node.type === 'linkReference') return;
@@ -36,8 +36,8 @@ function remarkDiffFiles() {
     for (const child of node.children as Nodes[]) {
       if (child.type === 'text' || child.type === 'inlineCode') {
         for (const part of splitDiffFiles(child.value)) {
-          const leaf = { type: child.type, value: typeof part === 'string' ? part : part.fileName };
-          children.push(typeof part === 'string' ? leaf : diffLink(part.fileName, leaf));
+          const leaf = { type: child.type, value: typeof part === 'string' ? part : part.text };
+          children.push(typeof part === 'string' ? leaf : diffLink(part.fileName, !!part.ifExists, leaf));
         }
       } else {
         visit(child);
@@ -78,14 +78,17 @@ function DiffIcon() {
 
 interface FileLinkProps {
   fileName: string;
+  /** A bare feature-plan name: plain text until the file is known to exist. */
+  ifExists: boolean;
   onOpen: (fileName: string, startInDiff?: boolean) => void;
   onMenu: (fileName: string, e: React.MouseEvent) => void;
   children: React.ReactNode;
 }
 
-function FileLink({ fileName, onOpen, onMenu, children }: FileLinkProps) {
+function FileLink({ fileName, ifExists, onOpen, onMenu, children }: FileLinkProps) {
   const state = useFileState(fileName);
   const missing = state === 'missing';
+  if (ifExists && (state === undefined || missing)) return <>{children}</>;
   return (
     <>
       <button
@@ -201,7 +204,7 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, on
         const fileName = node?.properties?.dataDiffFile;
         if (typeof fileName === 'string') {
           return (
-            <FileLink fileName={fileName} onOpen={(name, startInDiff) => void open(name, startInDiff)} onMenu={showMenu}>
+            <FileLink fileName={fileName} ifExists={!!node?.properties?.dataIfExists} onOpen={(name, startInDiff) => void open(name, startInDiff)} onMenu={showMenu}>
               {children}
             </FileLink>
           );

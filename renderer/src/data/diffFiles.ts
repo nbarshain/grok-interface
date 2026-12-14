@@ -1,13 +1,17 @@
-export type DiffFileKind = 'ticket' | 'pr' | 'new';
+export type DiffFileKind = 'ticket' | 'pr' | 'new' | 'plan';
 
-/** Keep in sync with electron/diffTargets.js, which re-validates every name before opening it. */
+/**
+ * Keep in sync with electron/diffTargets.js, which re-validates every name before opening it. Feature plans are keyed
+ * `feature-plans/<name>.md` (any name without a folder); the others are bare names.
+ */
 const PATTERNS: [DiffFileKind, RegExp][] = [
   ['ticket', /^ticket-([A-Za-z0-9-]+)-proposed-rewrite\.md$/],
   ['pr', /^pr-([A-Za-z0-9-]+)-body-proposed\.md$/],
   ['new', /^ticket-([A-Za-z0-9-]+)-new\.md$/],
+  ['plan', /^feature-plans\/([A-Za-z0-9][A-Za-z0-9._-]*)\.md$/],
 ];
 
-/** Strict whole-string match of a bare file name (no folders); the suffixes are mutually exclusive, so the full suffix decides the kind. */
+/** Strict whole-string match of a file key (no other folders); the suffixes are mutually exclusive, so the full suffix decides the kind. */
 export function parseDiffFile(fileName: string): { kind: DiffFileKind; name: string } | null {
   for (const [kind, re] of PATTERNS) {
     const m = re.exec(fileName);
@@ -16,11 +20,9 @@ export function parseDiffFile(fileName: string): { kind: DiffFileKind; name: str
   return null;
 }
 
-/**
- * Candidates may follow a folder ("proposed-versions/"), but not another name character,
- * and must not run on into a longer name or extension ("x.md.bak", "x.mdx").
- */
-const CANDIDATE = /(?<![A-Za-z0-9_.-])(?:ticket|pr)-[A-Za-z0-9-]*\.md(?![A-Za-z0-9_-]|\.[A-Za-z0-9])/g;
+/** Any .md name, not inside a longer name and not running on into a longer one or an extension ("x.md.bak", "x.mdx"). */
+const CANDIDATE = /(?<![A-Za-z0-9_.-])[A-Za-z0-9][A-Za-z0-9._-]*\.md(?![A-Za-z0-9_-]|\.[A-Za-z0-9])/g;
+export const PLANS_DIR = '~/rows/grok/feature-plans/';
 
 /** openDiff result codes; keep in sync with electron/diffTargets.js. Only OK means Cursor opened. */
 export const OPEN_RESULT = { OK: 0, INVALID: 1, MISSING: 2, NO_CLI: 3, LAUNCH_FAILED: 4 } as const;
@@ -42,7 +44,7 @@ export function diffRef(fileName: string): string | null {
 /** Message that asks the bot to produce the diff, or null when the local open worked or the name is invalid. */
 export function fallbackMessage(fileName: string, result: OpenDiffResult): string | null {
   const ref = diffRef(fileName);
-  if (!ref) return null;
+  if (!ref || parseDiffFile(fileName)?.kind === 'plan') return null;
   const isNew = parseDiffFile(fileName)?.kind === 'new';
   let reason: string;
   switch (result.code) {
@@ -65,6 +67,7 @@ export function fallbackMessage(fileName: string, result: OpenDiffResult): strin
 export function proposedPath(fileName: string): string | null {
   const parsed = parseDiffFile(fileName);
   if (!parsed) return null;
+  if (parsed.kind === 'plan') return `${PLANS_DIR}${parsed.name}.md`;
   return `~/rows/grok/${parsed.kind === 'pr' ? 'pr-descriptions' : 'tickets'}/proposed-versions/${fileName}`;
 }
 
@@ -98,16 +101,27 @@ export function createClickGate(windowMs: number) {
   };
 }
 
-export type TextPart = string | { fileName: string };
+/** `text` is what the message says; `ifExists`: a bare name that's a link only if the plan is on disk. */
+export type TextPart = string | { fileName: string; text: string; ifExists?: true };
 
-/** Splits text into plain strings and recognized ticket/PR file names. */
+/**
+ * Splits text into plain strings and file links. Ticket and PR names link anywhere, after a folder too. A feature
+ * plan links as `~/rows/grok/feature-plans/<name>.md`, or as a bare `<name>.md` (no folder before it) only when
+ * that file exists; ticket/PR names always mean their own kind.
+ */
 export function splitDiffFiles(text: string): TextPart[] {
   const parts: TextPart[] = [];
   let last = 0;
   for (const m of text.matchAll(CANDIDATE)) {
-    if (!parseDiffFile(m[0])) continue;
-    if (m.index > last) parts.push(text.slice(last, m.index));
-    parts.push({ fileName: m[0] });
+    const before = text.slice(0, m.index);
+    let part: Exclude<TextPart, string>;
+    if (parseDiffFile(m[0])) part = { fileName: m[0], text: m[0] };
+    else if (before.endsWith(PLANS_DIR) && !/[A-Za-z0-9_.-]$/.test(before.slice(0, -PLANS_DIR.length))) part = { fileName: `feature-plans/${m[0]}`, text: PLANS_DIR + m[0] };
+    else if (!before.endsWith('/') && !before.endsWith('\\')) part = { fileName: `feature-plans/${m[0]}`, text: m[0], ifExists: true };
+    else continue;
+    const start = m.index + m[0].length - part.text.length;
+    if (start > last) parts.push(text.slice(last, start));
+    parts.push(part);
     last = m.index + m[0].length;
   }
   if (last < text.length) parts.push(text.slice(last));

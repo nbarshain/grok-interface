@@ -342,7 +342,7 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
       </button>
       <div className="markdown-drawer-header">
         <span className="markdown-drawer-title" title={fileName}>
-          {fileName}
+          {fileName.split('/').pop()}
         </span>
         <span className={`markdown-drawer-status ${status}`} role="status">
           {SAVE_STATUS_LABELS[status]}
