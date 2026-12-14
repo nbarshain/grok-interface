@@ -5,7 +5,7 @@ import type { Link, Nodes, PhrasingContent, Root } from 'mdast';
 import type { Element, Root as HastRoot } from 'hast';
 import { createClickGate, fallbackMessage, OPEN_RESULT, panelFetchMessage, splitDiffFiles } from '../data/diffFiles';
 import { fileWaits } from '../data/fileWaits';
-import { isMarkdownFile, type MarkdownDoc } from '../data/markdownDrawer';
+import { isDrawerFile, type MarkdownDoc } from '../data/markdownDrawer';
 import { fileExistence, useFileState } from '../useFileExists';
 import { ContextMenu, copyItems, menuPosition, type MenuItem, type MenuPosition } from './ContextMenu';
 import { parseThreadHref } from '../data/todoPane';
@@ -172,7 +172,7 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, on
   const components = useMemo<Components>(() => {
     // A missing file is requested from the bot and opens here when its reply lands; other failures go through Cursor.
     const open = async (fileName: string, startInDiff = false) => {
-      if (isMarkdownFile(fileName) && openMarkdownRef.current && window.grok?.readMarkdown) {
+      if (isDrawerFile(fileName) && openMarkdownRef.current && window.grok?.readMarkdown) {
         const result = await window.grok.readMarkdown(fileName).catch(() => null);
         if (result?.code === OPEN_RESULT.OK && typeof result.text === 'string') {
           setNotice(null);

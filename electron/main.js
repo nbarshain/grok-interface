@@ -516,8 +516,9 @@ function waitForBackup(fileName, waitMs) {
  */
 function saveMarkdown(fileName, text) {
   const target = diffTarget(fileName, os.homedir());
-  if (!target || !openedMarkdown.has(target.proposed) || typeof text !== 'string') {
-    console.log('[Electron] markdown: save refused (not a file opened in the drawer)');
+  // HTML plans are shown read-only.
+  if (!target || !openedMarkdown.has(target.proposed) || typeof text !== 'string' || target.proposed.endsWith('.html')) {
+    console.log('[Electron] markdown: save refused (not an editable file opened in the drawer)');
     return { ok: false };
   }
   try {
@@ -598,6 +599,10 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => {
     openExternalLink(url);
     return { action: 'deny' };
+  });
+  // Frames (HTML feature plans in the drawer) stay on their srcdoc.
+  win.webContents.on('will-frame-navigate', (event) => {
+    if (!event.isMainFrame && event.url !== 'about:srcdoc') event.preventDefault();
   });
   win.webContents.on('will-navigate', (event, url) => {
     if (url === BASE_URL || url.startsWith(`${BASE_URL}/`) || url.startsWith(`${BASE_URL}#`)) return;

@@ -1,8 +1,9 @@
 // Run: node scripts/check-markdown-drawer.mjs
 import {
-  DRAWER_DEFAULT_WIDTH, DRAWER_MIN_WIDTH, clampDrawerWidth, createDocSaver, isMarkdownFile, isSaveShortcut, loadDrawerWidth, saveDrawerWidth,
+  DRAWER_DEFAULT_WIDTH, DRAWER_MIN_WIDTH, clampDrawerWidth, createDocSaver, isDrawerFile, isHtmlFile, isSaveShortcut, loadDrawerWidth, saveDrawerWidth,
   saveStatus, withFinalNewline,
 } from '../renderer/src/data/markdownDrawer.ts';
+import { HTML_PLAN_CSP, htmlPlanSrcdoc } from '../renderer/src/data/htmlPlan.ts';
 
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
@@ -117,10 +118,18 @@ cases.push(
   ['status: failed', saveStatus(true, false, true), 'failed'],
   ['status: unsaved', saveStatus(true, false, false), 'unsaved'],
   ['status: saved', saveStatus(false, false, false), 'saved'],
-  ['md: ticket rewrite', isMarkdownFile('ticket-1-proposed-rewrite.md'), true],
-  ['md: upper-case extension', isMarkdownFile('README.MD'), true],
-  ['md: .mdx is not', isMarkdownFile('x.mdx'), false],
-  ['md: .md.bak is not', isMarkdownFile('x.md.bak'), false],
+  ['md: ticket rewrite', isDrawerFile('ticket-1-proposed-rewrite.md'), true],
+  ['md: upper-case extension', isDrawerFile('README.MD'), true],
+  ['md: .mdx is not', isDrawerFile('x.mdx'), false],
+  ['md: .md.bak is not', isDrawerFile('x.md.bak'), false],
+  ['html: drawer shows it, read-only', [isDrawerFile('feature-plans/x.html'), isHtmlFile('feature-plans/x.html'), isHtmlFile('x.md')], [true, true, false]],
+  ['html: .htm and .html.bak are not', [isDrawerFile('x.htm'), isDrawerFile('x.html.bak')], [false, false]],
+  ['srcdoc: CSP meta comes first, after the doctype', htmlPlanSrcdoc('<!DOCTYPE html><script>fetch("x")</script><html><head></head></html>')
+    .startsWith(`<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${HTML_PLAN_CSP}">`), true],
+  ['srcdoc: no doctype, still first', htmlPlanSrcdoc('<p>hi</p>').startsWith('<meta http-equiv="Content-Security-Policy"'), true],
+  ['srcdoc: CSP allows no network', HTML_PLAN_CSP.includes("default-src 'none'") && !/https?:|\*|'self'/.test(HTML_PLAN_CSP), true],
+  ['srcdoc: page kept intact after the guard', htmlPlanSrcdoc('<p>hi</p>').endsWith('</script><p>hi</p>'), true],
+  ['srcdoc: scroll restored, bad values ignored', [htmlPlanSrcdoc('', 120.4).includes('const y=120;'), htmlPlanSrcdoc('', NaN).includes('const y=0;'), htmlPlanSrcdoc('', -5).includes('const y=0;')], [true, true, true]],
   ['width: below min', clampDrawerWidth(100, 1400), DRAWER_MIN_WIDTH],
   ['width: leaves 320px for the chat', clampDrawerWidth(1300, 1400), 1080],
   ['width: narrow window keeps min', clampDrawerWidth(500, 500), DRAWER_MIN_WIDTH],

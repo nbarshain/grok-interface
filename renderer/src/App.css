@@ -2569,7 +2569,7 @@ body {
 }
 
 .markdown-drawer-title {
-  flex: 1 1 120px;
+  flex: 1 1 80px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2634,6 +2634,13 @@ body {
 
 .markdown-drawer-notice {
   margin: 8px 12px 0;
+}
+
+.markdown-drawer-html {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
 }
 
 .markdown-drawer-body {

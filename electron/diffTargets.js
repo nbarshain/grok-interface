@@ -6,7 +6,7 @@ const PATTERNS = [
   ['ticket', /^ticket-([A-Za-z0-9-]+)-proposed-rewrite\.md$/],
   ['pr', /^pr-([A-Za-z0-9-]+)-body-proposed\.md$/],
   ['new', /^ticket-([A-Za-z0-9-]+)-new\.md$/],
-  ['plan', /^feature-plans\/([A-Za-z0-9][A-Za-z0-9._-]*)\.md$/],
+  ['plan', /^feature-plans\/([A-Za-z0-9][A-Za-z0-9._-]*\.(?:md|html))$/],
 ];
 
 /** openDiff result codes; keep in sync with renderer/src/data/diffFiles.ts. Only OK means Cursor opened. */
@@ -48,7 +48,7 @@ function diffTarget(fileName, home) {
     }
     if (kind === 'plan') {
       const dir = path.join(root, 'feature-plans');
-      const proposed = path.resolve(dir, `${name}.md`);
+      const proposed = path.resolve(dir, name);
       return path.dirname(proposed) === dir ? { kind, current: null, proposed } : null;
     }
     return { kind, current: null, proposed: path.join(root, 'tickets', 'proposed-versions', `ticket-${name}-new.md`) };

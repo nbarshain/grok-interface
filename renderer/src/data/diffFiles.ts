@@ -2,13 +2,13 @@ export type DiffFileKind = 'ticket' | 'pr' | 'new' | 'plan';
 
 /**
  * Keep in sync with electron/diffTargets.js, which re-validates every name before opening it. Feature plans are keyed
- * `feature-plans/<name>.md` (any name without a folder); the others are bare names.
+ * `feature-plans/<name>.md` or `.html` (any name without a folder); the others are bare names.
  */
 const PATTERNS: [DiffFileKind, RegExp][] = [
   ['ticket', /^ticket-([A-Za-z0-9-]+)-proposed-rewrite\.md$/],
   ['pr', /^pr-([A-Za-z0-9-]+)-body-proposed\.md$/],
   ['new', /^ticket-([A-Za-z0-9-]+)-new\.md$/],
-  ['plan', /^feature-plans\/([A-Za-z0-9][A-Za-z0-9._-]*)\.md$/],
+  ['plan', /^feature-plans\/([A-Za-z0-9][A-Za-z0-9._-]*\.(?:md|html))$/],
 ];
 
 /** Strict whole-string match of a file key (no other folders); the suffixes are mutually exclusive, so the full suffix decides the kind. */
@@ -20,8 +20,8 @@ export function parseDiffFile(fileName: string): { kind: DiffFileKind; name: str
   return null;
 }
 
-/** Any .md name, not inside a longer name and not running on into a longer one or an extension ("x.md.bak", "x.mdx"). */
-const CANDIDATE = /(?<![A-Za-z0-9_.-])[A-Za-z0-9][A-Za-z0-9._-]*\.md(?![A-Za-z0-9_-]|\.[A-Za-z0-9])/g;
+/** Any .md or .html name, not inside a longer name and not running on into a longer one or an extension ("x.md.bak", "x.mdx"). */
+const CANDIDATE = /(?<![A-Za-z0-9_.-])[A-Za-z0-9][A-Za-z0-9._-]*\.(?:md|html)(?![A-Za-z0-9_-]|\.[A-Za-z0-9])/g;
 export const PLANS_DIR = '~/rows/grok/feature-plans/';
 
 /** openDiff result codes; keep in sync with electron/diffTargets.js. Only OK means Cursor opened. */
@@ -67,7 +67,7 @@ export function fallbackMessage(fileName: string, result: OpenDiffResult): strin
 export function proposedPath(fileName: string): string | null {
   const parsed = parseDiffFile(fileName);
   if (!parsed) return null;
-  if (parsed.kind === 'plan') return `${PLANS_DIR}${parsed.name}.md`;
+  if (parsed.kind === 'plan') return `${PLANS_DIR}${parsed.name}`;
   return `~/rows/grok/${parsed.kind === 'pr' ? 'pr-descriptions' : 'tickets'}/proposed-versions/${fileName}`;
 }
 
@@ -106,7 +106,7 @@ export type TextPart = string | { fileName: string; text: string; ifExists?: tru
 
 /**
  * Splits text into plain strings and file links. Ticket and PR names link anywhere, after a folder too. A feature
- * plan links as `~/rows/grok/feature-plans/<name>.md`, or as a bare `<name>.md` (no folder before it) only when
+ * plan links as `~/rows/grok/feature-plans/<name>.md` (or .html), or as a bare name (no folder before it) only when
  * that file exists; ticket/PR names always mean their own kind.
  */
 export function splitDiffFiles(text: string): TextPart[] {

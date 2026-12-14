@@ -48,6 +48,7 @@ import {
   saveDrawerWidth,
   saveStatus,
   withFinalNewline,
+  isHtmlFile,
   type MarkdownDoc,
   type DrawerView,
   type SaverState,
@@ -63,6 +64,7 @@ import { useStableCallback } from '../useStableCallback';
 import { dragResize } from '../dragResize';
 import { backupFetchMessage, diffRef } from '../data/diffFiles';
 import { BACKUP_WAIT_MS, backupWaits } from '../data/fileWaits';
+import { htmlPlanSrcdoc, SCROLL_MESSAGE } from '../data/htmlPlan';
 
 // Monaco is large; load it only when Noah opens a diff.
 const DiffView = lazy(() => import('./DiffView'));
@@ -114,6 +116,7 @@ interface MarkdownDrawerProps {
 
 export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: MarkdownDrawerProps) {
   const { fileName, threadId } = doc;
+  const html = isHtmlFile(fileName);
   const [state, setState] = useState<SaverState>({ dirty: false, saving: false, failed: false });
   const [plain, setPlain] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -331,7 +334,7 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
       ref={drawerRef}
       className={`markdown-drawer${resizing ? ' resizing' : ''}`}
       style={{ width: widths[view] }}
-      aria-label={`Markdown file ${fileName}`}
+      aria-label={`${html ? 'HTML' : 'Markdown'} file ${fileName}`}
     >
       {colorCss && <style>{colorCss}</style>}
       <div className="markdown-drawer-resize" onPointerDown={startResize} title="Drag to resize" />
@@ -344,10 +347,14 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
         <span className="markdown-drawer-title" title={fileName}>
           {fileName.split('/').pop()}
         </span>
-        <span className={`markdown-drawer-status ${status}`} role="status">
-          {SAVE_STATUS_LABELS[status]}
-        </span>
-        <DrawerAppearance theme={theme} onChange={changeTheme} />
+        {html ? (
+          <span className="markdown-drawer-status">Read-only HTML</span>
+        ) : (
+          <span className={`markdown-drawer-status ${status}`} role="status">
+            {SAVE_STATUS_LABELS[status]}
+          </span>
+        )}
+        {!html && <DrawerAppearance theme={theme} onChange={changeTheme} />}
         {diff ? (
           <button type="button" className="markdown-drawer-cursor" onClick={() => void showFile()}>
             Back to file
@@ -399,7 +406,9 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
             onClose={closeFind}
           />
         )}
-        {diff ? (
+        {html ? (
+          <HtmlView text={saver.text()} />
+        ) : diff ? (
           <Suspense fallback={<div className="markdown-drawer-loading">Loading diff…</div>}>
             <DiffView key={fileView} original={diff.original} modified={diff.modified} theme={theme} onChange={saver.edit} />
           </Suspense>
@@ -413,6 +422,22 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
       </div>
     </aside>
   );
+}
+
+/** Read-only and sandboxed: its scripts run, but with no same-origin access, popups, forms, top navigation or network. */
+function HtmlView({ text }: { text: string }) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const scrollY = useRef(0);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source === frameRef.current?.contentWindow && e.data?.type === SCROLL_MESSAGE && typeof e.data.y === 'number') scrollY.current = e.data.y;
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+  // A reload (the file changed on disk) reopens at the last reported scroll position.
+  const srcDoc = useMemo(() => htmlPlanSrcdoc(text, scrollY.current), [text]);
+  return <iframe ref={frameRef} className="markdown-drawer-html" title="HTML feature plan" sandbox="allow-scripts" srcDoc={srcDoc} />;
 }
 
 function PlainEditor({ text, onChange }: { text: string; onChange: (text: string) => void }) {

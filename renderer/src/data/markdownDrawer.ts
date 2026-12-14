@@ -25,9 +25,12 @@ export interface MarkdownDoc {
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';
 
-export function isMarkdownFile(fileName: string): boolean {
-  return /\.md$/i.test(fileName);
+/** Files the drawer shows: Markdown (editable) and HTML feature plans (read-only). */
+export function isDrawerFile(fileName: string): boolean {
+  return /\.(md|html)$/i.test(fileName);
 }
+
+export const isHtmlFile = (fileName: string) => /\.html$/i.test(fileName);
 
 export function clampDrawerWidth(width: number, windowWidth: number): number {
   const max = Math.max(DRAWER_MIN_WIDTH, windowWidth - MIN_REST_WIDTH);
