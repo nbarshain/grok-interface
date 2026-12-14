@@ -62,12 +62,16 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
     if (detailToggleRequest) toggleDetail();
   }, [detailToggleRequest]);
 
-  // Selecting never expands a collapsed Detail: Noah folds it to work across several items in the chat.
   const select = (id: string) => setSelectedId(id);
+  // Clicking an item (or opening one from elsewhere) brings a collapsed Detail back to show it; arrow keys don't.
+  const open = (id: string) => {
+    setSelectedId(id);
+    if (collapsed) toggleDetail();
+  };
 
   useEffect(() => {
     if (!reveal) return;
-    setSelectedId(reveal.id);
+    open(reveal.id);
     requestAnimationFrame(() => find(rowSelector(reveal.id))?.scrollIntoView({ block: 'center' }));
     focusRow(reveal.id);
   }, [reveal]);
@@ -121,7 +125,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
   );
   const noun = followups ? 'follow-up' : 'to-do';
 
-  const sectionProps = { actions, selectedId, onSelect: select, onOpen: select };
+  const sectionProps = { actions, selectedId, onSelect: select, onOpen: open };
 
   return (
     <div className="todos-view" ref={viewRef}>
@@ -189,7 +193,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
       {collapsed ? (
         <button type="button" className="todo-detail-strip" title={`Show Detail (⌘⇧D)${selected ? `: ${selected.title}` : ''}`} aria-label="Show Detail" onClick={toggleDetail}>
           {chevron('M3.5 1.5 7 5l-3.5 3.5')}
-          {selected && <span className="todo-detail-strip-title">{selected.title}</span>}
+          <span className="todo-detail-strip-label">Details</span>
         </button>
       ) : (
         <>

@@ -195,9 +195,9 @@ body {
   color: var(--text-primary);
 }
 
-/* Collapsed Detail: the drawer's close strip, with the selected item's title running down it. */
+/* Collapsed Detail: the drawer's close strip with a "Details" label; the selected item's title is in the tooltip. */
 .todo-detail-strip {
-  flex: 0 0 22px;
+  flex: 0 0 26px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -207,9 +207,8 @@ body {
   border: none;
   border-right: 1px solid var(--border);
   background: var(--bg-primary);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font: inherit;
-  font-size: 11px;
   cursor: pointer;
 }
 
@@ -224,12 +223,12 @@ body {
   outline-offset: -2px;
 }
 
-.todo-detail-strip-title {
-  min-height: 0;
-  overflow: hidden;
+.todo-detail-strip-label {
+  flex-shrink: 0;
   writing-mode: vertical-rl;
   white-space: nowrap;
-  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .todo-pane-empty {
