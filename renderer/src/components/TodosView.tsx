@@ -38,12 +38,16 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
   const find = <T extends Element>(selector: string) => viewRef.current?.querySelector<T>(selector) ?? null;
   const rowSelector = (id: string) => `.todos-list .todo-row[data-todo-id="${CSS.escape(id)}"]`;
   const focusRow = (id: string) => requestAnimationFrame(() => find<HTMLElement>(rowSelector(id))?.focus());
-  const focusChat = () => requestAnimationFrame(() => find<HTMLElement>('.todo-pane-chat .composer textarea')?.focus());
+  // Counts requests to focus the chat composer; the effect runs once the pane showing it has rendered.
+  const [chatFocus, setChatFocus] = useState(0);
+  useEffect(() => {
+    if (chatFocus) find<HTMLElement>('.todo-pane-chat .composer textarea')?.focus();
+  }, [chatFocus]);
 
   const choosePane = (next: TodoPane) => {
     setPane(next);
     saveTodoPane(next);
-    if (next === 'chat') focusChat();
+    if (next === 'chat') setChatFocus((n) => n + 1);
   };
   const select = (id: string) => {
     setSelectedId(id);
@@ -168,7 +172,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
       <div className="todo-pane">
         <div className="todo-pane-toggle" role="tablist" aria-label={followups ? 'Follow-up pane' : 'To-do pane'}>
           {(['detail', 'chat'] as const).map((p) => (
-            <button key={p} type="button" role="tab" aria-selected={pane === p} className={pane === p ? 'active' : ''} title={p === 'chat' ? (followups ? 'Follow-up chat' : 'To-do chat (⌘⇧C)') : undefined} onClick={() => choosePane(p)}>
+            <button key={p} type="button" role="tab" aria-selected={pane === p} className={pane === p ? 'active' : ''} title={p === 'chat' ? (followups ? 'Follow-up chat (⌘⇧C)' : 'To-do chat (⌘⇧C)') : undefined} onClick={() => choosePane(p)}>
               {p === 'detail' ? 'Detail' : 'Chat'}
             </button>
           ))}

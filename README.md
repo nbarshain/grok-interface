@@ -144,7 +144,7 @@ The Follow-ups tab (third on the rail, Cmd+3) lists what Noah wants to raise nex
 - Check one off and it moves to Done (shared by everyone, most recently done first); uncheck it there to reopen. Drop in Detail deletes it with Undo.
 - Drag a row onto another person to move it to them, or change the person in Detail ("With").
 - The two boxes at the top add one by hand: a person (suggesting people already listed) and the follow-up, added on Enter.
-- Chat is a Chief of Staff chat about follow-ups, like the to-do chat: one persistent thread (`followup-chat`) that never shows in Chats; what you send carries `"topic": "followup-chat"`.
+- Chat is the to-do chat's twin for follow-ups, in the same place and the same component: one persistent thread (`followup-chat`) that never shows in Chats, its search, the badge or the Not addressed list, where Noah tells Chief of Staff to add, change or explain follow-ups. What you send carries `"topic": "followup-chat"`. Cmd+Shift+C (Ctrl+Shift+C) opens it while you're on the Follow-ups tab (anywhere else it opens the to-do chat).
 - Chief of Staff adds and updates them through the inbox (see [Adding follow-ups](#adding-follow-ups-inbox)). The logic is in `renderer/src/data/followups.ts`; a follow-up is a to-do with a `person`, kept in `followups.json`.
 
 ## Markdown drawer
@@ -214,7 +214,20 @@ A send never disappears: the composer clears only once the message is in the thr
 
 If Noah's earlier messages in the thread were sent and the bot hasn't replied since, the POST adds `"continues": { "message_ids": ["m…"], "text": "the earlier text(s), blank-line separated" }`, so the bot can treat it as a follow-up; `message` still reads on its own. Any bot reply in the thread ends that. The main process logs `send: thread t1 (…), 2 message(s), continues -> HTTP 200`.
 
-Messages from the Follow-ups tab's chat look the same with `"thread_id": "followup-chat"`, `"thread_title": "Follow-up chat"` and `"topic": "followup-chat"`; reply with that `thread_id`, and add or update follow-ups with inbox follow-up files (see [Adding follow-ups](#adding-follow-ups-inbox)).
+Messages from the Follow-ups tab's chat look the same with `"thread_id": "followup-chat"`, `"thread_title": "Follow-up chat"` and `"topic": "followup-chat"`: Noah wants Chief of Staff to add, change or explain follow-ups. Like the to-do chat, `context.recent` holds only that chat's last 10 messages; the follow-up list itself isn't sent (Chief of Staff has it from the daily backup and the inbox files it wrote). Reply with that `thread_id`, and add or update follow-ups with inbox follow-up files (see [Adding follow-ups](#adding-follow-ups-inbox)). Example (fake values):
+
+```json
+{
+  "thread_id": "followup-chat",
+  "message": "Fake: add a follow-up for Alex Example about the sample budget review",
+  "message_ids": ["m1797280459452"],
+  "context": {
+    "thread_title": "Follow-up chat",
+    "recent": [{ "role": "assistant", "text": "Fake: added \"Fake: review the sample budget with Alex\"." }]
+  },
+  "topic": "followup-chat"
+}
+```
 
 Messages from the To-dos tab's chat have `"thread_id": "todo-chat"`, `"thread_title": "To-do chat"` and a top-level `"topic": "todo-chat"`: Noah is adding or refining to-dos. Add new to-dos with inbox to-do files (see [Adding to-dos](#adding-to-dos-inbox)) and reply with `"thread_id": "todo-chat"`; those replies show only in the To-dos tab's chat and never create a thread in Chats (`title` and `rename` are ignored for it). The main process logs these sends as `send: thread todo-chat (topic todo-chat) -> HTTP 200`.
 

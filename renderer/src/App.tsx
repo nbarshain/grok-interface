@@ -304,6 +304,8 @@ export function App() {
   };
 
   const [tab, setTab] = useState<TabId>(loadTab);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
   const [todos, baseTodoActions] = useTodos();
   const [followups, baseFollowupActions] = useTodos('followups');
   const [toast, setToast] = useState<{ text: string; seq: number; undo?: () => void } | null>(null);
@@ -388,7 +390,8 @@ export function App() {
       if (shortcut === 'new-thread') handleNewThread();
       else if (shortcut === 'paste-new-thread') void handlePasteNewThread();
       else if (shortcut === 'message-to-todo') addTodoFromActiveMessage();
-      else if (shortcut === 'todo-chat') openTodoChat();
+      // On the Follow-ups tab it opens that tab's chat instead.
+      else if (shortcut === 'todo-chat') (tabRef.current === 'followups' ? openFollowupChat : openTodoChat)();
       else void openLastFile();
     };
     window.addEventListener('keydown', onKey, true);
@@ -761,7 +764,7 @@ export function App() {
         todos={followups}
         actions={followupActions}
         reveal={null}
-        chat={paneChatView(FOLLOWUP_CHAT_THREAD, followupChatMessages, handleSendFollowupChat, followupChat, 'Ask Chief of Staff about your follow-ups')}
+        chat={paneChatView(FOLLOWUP_CHAT_THREAD, followupChatMessages, handleSendFollowupChat, followupChat, 'Ask Chief of Staff to add, change or explain follow-ups')}
         chatRequest={followupChat.seq}
         onOpenThread={openThreadLink}
       />
