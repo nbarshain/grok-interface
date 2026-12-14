@@ -71,8 +71,9 @@ LOG_DIR="\$HOME/Library/Logs/Grok Interface"
 ELECTRON_APP="\$REPO/electron/node_modules/electron/dist/Electron.app"
 
 # Already running (started here or from a terminal): bring it forward instead of starting a second dev server.
-if lsof -nP -iTCP:5173 -sTCP:LISTEN >/dev/null 2>&1; then
-  if pgrep -f "\$ELECTRON_APP/Contents/MacOS/" >/dev/null 2>&1; then open -a "\$ELECTRON_APP" || true; fi
+# Only our Electron counts; something else listening on 5173 (e.g. a Docker container on *:5173) doesn't.
+if pgrep -f "\$ELECTRON_APP/Contents/MacOS/" >/dev/null 2>&1; then
+  open -a "\$ELECTRON_APP" || true
   exit 0
 fi
 
