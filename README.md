@@ -52,13 +52,13 @@ Start the app (starts Vite dev server + Electron):
 npm run dev
 ```
 
-The Vite dev server will start on port 5317, then Electron will launch once the server is ready. The port is set in one place, `dev-port.js`, and is deliberately not Vite's default 5173, which other dev servers and Docker containers often hold. `RENDERER_PORT=5400 npm run dev` uses another port for one run.
+The Vite dev server will start on port 5173, then Electron will launch once the server is ready.
 
-**Troubleshooting:** If you see "Port 5317 is already in use", another process is holding that port (Vite won't pick a different one). Find and stop it:
+**Troubleshooting:** If you see "Port 5173 is already in use", another process is holding that port. Find and stop it:
 
 ```bash
-lsof -nP -iTCP:5317 -sTCP:LISTEN
-# Stop the process using that port, then try npm run dev again
+lsof -i :5173
+# Kill the process using that port, then try npm run dev again
 ```
 
 Or run just the renderer in a browser (sample data in memory, no saving, sending or inbox):
@@ -67,12 +67,12 @@ Or run just the renderer in a browser (sample data in memory, no saving, sending
 npm run dev:renderer
 ```
 
-Then open http://127.0.0.1:5317
+Then open http://127.0.0.1:5173
 
 ### macOS conveniences
 
 - **Menu bar name.** When run from source, macOS takes the app name from Electron's own `Info.plist`, so the menu bar shows "Electron". `scripts/rename-electron.js` renames it to "Grok Interface" (and re-signs the bundle). It runs automatically after `npm ci --prefix electron` and `npm run setup`, is safe to rerun (`node scripts/rename-electron.js`), and does nothing on other systems. If the menu still says "Electron", quit the app and start it again.
-- **Spotlight launcher.** `npm run install-launcher` creates `Grok Interface.app` in `/Applications` (or `~/Applications` if that isn't writable). Type "Grok Interface" in Spotlight to start `npm run dev` in this repo in the background; the output goes to `~/Library/Logs/Grok Interface/dev.log`, and quitting the app stops the dev server. If the app is already running (from the launcher or a terminal), launching again only brings the window forward. If another process holds the dev server's port, the launcher doesn't start anything: it shows an alert naming the port and writes the line, with the `lsof` output, to `dev.log`. The repo path and your `PATH` are recorded at install time, so rerun `npm run install-launcher` after moving the repo or changing Node versions.
+- **Spotlight launcher.** `npm run install-launcher` creates `Grok Interface.app` in `/Applications` (or `~/Applications` if that isn't writable). Type "Grok Interface" in Spotlight to start `npm run dev` in this repo in the background; the output goes to `~/Library/Logs/Grok Interface/dev.log`, and quitting the app stops the dev server. If the dev server is already running, launching again only brings the window forward. The repo path and your `PATH` are recorded at install time, so rerun `npm run install-launcher` after moving the repo or changing Node versions.
 
 ## Development
 
