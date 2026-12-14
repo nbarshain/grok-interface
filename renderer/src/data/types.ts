@@ -38,7 +38,8 @@ export interface Message {
   /** Decision allows several options, sent together with one Send. */
   multi?: boolean;
   from?: string;
-  delivery?: 'sending' | 'sent' | 'failed';
+  /** held: waiting out the send hold (data/sendHold.ts); kept across restarts and sent on the next launch. */
+  delivery?: 'held' | 'sending' | 'sent' | 'failed';
   botStatus?: BotStatus;
   /** From inbox needs_reply: true; the bot is asking Noah something. */
   needsReply?: boolean;
@@ -93,6 +94,10 @@ export interface BotPayload {
   message: string;
   context: { thread_title: string; recent: { role: 'user' | 'assistant'; text: string }[] };
   reply_to?: ReplyRef;
+  /** Every message in this POST, oldest first; `message` joins their texts. */
+  message_ids?: string[];
+  /** Earlier messages in the thread the bot hasn't replied to yet; this POST follows on from them. */
+  continues?: { message_ids: string[]; text: string };
   /** "todo-chat" on messages from the To-dos tab's chat. */
   topic?: typeof TODO_CHAT_TOPIC;
   /** Quick-win feedback (data/todoPane.ts quickFeedbackPayload). */

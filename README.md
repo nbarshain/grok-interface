@@ -191,6 +191,10 @@ When you send a message, the main process POSTs to `webhookUrl` with `Authorizat
 
 `recent` holds up to the last 10 earlier messages in the thread. `role` is `user` for your messages and `assistant` for bot messages.
 
+Sends are held for 5 seconds so back-to-back messages that mean one request reach the bot together. The bubble shows right away with "Sending… · Send now"; each keystroke in that thread's composer restarts its 5 seconds (each thread has its own), and everything sent in the window goes as one POST: `message` joins the texts in order with a blank line between, and `"message_ids": ["m…", "m…"]` lists every message in it, oldest first (one id for a single message). Decision answers are held the same way; quick-win feedback, sync and backup POSTs aren't. Held messages are saved with `delivery: "held"`, so a quit or reload sends them on the next launch. "Send now" skips the wait; Retry on a failed message resends everything unsent in that thread together.
+
+If Noah's earlier messages in the thread were sent and the bot hasn't replied since, the POST adds `"continues": { "message_ids": ["m…"], "text": "the earlier text(s), blank-line separated" }`, so the bot can treat it as a follow-up; `message` still reads on its own. Any bot reply in the thread ends that. The main process logs `send: thread t1 (…), 2 message(s), continues -> HTTP 200`.
+
 Messages from the To-dos tab's chat have `"thread_id": "todo-chat"`, `"thread_title": "To-do chat"` and a top-level `"topic": "todo-chat"`: Noah is adding or refining to-dos. Add new to-dos with inbox to-do files (see [Adding to-dos](#adding-to-dos-inbox)) and reply with `"thread_id": "todo-chat"`; those replies show only in the To-dos tab's chat and never create a thread in Chats (`title` and `rename` are ignored for it). The main process logs these sends as `send: thread todo-chat (topic todo-chat) -> HTTP 200`.
 
 Answering "Took more than 10 min?" on a quick win sends this on the same webhook, with no chat bubble and no reply expected (it doesn't arm the missed-reply sync):

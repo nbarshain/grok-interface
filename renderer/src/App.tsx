@@ -9,17 +9,18 @@ import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
 import { todoFromMessage } from './data/todos';
 import { quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
+import { batchPayload, SEND_HOLD_MS } from './data/sendHold';
 import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
 import { useTodos } from './useTodos';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
-import type { AppState, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
+import type { AppState, BotPayload, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { isThreadUnread, keepLocalUnread, readReplies, setThreadUnread } from './data/unread';
-import { outboundMessage, replyRef } from './data/reply';
-import { forkThread, needsForkContext, withForkContext } from './data/fork';
+import { replyRef } from './data/reply';
+import { forkThread } from './data/fork';
 import { formatAnswers, withAnswers, type KeyedAnswer } from './data/questionItems';
 import { draftDiscardText, draftEditBlock, draftSendText, parseDrafts, unsharedDraftEdits, withDraftAction, withDraftEdit, type DraftAction } from './data/messageDrafts';
 import { OPEN_RESULT } from './data/diffFiles';
@@ -28,7 +29,6 @@ import { fileExistence } from './useFileExists';
 import { useStableCallback } from './useStableCallback';
 import './App.css';
 
-const RECENT_CONTEXT = 10;
 const noop = () => {};
 /** Never in state.threads, so it never shows in Chats. */
 const TODO_CHAT_THREAD: Thread = { id: TODO_CHAT_ID, title: 'To-do chat', createdAt: 0, named: true };
@@ -66,6 +66,8 @@ export function App() {
   const [draftThreads, setDraftThreads] = useState(() => new Set(Object.keys(draftsRef.current).filter((id) => draftsRef.current[id].trim())));
 
   const setDraft = useStableCallback((threadId: string, text: string) => {
+    // Typing in a thread with a held send restarts its hold.
+    if (holdTimers.current.has(threadId)) hold(threadId);
     draftsRef.current = withDraft(draftsRef.current, threadId, text);
     saveDrafts(draftsRef.current);
     const has = !!text.trim();
@@ -135,34 +137,42 @@ export function App() {
     }
   }, [loaded, totalDecisions]);
 
-  const setDelivery = (messageId: string, delivery: Message['delivery']) => {
+  const setDelivery = (ids: Set<string>, delivery: Message['delivery']) => {
     setState((prev) => ({
       ...prev,
-      messages: prev.messages.map((m) => (m.id === messageId ? { ...m, delivery } : m)),
+      messages: prev.messages.map((m) => (ids.has(m.id) ? { ...m, delivery } : m)),
     }));
   };
 
-  const deliver = async (message: Message) => {
-    if (!window.grok?.sendToBot) return;
-    setDelivery(message.id, 'sending');
-    const thread = message.threadId === TODO_CHAT_ID ? TODO_CHAT_THREAD : state.threads.find((t) => t.id === message.threadId);
-    const recent = getThreadMessages(state, message.threadId)
-      .filter((m) => m.id !== message.id && m.createdAt <= message.createdAt)
-      .slice(-RECENT_CONTEXT)
-      .map((m) => ({ role: m.author === 'me' ? ('user' as const) : ('assistant' as const), text: m.text }));
-    const result = await window.grok
-      .sendToBot({
-        thread_id: message.threadId,
-        message: needsForkContext(thread, state.messages, message.id)
-          ? withForkContext(outboundMessage(message.text, message.replyTo), thread!.forkedFrom!)
-          : outboundMessage(message.text, message.replyTo),
-        context: { thread_title: thread?.title ?? '', recent },
-        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
-        ...(message.threadId === TODO_CHAT_ID ? { topic: TODO_CHAT_TOPIC } : {}),
-      })
-      .catch(() => ({ ok: false }));
-    setDelivery(message.id, result.ok ? 'sent' : 'failed');
+  // Timers read the latest state, not the render they were set in.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const holdTimers = useRef(new Map<string, number>());
+  /** (Re)starts the thread's send hold; when it runs out, its held messages go as one POST. */
+  const hold = (threadId: string, ms = SEND_HOLD_MS) => {
+    window.clearTimeout(holdTimers.current.get(threadId));
+    holdTimers.current.set(threadId, window.setTimeout(() => void flush(threadId), ms));
   };
+  const flush = async (threadId: string) => {
+    holdTimers.current.delete(threadId);
+    const current = stateRef.current;
+    const threadMessages = getThreadMessages(current, threadId);
+    const batch = threadMessages.filter((m) => m.author === 'me' && m.delivery === 'held');
+    if (!batch.length || !window.grok?.sendToBot) return;
+    const ids = new Set(batch.map((m) => m.id));
+    setDelivery(ids, 'sending');
+    const thread = threadId === TODO_CHAT_ID ? TODO_CHAT_THREAD : current.threads.find((t) => t.id === threadId);
+    const base = batchPayload(thread, threadMessages, batch);
+    const payload: BotPayload = threadId === TODO_CHAT_ID ? { ...base, topic: TODO_CHAT_TOPIC } : base;
+    const result = await window.grok.sendToBot(payload).catch(() => ({ ok: false }));
+    setDelivery(ids, result.ok ? 'sent' : 'failed');
+  };
+
+  // Held when the app quit or reloaded: send now.
+  useEffect(() => {
+    if (!loaded) return;
+    new Set(state.messages.filter((m) => m.delivery === 'held').map((m) => m.threadId)).forEach((threadId) => hold(threadId, 0));
+  }, [loaded]);
 
   const handleSelectThread = (threadId: string) => {
     setState((prev) => ({ ...setThreadUnread(prev, threadId, false), selectedThreadId: threadId }));
@@ -312,6 +322,7 @@ export function App() {
       text,
       createdAt: Date.now(),
       status: { type: 'chat' },
+      delivery: 'held',
       ...(replyTo ? { replyTo } : {}),
       ...(answersFor ? { answersFor } : {}),
     };
@@ -335,7 +346,7 @@ export function App() {
         newMessage,
       ],
     }));
-    void deliver(newMessage);
+    hold(threadId);
   };
 
   const sendIn = (threadId: string, text: string, replyTo?: ReplyRef) => {
@@ -410,18 +421,25 @@ export function App() {
       createdAt: Date.now(),
       status: { type: 'chat' },
       replyTo: replyRef(decision),
+      delivery: 'held',
     };
 
     setState((prev) => ({
       ...prev,
       messages: [...prev.messages, responseMessage],
     }));
-    void deliver(responseMessage);
+    hold(decision.threadId);
   });
 
+  // "Send now" on a held message, or Retry on a failed one: everything unsent in that thread goes out together, now.
   const handleRetry = useStableCallback((messageId: string) => {
     const message = state.messages.find((m) => m.id === messageId);
-    if (message) void deliver(message);
+    if (!message) return;
+    setState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) => (m.threadId === message.threadId && m.delivery === 'failed' ? { ...m, delivery: 'held' as const } : m)),
+    }));
+    hold(message.threadId, 0);
   });
 
   const handleSetNotAddressed = useStableCallback((messageId: string, flagged: boolean) => {
@@ -493,7 +511,7 @@ export function App() {
       (latest, m) => (latest === undefined || m.createdAt >= latest.createdAt ? m : latest),
       undefined,
     );
-    if (last?.author === 'me') return last.delivery === 'sending' || last.delivery === 'sent' ? 'waiting' : undefined;
+    if (last?.author === 'me') return last.delivery === 'held' || last.delivery === 'sending' || last.delivery === 'sent' ? 'waiting' : undefined;
     return last?.botStatus;
   };
   const lastMessageAt = (threadId: string) =>

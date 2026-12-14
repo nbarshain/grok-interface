@@ -1,0 +1,39 @@
+import { needsForkContext, withForkContext } from './fork.ts';
+import { outboundMessage } from './reply.ts';
+import type { BotPayload, Message, Thread } from './types';
+
+/** A send waits this long, restarted by each keystroke in that thread's composer, so back-to-back messages go as one. */
+export const SEND_HOLD_MS = 5000;
+const RECENT_CONTEXT = 10;
+
+/** Noah's messages in the thread that went to the bot since its last reply, other than the ones going out now. */
+export function unansweredMessages(threadMessages: Message[], exclude: ReadonlySet<string>): Message[] {
+  const lastReply = Math.max(-Infinity, ...threadMessages.filter((m) => m.author !== 'me').map((m) => m.createdAt));
+  return threadMessages.filter(
+    (m) => m.author === 'me' && (m.delivery === 'sending' || m.delivery === 'sent') && m.createdAt > lastReply && !exclude.has(m.id),
+  );
+}
+
+/**
+ * One POST for the held messages of a thread (oldest first): their texts joined by a blank line, every id in
+ * message_ids, and `continues` with the earlier messages the bot hasn't answered yet.
+ */
+export function batchPayload(thread: Thread | undefined, threadMessages: Message[], batch: Message[]): BotPayload {
+  const ids = new Set(batch.map((m) => m.id));
+  const first = batch[0];
+  const text = batch.map((m) => outboundMessage(m.text, m.replyTo)).join('\n\n');
+  const recent = threadMessages
+    .filter((m) => !ids.has(m.id) && m.createdAt <= first.createdAt)
+    .slice(-RECENT_CONTEXT)
+    .map((m) => ({ role: m.author === 'me' ? ('user' as const) : ('assistant' as const), text: m.text }));
+  const replyTo = batch.find((m) => m.replyTo)?.replyTo;
+  const earlier = unansweredMessages(threadMessages, ids);
+  return {
+    thread_id: first.threadId,
+    message: needsForkContext(thread, threadMessages, first.id) ? withForkContext(text, thread!.forkedFrom!) : text,
+    message_ids: batch.map((m) => m.id),
+    context: { thread_title: thread?.title ?? '', recent },
+    ...(replyTo ? { reply_to: replyTo } : {}),
+    ...(earlier.length ? { continues: { message_ids: earlier.map((m) => m.id), text: earlier.map((m) => m.text).join('\n\n') } } : {}),
+  };
+}

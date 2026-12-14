@@ -595,6 +595,14 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
         />
       ))}
       {isBot && !isDecision && showQuestions && <QuestionCard message={message} onSend={onAnswerQuestions} />}
+      {message.delivery === 'held' && (
+        <div className="delivery">
+          Sending… ·{' '}
+          <button className="retry-btn" title="Skip the 5-second wait" onClick={() => onRetry(message.id)}>
+            Send now
+          </button>
+        </div>
+      )}
       {message.delivery === 'sending' && <div className="delivery">Sending…</div>}
       {showDelivered && <div className="delivery">Delivered</div>}
       {message.delivery === 'failed' && (
