@@ -55,6 +55,7 @@ import { FindBar } from './FindBar';
 import { isFindShortcut, type FindOptions } from '../data/findText';
 import { openInCursor, safeUrl, type DiffFallback } from './MessageText';
 import { useStableCallback } from '../useStableCallback';
+import { dragResize } from '../dragResize';
 import { backupFetchMessage, diffRef } from '../data/diffFiles';
 import { BACKUP_WAIT_MS, backupWaits } from '../data/fileWaits';
 
@@ -197,25 +198,19 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
   }, []);
 
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const handle = e.currentTarget;
-    handle.setPointerCapture(e.pointerId);
     const resized = view;
-    const right = handle.parentElement!.getBoundingClientRect().right;
-    let next = widths[resized];
+    const right = e.currentTarget.parentElement!.getBoundingClientRect().right;
     setResizing(true);
-    const move = (ev: PointerEvent) => {
-      next = clampDrawerWidth(right - ev.clientX, window.innerWidth);
-      setWidths((w) => ({ ...w, [resized]: next }));
-    };
-    const up = () => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', up);
-      setResizing(false);
-      saveDrawerWidth(resized, next);
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', up);
+    dragResize(
+      e,
+      widths[resized],
+      (x) => clampDrawerWidth(right - x, window.innerWidth),
+      (next) => setWidths((w) => ({ ...w, [resized]: next })),
+      (next) => {
+        setResizing(false);
+        saveDrawerWidth(resized, next);
+      },
+    );
   };
 
   // Each switch saves first, so the diff starts from the file exactly as on disk and neither view drops unsaved edits.
