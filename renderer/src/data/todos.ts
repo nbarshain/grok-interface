@@ -24,6 +24,10 @@ export interface Todo {
   /** A short reason line. */
   why?: string;
   links?: TodoLink[];
+  /** A quick win: while open (or done and not yet asked about) it shows only in Quick Wins. */
+  quick?: boolean;
+  /** Asked when a quick win is checked off; null if he skipped the question, absent until asked. */
+  took_over_10?: boolean | null;
 }
 
 export const isPriority = (v: unknown): v is Priority => typeof v === 'string' && (PRIORITIES as readonly string[]).includes(v);
@@ -58,10 +62,13 @@ const time = (iso: string | null | undefined) => {
 /** Oldest first by created_at; an unreadable date goes last; ties keep the list's order. */
 const byAge = (a: Todo, b: Todo) => time(a.created_at) - time(b.created_at) || 0;
 
-/** Open to-dos in each priority section, then done ones, each oldest first. */
-export function groupTodos(todos: readonly Todo[]): Record<Priority, Todo[]> & { done: Todo[] } {
-  const groups = { unsorted: [], urgent: [], medium: [], later: [], done: [] } as Record<Priority, Todo[]> & { done: Todo[] };
-  for (const t of [...todos].sort(byAge)) groups[t.done_at ? 'done' : t.priority].push(t);
+/** A done quick win stays in Quick Wins until "Took more than 10 min?" is answered or skipped. */
+export const needsQuickAnswer = (t: Pick<Todo, 'quick' | 'done_at' | 'took_over_10'>) => !!t.quick && !!t.done_at && t.took_over_10 === undefined;
+
+/** Quick wins, open to-dos in each priority section, then done ones, each oldest first. */
+export function groupTodos(todos: readonly Todo[]): Record<Priority | 'quick' | 'done', Todo[]> {
+  const groups: Record<Priority | 'quick' | 'done', Todo[]> = { quick: [], unsorted: [], urgent: [], medium: [], later: [], done: [] };
+  for (const t of [...todos].sort(byAge)) groups[(t.quick && !t.done_at) || needsQuickAnswer(t) ? 'quick' : t.done_at ? 'done' : t.priority].push(t);
   return groups;
 }
 

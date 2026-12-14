@@ -8,12 +8,14 @@ export interface TodoActions {
   insert: (todo: Todo) => void;
   setPriority: (id: string, priority: Priority) => void;
   setDone: (id: string, done: boolean) => void;
-  edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due'>>) => void;
+  edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due' | 'quick' | 'took_over_10'>>) => void;
   remove: (id: string) => void;
   /** "Still doing this?" → Keep: bumps updated_at only. */
   keep: (id: string) => void;
   /** "Still doing this?" → Drop: removes it; App wraps this to offer Undo. */
   drop: (id: string) => void;
+  /** "Took more than 10 min?" on a checked-off quick win; null skips. App wraps this to tell Chief of Staff. */
+  answerQuick: (id: string, tookOver10: boolean | null) => void;
 }
 
 /** The to-do list, kept in todos.json by main. App owns one, so every view of it shares the same state. */
@@ -34,7 +36,8 @@ export function useTodos(): [Todo[], TodoActions] {
     () =>
       window.grok?.onTodosUpdate?.((data) => {
         const items = parseTodos(data);
-        setTodos((prev) => [...prev, ...items.filter((t) => !prev.some((p) => p.id === t.id))]);
+        // New bot to-dos, or ones whose `quick` a bot changed.
+        setTodos((prev) => [...prev.map((p) => items.find((t) => t.id === p.id) ?? p), ...items.filter((t) => !prev.some((p) => p.id === t.id))]);
       }),
     [],
   );
@@ -60,6 +63,7 @@ export function useTodos(): [Todo[], TodoActions] {
       remove: (id) => setTodos((prev) => prev.filter((t) => t.id !== id)),
       keep: (id) => change(id, {}),
       drop: (id) => setTodos((prev) => prev.filter((t) => t.id !== id)),
+      answerQuick: (id, tookOver10) => change(id, { took_over_10: tookOver10 }),
     };
   }, []);
 

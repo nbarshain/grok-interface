@@ -150,12 +150,12 @@ function readConfig() {
 
 /**
  * A chat message, a sync request (see sync.js) or a to-do backup (see backup.js) on the same webhook.
- * @param {{ thread_id: string, message: string, context: unknown, topic?: string } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
+ * @param {{ thread_id: string, message: string, context: unknown, topic?: string, feedback?: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
  */
 async function sendToBot(payload) {
   const { webhookUrl, webhookKey } = readConfig();
   const what = !('type' in payload)
-    ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}`
+    ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}`
     : 'reason' in payload
       ? `send: sync (${payload.reason})`
       : `backup: todos (${/** @type {any} */ (payload.todos)?.items?.length ?? 0} items)`;
@@ -294,14 +294,15 @@ function processInbox() {
   }
 
   if (todoReplies.length > 0) {
-    const { todos: next, added, duplicates } = mergeInboxTodos(loadTodos(), todoReplies, new Date());
+    const { todos: next, added, updated, duplicates } = mergeInboxTodos(loadTodos(), todoReplies, new Date());
     duplicates.forEach((id) => console.log(`[Electron] inbox: duplicate to-do ${id}, skipped`));
-    if (added.length > 0) {
+    if (added.length > 0 || updated.length > 0) {
       todos = next;
       persistTodos();
       added.forEach((t) => pendingBotTodos.add(t.id));
-      win?.webContents.send('todos-update', added);
-      added.forEach((t) => console.log(`[Electron] inbox: accepted to-do ${t.id} (${t.priority}) from ${t.source}`));
+      win?.webContents.send('todos-update', [...added, ...updated]);
+      added.forEach((t) => console.log(`[Electron] inbox: accepted to-do ${t.id} (${t.priority}${t.quick ? ', quick' : ''}) from ${t.source}`));
+      updated.forEach((t) => console.log(`[Electron] inbox: to-do ${t.id} quick=${t.quick}`));
     }
   }
 
@@ -642,7 +643,8 @@ function start() {
 
   ipcMain.handle('send-to-bot', async (_event, payload) => {
     const result = await sendToBot(payload);
-    if (result.ok) syncer.messageSent(payload.thread_id);
+    // Quick-win feedback expects no reply, so it doesn't wait for one like a chat message.
+    if (result.ok && !payload.feedback) syncer.messageSent(payload.thread_id);
     return result;
   });
 

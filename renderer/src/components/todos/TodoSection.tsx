@@ -4,8 +4,8 @@ import type { TodoActions } from '../../useTodos';
 import { TODO_DRAG_TYPE, TodoRow } from './TodoRow';
 
 interface TodoSectionProps {
-  /** A priority section, or 'done' (collapsible, not a drop target). */
-  kind: Priority | 'done';
+  /** A priority section, Quick Wins, or 'done' (collapsible, not a drop target). */
+  kind: Priority | 'quick' | 'done';
   items: Todo[];
   actions: TodoActions;
   selectedId: string | null;
@@ -21,11 +21,12 @@ interface TodoSectionProps {
 export function TodoSection({ kind, items, actions, selectedId, onSelect, onOpen, open = true, onToggleOpen, header = true }: TodoSectionProps) {
   const [dropping, setDropping] = useState(false);
   const isDone = kind === 'done';
+  const label = kind === 'quick' ? 'Quick Wins' : isDone ? 'Done' : PRIORITY_LABEL[kind];
   const accepts = (e: React.DragEvent) => !isDone && e.dataTransfer.types.includes(TODO_DRAG_TYPE);
   return (
     <section
       className={`todo-section section-${kind}${dropping ? ' dropping' : ''}`}
-      aria-label={isDone ? 'Done' : PRIORITY_LABEL[kind]}
+      aria-label={label}
       onDragOver={(e) => {
         if (!accepts(e)) return;
         e.preventDefault();
@@ -35,7 +36,11 @@ export function TodoSection({ kind, items, actions, selectedId, onSelect, onOpen
       onDrop={(e) => {
         setDropping(false);
         const id = e.dataTransfer.getData(TODO_DRAG_TYPE);
-        if (!isDone && id) actions.setPriority(id, kind);
+        if (isDone || !id) return;
+        // Dropped on Quick Wins it becomes one; dropped on a priority it leaves Quick Wins for that section.
+        if (kind === 'quick') return actions.edit(id, { quick: true });
+        actions.setPriority(id, kind);
+        actions.edit(id, { quick: false });
       }}
     >
       {!header ? null : isDone ? (
@@ -44,7 +49,7 @@ export function TodoSection({ kind, items, actions, selectedId, onSelect, onOpen
         </button>
       ) : (
         <h3 className="todo-section-header">
-          {PRIORITY_LABEL[kind]}
+          {label}
           <span className={`todo-section-count${kind === 'urgent' && items.length > URGENT_LIMIT ? ' over' : ''}`}>
             {kind === 'urgent' ? `${items.length}/${URGENT_LIMIT}` : items.length}
           </span>
@@ -58,7 +63,8 @@ export function TodoSection({ kind, items, actions, selectedId, onSelect, onOpen
               todo={t}
               actions={actions}
               selected={t.id === selectedId}
-              overLimit={!isDone && isOverLimit(kind, i)}
+              overLimit={kind !== 'quick' && !isDone && isOverLimit(kind, i)}
+              inQuickWins={kind === 'quick'}
               onSelect={() => onSelect(t.id)}
               onOpen={() => onOpen(t.id)}
             />

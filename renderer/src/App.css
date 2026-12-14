@@ -3073,3 +3073,42 @@ body {
     transform: translate(-50%, 6px);
   }
 }
+
+.todo-badge {
+  cursor: default;
+}
+
+.section-quick .todo-section-header {
+  color: var(--warning);
+}
+
+.todo-quick-answer {
+  color: var(--text-secondary);
+}
+
+.todo-quick-answer .todo-quick-skip {
+  border: none;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.todo-quick-toggle {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.todo-quick-toggle:hover {
+  color: var(--text-primary);
+}
+
+.todo-quick-toggle.on {
+  border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warning);
+}

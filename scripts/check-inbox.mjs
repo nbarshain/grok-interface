@@ -12,7 +12,13 @@ const now = new Date('2026-12-10T12:00:00Z');
 const full = todo({ priority: 'urgent', why: 'Fake: expires Friday', description: 'Fake notes', due: '2026-12-12', from: 'Chief of Staff', thread_id: 't1', links: [{ label: 'Fake ticket', url: 'https://example.com/fake-ticket/1' }, { threadId: 't2', messageId: 'm2' }] });
 const merged = mergeInboxTodos({ items: [{ id: 'existing' }], received: [{ id: 'deleted-earlier', at: '2026-12-01T00:00:00Z' }, { id: 'ancient', at: '2026-10-01T00:00:00Z' }] }, [full, todo({ id: 'existing' }), todo({ id: 'deleted-earlier' }), todo({ id: 'fake-todo-2' }), todo({ id: 'fake-todo-2', title: 'again' })], now);
 
+const quickBase = { items: [{ id: 'q1', title: 'Fake quick', updated_at: 'old' }, { id: 'q2', title: 'Fake quick 2', quick: true, updated_at: 'old' }], received: [] };
+const quickMerged = mergeInboxTodos(quickBase, [{ kind: 'todo', id: 'q1', quick: true }, { kind: 'todo', id: 'q2', quick: true }, { kind: 'todo', id: 'q-unknown', quick: true }, todo({ id: 'fake-quick-new', quick: true })], now);
+
 const cases = [
+  ['to-do: quick must be boolean; { kind, id, quick } alone is a valid update', [validateReply(todo({ quick: 'yes' })), validateReply({ kind: 'todo', id: 'q1', quick: false }), validateReply({ kind: 'todo', id: 'q1' })], ['quick must be a boolean', null, 'missing title']],
+  ['merge quick: sets it on an existing to-do; same value or unknown id is a duplicate; new quick to-do keeps it', [quickMerged.updated, quickMerged.duplicates, quickMerged.added.map((t) => [t.id, t.quick])], [[{ id: 'q1', title: 'Fake quick', updated_at: now.toISOString(), quick: true }], ['q2', 'q-unknown'], [['fake-quick-new', true]]]],
+  ['merge quick: the update is in the saved items', quickMerged.todos.items.map((t) => [t.id, !!t.quick]), [['q1', true], ['q2', true], ['fake-quick-new', true]]],
   ['to-do: minimal valid', validateReply(todo()), null],
   ['to-do: all fields valid', validateReply(full), null],
   ['to-do: no thread_id or text needed', validateReply(todo({ thread_id: undefined, text: undefined })), null],

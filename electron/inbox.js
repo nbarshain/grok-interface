@@ -34,6 +34,9 @@ function validateReply(r) {
  */
 function validateTodo(r) {
   if (!nonEmpty(r.id)) return 'missing id';
+  if (r.quick !== undefined && typeof r.quick !== 'boolean') return 'quick must be a boolean';
+  // `{ kind, id, quick }` alone only updates a to-do already in the list.
+  if (r.title === undefined && r.quick !== undefined) return null;
   if (!nonEmpty(r.title)) return 'missing title';
   if (!nonEmpty(r.created_at) || Number.isNaN(Date.parse(r.created_at))) return 'invalid created_at';
   if (r.priority !== undefined && !TODO_PRIORITIES.includes(r.priority)) return `invalid priority ${JSON.stringify(r.priority)}`;
@@ -82,24 +85,35 @@ function inboxTodo(r, now) {
     source: nonEmpty(r.from) ? r.from.trim() : 'Bot',
     ...(nonEmpty(r.why) ? { why: r.why.trim() } : {}),
     ...(links.length ? { links } : {}),
+    ...(r.quick === true ? { quick: true } : {}),
   };
 }
 
 /**
  * Adds inbox to-dos whose id is new: not in the list, not received before (even if since deleted), not earlier
- * in this batch. `received` remembers bot to-do ids for RECEIVED_KEEP_MS.
+ * in this batch. `received` remembers bot to-do ids for RECEIVED_KEEP_MS. A file for a to-do already in the list
+ * only changes its `quick`; anything else about it is a duplicate.
  * @param {{ items: any[], received: { id: string, at: string }[] }} todos
  * @param {any[]} replies validated `kind: "todo"` inbox files
  * @param {Date} now
  */
 function mergeInboxTodos(todos, replies, now) {
   const seen = new Set([...todos.items.map((t) => t.id), ...todos.received.map((r) => r.id)]);
+  const items = [...todos.items];
   /** @type {any[]} */
   const added = [];
+  /** @type {Map<string, any>} */
+  const updated = new Map();
   /** @type {string[]} */
   const duplicates = [];
   for (const r of replies) {
-    if (seen.has(r.id)) {
+    const index = items.findIndex((t) => t.id === r.id);
+    if (index !== -1 && typeof r.quick === 'boolean' && !!items[index].quick !== r.quick) {
+      items[index] = { ...items[index], quick: r.quick, updated_at: now.toISOString() };
+      updated.set(r.id, items[index]);
+      continue;
+    }
+    if (seen.has(r.id) || r.title === undefined) {
       duplicates.push(r.id);
       continue;
     }
@@ -111,7 +125,7 @@ function mergeInboxTodos(todos, replies, now) {
     ...todos.received.filter((r) => Date.parse(r.at) >= keepAfter),
     ...added.map((t) => ({ id: t.id, at: now.toISOString() })),
   ];
-  return { todos: { items: [...todos.items, ...added], received }, added, duplicates };
+  return { todos: { items: [...items, ...added], received }, added, updated: [...updated.values()], duplicates };
 }
 
 /**

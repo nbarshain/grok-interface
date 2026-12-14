@@ -8,7 +8,7 @@ import { loadLastFile, saveLastFile, type MarkdownDoc } from './data/markdownDra
 import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
 import { todoFromMessage } from './data/todos';
-import { TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
+import { quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
@@ -231,6 +231,12 @@ export function App() {
         if (!todo) return;
         baseTodoActions.drop(id);
         showToast('To-do dropped', () => baseTodoActions.insert(todo));
+      },
+      answerQuick: (id: string, tookOver10: boolean | null) => {
+        const todo = todos.find((t) => t.id === id);
+        if (!todo) return;
+        baseTodoActions.answerQuick(id, tookOver10);
+        if (tookOver10 !== null) void window.grok?.sendToBot(quickFeedbackPayload(todo, tookOver10)).catch(() => {});
       },
     }),
     [baseTodoActions, todos],

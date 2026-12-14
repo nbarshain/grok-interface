@@ -36,6 +36,9 @@ function DetailBody({ todo, actions, onOpenThread }: { todo: Todo; actions: Todo
           <input type="date" value={todo.due ?? ''} onChange={(e) => actions.edit(todo.id, { due: e.target.value || undefined })} />
         </label>
         <TodoSource todo={todo} />
+        <button type="button" className={`todo-quick-toggle${todo.quick ? ' on' : ''}`} aria-pressed={!!todo.quick} onClick={() => actions.edit(todo.id, { quick: !todo.quick })}>
+          ⚡ Quick win
+        </button>
         <button type="button" className="todo-detail-drop" onClick={() => actions.drop(todo.id)}>
           Drop
         </button>

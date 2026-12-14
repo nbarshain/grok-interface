@@ -1,3 +1,5 @@
+import type { BotPayload } from './types';
+
 /** The To-dos tab's Chief of Staff chat: one persistent thread that never shows in Chats. Main has the same id. */
 export const TODO_CHAT_ID = 'todo-chat';
 /** Sent as `topic` on every message from that chat, so Chief of Staff knows it's about to-dos. */
@@ -54,4 +56,15 @@ export function loadListWidth(): number {
 
 export function saveListWidth(width: number) {
   localStorage.setItem(LIST_WIDTH_KEY, String(width));
+}
+
+/** Sent to Chief of Staff when Noah answers "Took more than 10 min?" on a checked-off quick win; no chat bubble. */
+export function quickFeedbackPayload(todo: { id: string; title: string }, tookOver10: boolean): BotPayload {
+  return {
+    thread_id: TODO_CHAT_ID,
+    message: `Quick win done: "${todo.title}". Took more than 10 min: ${tookOver10 ? 'yes' : 'no'}.`,
+    context: { thread_title: 'To-do chat', recent: [] },
+    topic: TODO_CHAT_TOPIC,
+    feedback: { type: 'quick-feedback', todo_id: todo.id, title: todo.title, took_over_10: tookOver10 },
+  };
 }

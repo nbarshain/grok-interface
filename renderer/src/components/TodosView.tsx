@@ -53,7 +53,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
     if (chatRequest) choosePane('chat');
   }, [chatRequest]);
 
-  const visible = [...PRIORITIES.flatMap((p) => groups[p]), ...(doneOpen ? groups.done : [])];
+  const visible = [...groups.quick, ...PRIORITIES.flatMap((p) => groups[p]), ...(doneOpen ? groups.done : [])];
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement;
@@ -102,6 +102,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, onOpenThr
           </div>
         )}
         <div className="todo-sections">
+          <TodoSection kind="quick" items={groups.quick} {...sectionProps} />
           {PRIORITIES.map((p) => (
             <TodoSection key={p} kind={p} items={groups[p]} {...sectionProps} />
           ))}

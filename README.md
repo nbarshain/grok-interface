@@ -120,7 +120,7 @@ To reset threads and messages, quit the app and delete `store.json`; on first la
 
 ## To-dos
 
-The To-dos tab is a list in sections Unsorted, Urgent, Medium and Later, then a collapsed Done (N); each is oldest first. To its right, one pane switches between Detail and Chat with the toggle at its top (the last choice is kept in localStorage). Drag the line between the list and the pane to resize the list (saved in localStorage; double-click resets it).
+The To-dos tab is a list in sections Quick Wins, Unsorted, Urgent, Medium and Later, then a collapsed Done (N); each is oldest first. To its right, one pane switches between Detail and Chat with the toggle at its top (the last choice is kept in localStorage). Drag the line between the list and the pane to resize the list (saved in localStorage; double-click resets it).
 
 - The box at the top adds to Unsorted on Enter. `!u`/`!urgent`, `!m`/`!medium` or `!l`/`!later` as a word of its own sets the priority instead (the first one wins) and is removed from the title.
 - Urgent holds 3. Items past the third (the newest) show red with "over limit". Nothing ever changes section on its own.
@@ -128,11 +128,12 @@ The To-dos tab is a list in sections Unsorted, Urgent, Medium and Later, then a 
 - Rows show the title, source badge, due flag and priority chip. Clicking or selecting a row shows it in Detail: the title (click to edit; Enter saves, Esc cancels), the done checkbox, priority, due date, source, Drop (with Undo), the `why` line, the "Still doing this?" nudge, the description and the links. The description is Markdown, like chat messages: headings, bold, bullets, `http(s)` links (opened in the browser), ticket file names, and `[label](grok://thread/<threadId>/<messageId>)` links that open that message (the message part is optional). A line that is only a short `Label:` (`Context:`, `Who's waiting:`, `Links:` …) shows bold. Edit turns it into a text box that saves on blur or Cmd+Enter (Ctrl+Enter); Esc cancels.
 - Chat is a Chief of Staff chat about to-dos: one persistent thread (`todo-chat`) that never shows in the Chats sidebar, its search, the badge or the Not addressed list. It works like any chat (replies, decisions, retries); what you send carries `"topic": "todo-chat"` (see [Sending to Chief of Staff](#sending-to-chief-of-staff)), and to-dos Chief of Staff adds still arrive as inbox to-do files. Cmd+Shift+C (Ctrl+Shift+C) opens it from anywhere and focuses its composer.
 - A flag shows when an open to-do is overdue, due today or due tomorrow.
+- Quick Wins holds every open to-do with `quick: true`, whatever its priority; it shows only there (not in its priority section, nor the Urgent column, nor Urgent's 3-limit), with a small badge for its priority (none for Unsorted). Mark or unmark one with ⚡ Quick win in Detail, or drag a row onto Quick Wins (dragging it onto a priority section takes it out). Checking one off keeps it in Quick Wins, struck through, asking "Took more than 10 min?": Yes or No saves `took_over_10: true/false` and tells Chief of Staff (see [Sending to Chief of Staff](#sending-to-chief-of-staff)); × skips (`took_over_10: null`, nothing sent). Either way it then moves to Done.
 - Chats has an Urgent column on the right with the same Urgent list, its n/3 count and red overflow. Rows can be checked off and their priority changed there; clicking a row opens it in the To-dos tab. It collapses like the Not addressed column, and stays collapsed across restarts. The Chats columns are listed in `CHATS_PANELS` in `renderer/src/data/tabs.ts`.
 - Any chat message can become a to-do: the To-do button on hover, Add to to-dos in its right-click menu, or Cmd+Shift+T on the focused or hovered message. It goes to Unsorted titled with the message's first line (up to about 80 characters), with `source: "noah"` and a link `{ threadId, messageId }` back to it. Its Detail shows that link; clicking it switches to Chats, opens the thread and scrolls to and highlights the message.
 - Bots can add to-dos through the inbox; they appear live in their section (see [Adding to-dos](#adding-to-dos-inbox)).
 - An open to-do whose `updated_at` is 3 or more days old asks "Still doing this?" on its row, in every section and in the Urgent column: Keep (bumps `updated_at`, so it asks again in 3 days), Move to Later, or Drop (deletes it; Undo in the toast for 5 seconds). Any other edit also counts as touching it. A count of these shows under the add box.
-- A to-do has `id`, `title`, `description?`, `priority` (`unsorted`, `urgent`, `medium` or `later`), `due?` (`YYYY-MM-DD`), `created_at`, `updated_at`, `done_at` (null while open), `source?` (`noah` or a bot name, shown as a badge for bots), `why?` (shown under the title in Detail) and `links?` (`{ label, url }` or `{ label?, threadId, messageId? }`). The logic is in `renderer/src/data/todos.ts`; each section is a `TodoSection` that can be shown on its own.
+- A to-do has `id`, `title`, `description?`, `priority` (`unsorted`, `urgent`, `medium` or `later`), `due?` (`YYYY-MM-DD`), `created_at`, `updated_at`, `done_at` (null while open), `source?` (`noah` or a bot name, shown as a badge for bots), `why?` (shown under the title in Detail), `quick?` (boolean), `took_over_10?` (true, false, or null when skipped; absent until asked) and `links?` (`{ label, url }` or `{ label?, threadId, messageId? }`). The logic is in `renderer/src/data/todos.ts`; each section is a `TodoSection` that can be shown on its own.
 
 ## Markdown drawer
 
@@ -190,6 +191,20 @@ When you send a message, the main process POSTs to `webhookUrl` with `Authorizat
 `recent` holds up to the last 10 earlier messages in the thread. `role` is `user` for your messages and `assistant` for bot messages.
 
 Messages from the To-dos tab's chat have `"thread_id": "todo-chat"`, `"thread_title": "To-do chat"` and a top-level `"topic": "todo-chat"`: Noah is adding or refining to-dos. Add new to-dos with inbox to-do files (see [Adding to-dos](#adding-to-dos-inbox)) and reply with `"thread_id": "todo-chat"`; those replies show only in the To-dos tab's chat and never create a thread in Chats (`title` and `rename` are ignored for it). The main process logs these sends as `send: thread todo-chat (topic todo-chat) -> HTTP 200`.
+
+Answering "Took more than 10 min?" on a quick win sends this on the same webhook, with no chat bubble and no reply expected (it doesn't arm the missed-reply sync):
+
+```json
+{
+  "thread_id": "todo-chat",
+  "message": "Quick win done: \"Fake: rename the sample file\". Took more than 10 min: no.",
+  "context": { "thread_title": "To-do chat", "recent": [] },
+  "topic": "todo-chat",
+  "feedback": { "type": "quick-feedback", "todo_id": "fake-todo-0002", "title": "Fake: rename the sample file", "took_over_10": false }
+}
+```
+
+Logged as `send: thread todo-chat (topic todo-chat) quick-feedback -> HTTP 200`.
 
 A reply to an earlier message adds `"reply_to": { "id": "...", "from": "Chief of Staff", "text": "..." }`, with `text` cut to 1500 characters. `message` then starts with a short quote of the first lines (`> Chief of Staff wrote:` followed by `> ` lines and a blank line), so a receiver that ignores `reply_to` still sees what you're answering. With no key configured, or on a network error or non-2xx response, the message is marked "Not sent" with a Retry link.
 
@@ -276,6 +291,7 @@ A bot adds a to-do by writing an inbox file with `"kind": "todo"`, in the same f
 - `priority`: `unsorted`, `urgent`, `medium` or `later`; default `unsorted`. Urgent to-dos also show in the Urgent column and count toward its limit of 3.
 - `why`: one line shown under the title in Detail. `description`: the to-do's notes, as Markdown (see [To-dos](#to-dos)); the Chief of Staff format is `Ask: …`, `Context:` with bullets or A/B/C options, `Who's waiting:`, `Where it came from:`, `Next step:` and `Links:` with `- [Label](https://…)` lines. `due`: `YYYY-MM-DD`.
 - `from`: the bot's name, shown as a badge on the to-do (default `Bot`).
+- `quick`: optional boolean; `true` puts it in Quick Wins. A file whose `id` is already in the list changes only its `quick` (everything else is ignored, as for any duplicate), and `{ "kind": "todo", "id": "fake-todo-0001", "quick": true }` alone is enough for that; such a file for an id not in the list is skipped.
 - `links`: `{ label, url }` (an `http(s)` URL, opened in the browser) or `{ threadId, messageId? }` (a link in Detail, labeled `label` or "Open chat message", that opens the message). `thread_id` is a shortcut for a thread link.
 - `created_at`: ISO 8601; defaults to when it arrived.
 - An invalid `priority` or `due`, a missing `id` or `title`, or a badly shaped field moves the file to `inbox/rejected/`. A to-do never shows in a chat thread; one with a `thread_id` counts as a reply there for the `no-reply` sync.

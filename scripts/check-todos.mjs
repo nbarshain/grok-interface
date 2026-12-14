@@ -1,5 +1,5 @@
 // Run: node scripts/check-todos.mjs
-import { boldLabelLines, clampListWidth, parseThreadHref } from '../renderer/src/data/todoPane.ts';
+import { boldLabelLines, clampListWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
 import { dueFlag, groupTodos, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
@@ -51,6 +51,17 @@ const cases = [
   ['body: label-like lines inside code fences, bullets, long lines and already bold are left alone', boldLabelLines(['```', 'Note:', '```', '- Item:', 'https:', 'Something much longer than a short heading would ever be:', '**Done:**'].join('\n')), ['```', 'Note:', '```', '- Item:', '**https:**', 'Something much longer than a short heading would ever be:', '**Done:**'].join('\n')],
   ['thread href: thread, thread + message, anything else none', [parseThreadHref('grok://thread/t1'), parseThreadHref('grok://thread/t%201/m2'), parseThreadHref('https://example.com'), parseThreadHref('grok://thread/')], [{ threadId: 't1' }, { threadId: 't 1', messageId: 'm2' }, null, null]],
   ['list width: kept between 300px and the tab width minus a 360px pane', [clampListWidth(440, 1200), clampListWidth(100, 1200), clampListWidth(1000, 1200), clampListWidth(500.4, 1200)], [440, 300, 840, 500]],
+  ['quick: open quick wins only in Quick Wins; done ones stay until answered or skipped', (() => {
+    const g = groupTodos([
+      { ...newTodo('Fake open quick', 'urgent', new Date(0), 'q-open'), quick: true },
+      { ...newTodo('Fake done unasked', 'medium', new Date(1), 'q-ask'), quick: true, done_at: 'x' },
+      { ...newTodo('Fake done skipped', 'medium', new Date(2), 'q-skip'), quick: true, done_at: 'x', took_over_10: null },
+      { ...newTodo('Fake done answered', 'later', new Date(3), 'q-yes'), quick: true, done_at: 'x', took_over_10: true },
+      newTodo('Fake normal', 'urgent', new Date(4), 'n'),
+    ]);
+    return [g.quick.map((t) => t.id), g.urgent.map((t) => t.id), g.medium.length, g.done.map((t) => t.id)];
+  })(), [['q-open', 'q-ask'], ['n'], 0, ['q-skip', 'q-yes']]],
+  ['quick feedback payload', quickFeedbackPayload({ id: 'fake-q', title: 'Fake: rename the sample file' }, false), { thread_id: 'todo-chat', message: 'Quick win done: "Fake: rename the sample file". Took more than 10 min: no.', context: { thread_title: 'To-do chat', recent: [] }, topic: 'todo-chat', feedback: { type: 'quick-feedback', todo_id: 'fake-q', title: 'Fake: rename the sample file', took_over_10: false } }],
   ['load: junk is empty', [parseTodos(null), parseTodos('x'), parseTodos({})], [[], [], []]],
 ];
 

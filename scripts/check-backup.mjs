@@ -63,6 +63,7 @@ const sentBeforeCheck = gaveUp.sent.length;
 const afterGiveUp = gaveUp.backup.check();
 
 const cases = [
+  ['payload: quick and took_over_10 go along with the items', backupPayload({ items: [{ id: 'fake-q', quick: true, took_over_10: null }] }, start).todos.items[0], { id: 'fake-q', quick: true, took_over_10: null }],
   ['payload: type, ISO created_at, todos.json as is', backupPayload(todos, start), { type: 'todo-backup', created_at: '2026-12-10T12:00:00.000Z', todos }],
   ['never backed up: sends on launch and records the time', [neverSent, never.sent.length, never.lastAt], [true, 1, start]],
   ['backed up 2 h ago: skipped, nothing sent', [recentSent, recent.sent.length, recent.logs], [false, 0, ['skipped (last one 120 min ago)']]],

@@ -1,4 +1,4 @@
-import { DUE_LABEL, dueFlag, isStale, PRIORITIES, PRIORITY_LABEL, type Todo } from '../../data/todos';
+import { DUE_LABEL, dueFlag, isStale, needsQuickAnswer, PRIORITIES, PRIORITY_LABEL, type Todo } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
 
 export const TODO_DRAG_TYPE = 'application/x-grok-todo';
@@ -8,13 +8,15 @@ interface TodoRowProps {
   actions: TodoActions;
   selected: boolean;
   overLimit: boolean;
+  /** Shows the priority as a small badge (none for Unsorted) and asks "Took more than 10 min?" once checked off. */
+  inQuickWins?: boolean;
   onSelect: () => void;
   /** A click on the row (the To-dos tab shows it in the detail pane). */
   onOpen: () => void;
 }
 
 /** One scannable line: title, source badge, due flag and priority chip. The rest is in the detail pane. */
-export function TodoRow({ todo, actions, selected, overLimit, onSelect, onOpen }: TodoRowProps) {
+export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = false, onSelect, onOpen }: TodoRowProps) {
   const done = !!todo.done_at;
   const flag = dueFlag(todo, new Date());
   const className = ['todo-row', selected && 'selected', overLimit && 'over-limit', done && 'done'].filter(Boolean).join(' ');
@@ -36,9 +38,14 @@ export function TodoRow({ todo, actions, selected, overLimit, onSelect, onOpen }
         <TodoSource todo={todo} />
         {flag && <span className={`todo-due-flag ${flag}`}>⚑ {DUE_LABEL[flag]}</span>}
         {overLimit && <span className="todo-over-note">over limit</span>}
-        {!done && <PriorityChip todo={todo} actions={actions} />}
+        {inQuickWins ? (
+          todo.priority !== 'unsorted' && <span className={`todo-chip priority-${todo.priority} todo-badge`}>{PRIORITY_LABEL[todo.priority]}</span>
+        ) : (
+          !done && <PriorityChip todo={todo} actions={actions} />
+        )}
       </div>
       <TodoNudge todo={todo} actions={actions} />
+      {inQuickWins && needsQuickAnswer(todo) && <QuickAnswer todo={todo} actions={actions} />}
     </div>
   );
 }
@@ -76,6 +83,23 @@ export function PriorityChip({ todo, actions }: { todo: Todo; actions: TodoActio
         </option>
       ))}
     </select>
+  );
+}
+
+function QuickAnswer({ todo, actions }: { todo: Todo; actions: TodoActions }) {
+  return (
+    <div className="todo-nudge todo-quick-answer">
+      <span>Took more than 10 min?</span>
+      <button type="button" onClick={() => actions.answerQuick(todo.id, true)}>
+        Yes
+      </button>
+      <button type="button" onClick={() => actions.answerQuick(todo.id, false)}>
+        No
+      </button>
+      <button type="button" className="todo-quick-skip" title="Skip" aria-label="Skip" onClick={() => actions.answerQuick(todo.id, null)}>
+        ×
+      </button>
+    </div>
   );
 }
 

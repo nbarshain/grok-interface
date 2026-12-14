@@ -95,6 +95,8 @@ export interface BotPayload {
   reply_to?: ReplyRef;
   /** "todo-chat" on messages from the To-dos tab's chat. */
   topic?: typeof TODO_CHAT_TOPIC;
+  /** Quick-win feedback (data/todoPane.ts quickFeedbackPayload). */
+  feedback?: { type: 'quick-feedback'; todo_id: string; title: string; took_over_10: boolean };
 }
 
 export interface GrokApi {
