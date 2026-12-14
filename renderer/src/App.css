@@ -553,6 +553,11 @@ body {
   color: var(--text-secondary);
   font: inherit;
   font-size: 11px;
+  /* A <select> is as wide as its longest option ("Unsorted") with the text left-aligned, which left empty space
+     after shorter words. Size it to the chosen word instead, and center in case it's ever wider. */
+  field-sizing: content;
+  text-align: center;
+  text-align-last: center;
   cursor: pointer;
 }
 

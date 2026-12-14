@@ -1,4 +1,4 @@
-import { DUE_LABEL, dueFlag, isStale, needsQuickAnswer, PRIORITIES, PRIORITY_LABEL, type Todo } from '../../data/todos';
+import { DUE_LABEL, dueFlag, isStale, needsQuickAnswer, PRIORITIES, PRIORITY_LABEL, sourceBadge, type Todo } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
 
 export const TODO_DRAG_TYPE = 'application/x-grok-todo';
@@ -67,7 +67,8 @@ export function TodoCheck({ todo, actions }: { todo: Todo; actions: TodoActions 
 }
 
 export function TodoSource({ todo }: { todo: Todo }) {
-  return todo.source && todo.source !== 'noah' ? <span className="todo-source">{todo.source}</span> : null;
+  const source = sourceBadge(todo);
+  return source ? <span className="todo-source">{source}</span> : null;
 }
 
 export function PriorityChip({ todo, actions }: { todo: Todo; actions: TodoActions }) {

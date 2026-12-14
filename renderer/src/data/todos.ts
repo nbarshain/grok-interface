@@ -32,6 +32,11 @@ export interface Todo {
   person?: string;
 }
 
+// Nearly everything comes from Chief of Staff (or the inbox default 'Bot'), so only other sources get a badge.
+const UNBADGED_SOURCES = new Set(['noah', 'chiefofstaff', 'bot']);
+export const sourceBadge = (todo: Pick<Todo, 'source'>): string | null =>
+  todo.source && !UNBADGED_SOURCES.has(todo.source.replace(/\s+/g, '').toLowerCase()) ? todo.source : null;
+
 export const isPriority = (v: unknown): v is Priority => typeof v === 'string' && (PRIORITIES as readonly string[]).includes(v);
 
 // "!u", "!urgent", "!m", "!medium", "!l", "!later" as a word of its own; the first one wins.

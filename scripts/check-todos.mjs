@@ -1,6 +1,6 @@
 // Run: node scripts/check-todos.mjs
 import { boldLabelLines, clampListWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
-import { dueFlag, groupTodos, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
+import { dueFlag, groupTodos, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
 const todo = (id, priority, min, extra = {}) => ({ id, title: `Fake ${id}`, priority, created_at: at(min), updated_at: at(min), done_at: null, ...extra });
@@ -63,6 +63,7 @@ const cases = [
   })(), [['q-open', 'q-ask'], ['n'], 0, ['q-skip', 'q-yes']]],
   ['quick feedback payload', quickFeedbackPayload({ id: 'fake-q', title: 'Fake: rename the sample file' }, false), { thread_id: 'todo-chat', message: 'Quick win done: "Fake: rename the sample file". Took more than 10 min: no.', context: { thread_title: 'To-do chat', recent: [] }, topic: 'todo-chat', feedback: { type: 'quick-feedback', todo_id: 'fake-q', title: 'Fake: rename the sample file', took_over_10: false } }],
   ['load: junk is empty', [parseTodos(null), parseTodos('x'), parseTodos({})], [[], [], []]],
+  ['source badge: hidden for Noah, Chief of Staff (any case and spacing) and Bot; shown for anyone else', ['noah', 'Chief of Staff', 'chief  of staff', 'CHIEFOFSTAFF', ' Bot ', 'Devin', 'Chief of Staff Bot', undefined].map((source) => sourceBadge({ source })), [null, null, null, null, null, 'Devin', 'Chief of Staff Bot', null]],
 ];
 
 let failures = 0;
