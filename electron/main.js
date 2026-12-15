@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
-const { applyDoneUpdates, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply } = require('./inbox');
+const { applyDoneUpdates, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 const { cleanAttachments, extOf, IMAGE_MIME, IMAGE_SCHEME, imagePathFromUrl, isInside, MAX_IMAGE_BYTES, sniffImage } = require('./attachments');
@@ -427,6 +427,19 @@ function processInbox() {
   }
 }
 
+/** Items dropped over 30 days ago go for good; the renderer is told which. */
+function purgeDroppedItems() {
+  /** @type {[ReturnType<typeof listFile>, string, string][]} */
+  const lists = [[todoList, 'todos-update', 'to-do'], [followupList, 'followups-update', 'follow-up']];
+  for (const [list, channel, noun] of lists) {
+    const { list: next, purged } = purgeDropped(list.load(), new Date());
+    if (purged.length === 0) continue;
+    list.save(next);
+    win?.webContents.send(channel, [], purged);
+    purged.forEach((id) => console.log(`[Electron] purge: ${noun} ${id} dropped over 30 days ago, removed`));
+  }
+}
+
 function safeProcessInbox() {
   try {
     processInbox();
@@ -839,6 +852,7 @@ function start() {
   app.whenReady().then(() => {
     protocol.handle(IMAGE_SCHEME, serveImage);
     loadStore();
+    purgeDroppedItems();
     safeProcessInbox();
     watchInbox();
     createWindow();
@@ -849,7 +863,10 @@ function start() {
     powerMonitor.on('unlock-screen', () => syncer.request('resume'));
 
     backup.check();
-    setInterval(() => backup.check(), Math.min(BACKUP_CHECK_MS, backupEveryMs));
+    setInterval(() => {
+      purgeDroppedItems();
+      backup.check();
+    }, Math.min(BACKUP_CHECK_MS, backupEveryMs));
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {

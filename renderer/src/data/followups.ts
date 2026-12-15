@@ -1,4 +1,4 @@
-import { newTodo, orderKey, type Todo } from './todos.ts';
+import { droppedItems, newTodo, orderKey, type Todo } from './todos.ts';
 
 /** A follow-up is a to-do with a `person`: something to raise next time Noah meets them. */
 export function newFollowup(person: string, title: string, now: Date): Todo | null {
@@ -18,20 +18,20 @@ const time = (iso: string | null | undefined) => {
 /**
  * Open follow-ups by person (same name ignoring case and spacing, shown as their newest item spells it), newest
  * first unless reordered (orderKey); people by their newest open item, so anyone with nothing open is left out. Done
- * ones, most recently done first.
+ * ones, most recently done first; dropped ones apart, most recently dropped first.
  */
-export function groupFollowups(items: readonly Todo[]): { people: { person: string; items: Todo[] }[]; done: Todo[] } {
+export function groupFollowups(items: readonly Todo[]): { people: { person: string; items: Todo[] }[]; done: Todo[]; dropped: Todo[] } {
   const byPerson = new Map<string, { person: string; items: Todo[] }>();
   const newest = [...items].sort((a, b) => time(b.created_at) - time(a.created_at));
   for (const f of newest) {
-    if (f.done_at) continue;
+    if (f.done_at || f.dropped_at) continue;
     const key = personName(f).toLowerCase();
     if (!byPerson.has(key)) byPerson.set(key, { person: personName(f), items: [] });
     byPerson.get(key)!.items.push(f);
   }
   for (const p of byPerson.values()) p.items.sort((a, b) => orderKey(b, -Infinity) - orderKey(a, -Infinity) || 0);
-  const done = items.filter((f) => f.done_at).sort((a, b) => time(b.done_at) - time(a.done_at));
-  return { people: [...byPerson.values()], done };
+  const done = items.filter((f) => f.done_at && !f.dropped_at).sort((a, b) => time(b.done_at) - time(a.done_at));
+  return { people: [...byPerson.values()], done, dropped: droppedItems(items) };
 }
 
 /** On a "Schedule call" (one follow-up) or "Schedule meeting" (all of a person's open ones) message and its POST. */

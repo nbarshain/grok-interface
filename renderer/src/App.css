@@ -597,6 +597,24 @@ body {
   text-decoration: line-through;
 }
 
+.todo-row.dropped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 10px;
+  color: var(--text-muted);
+}
+
+.todo-row.dropped .todo-title {
+  flex-basis: 80px;
+}
+
+.todo-dropped-at {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .todo-due-flag,
 .todo-over-note {
   flex-shrink: 0;

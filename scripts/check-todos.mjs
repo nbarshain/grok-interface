@@ -1,6 +1,6 @@
 // Run: node scripts/check-todos.mjs
 import { boldLabelLines, clampColumnWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
-import { dueFlag, groupTodos, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, reorder, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
+import { dropTodo, dueFlag, groupTodos, restoreTodo, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, reorder, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
 const todo = (id, priority, min, extra = {}) => ({ id, title: `Fake ${id}`, priority, created_at: at(min), updated_at: at(min), done_at: null, ...extra });
@@ -81,6 +81,17 @@ const cases = [
       ['reorder: tied neighbours renumber the whole section in its new order', [tiedMove.ch.length, tiedMove.order], [3, ['p', 'r', 'q']]],
       ['reorder: an item never dragged (new) still sorts by its creation time', withNew, ['a', 'd', 'b', 'c', 'new']],
       ['done stays oldest first by created_at, whatever its order', ids(groupTodos([todo('x', 'medium', 9, { done_at: at(70), order: 1 }), todo('y', 'medium', 8, { done_at: at(71), order: 2e15 })]).done), ['y', 'x']],
+    ];
+  })(),
+  ...(() => {
+    const dropAt = new Date(Date.UTC(2026, 11, 11, 9, 0));
+    const dropped = dropTodo(list, 'u2', dropAt);
+    const g = groupTodos(dropTodo(dropped, 'd1', new Date(Date.UTC(2026, 11, 11, 10, 0))));
+    return [
+      ['drop: leaves its section and done for Dropped, newest dropped first', [ids(g.urgent), ids(g.done), ids(g.dropped)], [ids(groups.urgent).filter((id) => id !== 'u2'), ['d2'], ['d1', 'u2']]],
+      ['drop: stamps dropped_at, priority and updated_at untouched', (({ dropped_at, priority, updated_at }) => [dropped_at, priority, updated_at])(dropped.find((t) => t.id === 'u2')), [dropAt.toISOString(), 'urgent', at(20)]],
+      ['drop → restore round-trip: identical to before, back in its place', [JSON.stringify(restoreTodo(dropped, 'u2')) === JSON.stringify(list), ids(groupTodos(restoreTodo(dropped, 'u2')).urgent)], [true, ids(groups.urgent)]],
+      ['dropped: never stale; older data without dropped_at loads as not dropped', [isStale({ ...list[0], dropped_at: dropAt.toISOString() }, new Date(2027, 0, 30)), parseTodos({ items: [todo('old', 'medium', 1)] })[0].dropped_at ?? null, groupTodos(parseTodos({ items: [todo('old', 'medium', 1)] })).medium.length], [false, null, 1]],
     ];
   })(),
 ];

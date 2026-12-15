@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { newTodo, parseQuickAdd, parseTodos, updateTodo, type Priority, type Todo } from './data/todos';
+import { dropTodo, newTodo, parseQuickAdd, parseTodos, restoreTodo, updateTodo, type Priority, type Todo } from './data/todos';
 
 export interface TodoActions {
   /** Quick-add text, with optional !u / !m / !l tokens; returns false when there's nothing to add. */
@@ -9,11 +9,12 @@ export interface TodoActions {
   setPriority: (id: string, priority: Priority) => void;
   setDone: (id: string, done: boolean) => void;
   edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due' | 'quick' | 'took_over_10' | 'person'>>) => void;
-  remove: (id: string) => void;
   /** "Still doing this?" → Keep: bumps updated_at only. */
   keep: (id: string) => void;
-  /** "Still doing this?" → Drop: removes it; App wraps this to offer Undo. */
+  /** Moves it to Dropped (dropped_at); App wraps this to offer Undo. */
   drop: (id: string) => void;
+  /** Undo or Restore: back where it was, dropped_at cleared. */
+  restore: (id: string) => void;
   /** "Took more than 10 min?" on a checked-off quick win; null skips. App wraps this to tell Chief of Staff. */
   answerQuick: (id: string, tookOver10: boolean | null) => void;
   /** Dragged within a section (data/todos.ts reorder); doesn't count as touching them. */
@@ -45,10 +46,10 @@ export function useTodos(list: 'todos' | 'followups' = 'todos'): [Todo[], TodoAc
 
   useEffect(
     () =>
-      onUpdate?.((data) => {
+      onUpdate?.((data, removed = []) => {
         const items = parseTodos(data);
-        // New bot items, or ones a bot changed.
-        setTodos((prev) => [...prev.map((p) => items.find((t) => t.id === p.id) ?? p), ...items.filter((t) => !prev.some((p) => p.id === t.id))]);
+        // New bot items, or ones a bot changed; `removed`: dropped long enough ago that main purged them.
+        setTodos((prev) => [...prev.filter((p) => !removed.includes(p.id)).map((p) => items.find((t) => t.id === p.id) ?? p), ...items.filter((t) => !prev.some((p) => p.id === t.id))]);
       }),
     [],
   );
@@ -71,9 +72,9 @@ export function useTodos(list: 'todos' | 'followups' = 'todos'): [Todo[], TodoAc
       setPriority: (id, priority) => change(id, { priority }),
       setDone: (id, done) => change(id, { done_at: done ? new Date().toISOString() : null }),
       edit: (id, c) => change(id, c),
-      remove: (id) => setTodos((prev) => prev.filter((t) => t.id !== id)),
       keep: (id) => change(id, {}),
-      drop: (id) => setTodos((prev) => prev.filter((t) => t.id !== id)),
+      drop: (id) => setTodos((prev) => dropTodo(prev, id, new Date())),
+      restore: (id) => setTodos((prev) => restoreTodo(prev, id)),
       answerQuick: (id, tookOver10) => change(id, { took_over_10: tookOver10 }),
       setOrder: (changes) => setTodos((prev) => prev.map((t) => ({ ...t, ...changes.find((c) => c.id === t.id) }))),
     };

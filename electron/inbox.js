@@ -196,9 +196,9 @@ function mergeInboxFollowups(list, replies, now) {
   for (const r of replies) {
     const index = items.findIndex((f) => f.id === r.id);
     if (index !== -1) {
-      // Noah's own state survives the resend: whether it's done and where he dragged it.
-      const { done_at = null, order } = items[index];
-      items[index] = { ...inboxFollowup(r, now), done_at, ...(order !== undefined ? { order } : {}) };
+      // Noah's own state survives the resend: whether it's done or dropped, and where he dragged it.
+      const { done_at = null, order, dropped_at } = items[index];
+      items[index] = { ...inboxFollowup(r, now), done_at, ...(order !== undefined ? { order } : {}), ...(dropped_at ? { dropped_at } : {}) };
       if (!added.includes(r.id)) updated.push(r.id);
     } else if (received.has(r.id)) {
       duplicates.push(r.id);
@@ -259,4 +259,16 @@ function replyTitle(thread, reply) {
   return reply.title && !thread.named && DEFAULT_THREAD_TITLES.includes(thread.title) ? reply.title : null;
 }
 
-module.exports = { applyDoneUpdates, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply };
+const DROPPED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Removes items dropped more than 30 days ago; `received` is left alone.
+ * @param {{ items: any[], received: { id: string, at: string }[] }} list
+ * @param {Date} now
+ */
+function purgeDropped(list, now) {
+  const old = (/** @type {any} */ t) => !!t.dropped_at && now.getTime() - Date.parse(t.dropped_at) > DROPPED_KEEP_MS;
+  return { list: { ...list, items: list.items.filter((t) => !old(t)) }, purged: list.items.filter(old).map((t) => t.id) };
+}
+
+module.exports = { applyDoneUpdates, DROPPED_KEEP_MS, purgeDropped, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply };

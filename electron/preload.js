@@ -77,18 +77,18 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} name @param {Uint8Array} bytes main copies the image into attachments/ and returns { path, name, mime } or { error } */
   saveAttachment: (name, bytes) => ipcRenderer.invoke('save-attachment', name, bytes),
 
-  /** @param {(items: object[]) => void} callback bot to-dos main just added from the inbox */
+  /** @param {(items: object[], removed?: string[]) => void} callback bot to-dos main just added from the inbox, or ids it purged */
   onTodosUpdate: (callback) => {
-    /** @param {unknown} _event @param {object[]} items */
-    const listener = (_event, items) => callback(items);
+    /** @param {unknown} _event @param {object[]} items @param {string[]} [removed] */
+    const listener = (_event, items, removed) => callback(items, removed);
     ipcRenderer.on('todos-update', listener);
     return () => ipcRenderer.removeListener('todos-update', listener);
   },
 
-  /** @param {(items: object[]) => void} callback bot follow-ups main just added or replaced from the inbox */
+  /** @param {(items: object[], removed?: string[]) => void} callback bot follow-ups main just added or replaced from the inbox, or ids it purged */
   onFollowupsUpdate: (callback) => {
-    /** @param {unknown} _event @param {object[]} items */
-    const listener = (_event, items) => callback(items);
+    /** @param {unknown} _event @param {object[]} items @param {string[]} [removed] */
+    const listener = (_event, items, removed) => callback(items, removed);
     ipcRenderer.on('followups-update', listener);
     return () => ipcRenderer.removeListener('followups-update', listener);
   },

@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { formatMessageTime } from '../../data/formatThreadTime';
 import { isOverLimit, PRIORITY_LABEL, reorder, URGENT_LIMIT, type Priority, type Todo } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
 import { dragging, TODO_DRAG_TYPE, TodoRow } from './TodoRow';
 
 interface TodoSectionProps {
-  /** A priority section, Quick Wins, 'done' (collapsible, not a drop target), or one person's follow-ups. */
-  kind: Priority | 'quick' | 'done' | 'person';
+  /** A priority section, Quick Wins, 'done' or 'dropped' (collapsible, not drop targets), or one person's follow-ups. */
+  kind: Priority | 'quick' | 'done' | 'dropped' | 'person';
   /** The person, for kind 'person'; dropping a follow-up here moves it to them. */
   person?: string;
   items: Todo[];
@@ -26,8 +27,8 @@ export function TodoSection({ kind, person, items, actions, selectedId, onSelect
   const [dropping, setDropping] = useState(false);
   // A row of this section dragged within it: the drop line sits before the row at this index (items.length: after the last).
   const [dropAt, setDropAt] = useState<number | null>(null);
-  const isDone = kind === 'done';
-  const label = kind === 'person' ? person ?? '' : kind === 'quick' ? 'Quick Wins' : isDone ? 'Done' : PRIORITY_LABEL[kind];
+  const isDone = kind === 'done' || kind === 'dropped';
+  const label = kind === 'person' ? person ?? '' : kind === 'quick' ? 'Quick Wins' : kind === 'done' ? 'Done' : kind === 'dropped' ? 'Dropped' : PRIORITY_LABEL[kind];
   const accepts = (e: React.DragEvent) => !isDone && e.dataTransfer.types.includes(TODO_DRAG_TYPE);
   return (
     <section
@@ -63,7 +64,7 @@ export function TodoSection({ kind, person, items, actions, selectedId, onSelect
     >
       {!header ? null : isDone ? (
         <button className="todo-done-toggle" aria-expanded={open} onClick={onToggleOpen}>
-          {open ? '▾' : '▸'} Done ({items.length})
+          {open ? '▾' : '▸'} {label} ({items.length})
         </button>
       ) : (
         <h2 className="todo-group-header">
@@ -80,20 +81,32 @@ export function TodoSection({ kind, person, items, actions, selectedId, onSelect
       )}
       {open && (
         <div className="todo-section-items">
-          {items.map((t, i) => (
-            <TodoRow
-              key={t.id}
-              todo={t}
-              actions={actions}
-              selected={t.id === selectedId}
-              dropLine={dropAt === i ? 'before' : dropAt === items.length && i === items.length - 1 ? 'after' : undefined}
-              overLimit={kind !== 'quick' && kind !== 'person' && !isDone && isOverLimit(kind, i)}
-              inQuickWins={kind === 'quick'}
-              followup={kind === 'person' || !!t.person}
-              onSelect={() => onSelect(t.id)}
-              onOpen={() => onOpen(t.id)}
-            />
-          ))}
+          {items.map((t, i) =>
+            kind === 'dropped' ? (
+              <div key={t.id} className="todo-row dropped" data-todo-id={t.id}>
+                <span className="todo-title">{t.title}</span>
+                <span className="todo-dropped-at" title={t.dropped_at ?? ''}>
+                  Dropped {formatMessageTime(Date.parse(t.dropped_at ?? ''))}
+                </span>
+                <button type="button" className="todo-quick-toggle" onClick={() => actions.restore(t.id)}>
+                  Restore
+                </button>
+              </div>
+            ) : (
+              <TodoRow
+                key={t.id}
+                todo={t}
+                actions={actions}
+                selected={t.id === selectedId}
+                dropLine={dropAt === i ? 'before' : dropAt === items.length && i === items.length - 1 ? 'after' : undefined}
+                overLimit={kind !== 'quick' && kind !== 'person' && !isDone && isOverLimit(kind, i)}
+                inQuickWins={kind === 'quick'}
+                followup={kind === 'person' || !!t.person}
+                onSelect={() => onSelect(t.id)}
+                onOpen={() => onOpen(t.id)}
+              />
+            ),
+          )}
           {items.length === 0 && !isDone && <div className="todo-section-empty">Nothing here</div>}
         </div>
       )}

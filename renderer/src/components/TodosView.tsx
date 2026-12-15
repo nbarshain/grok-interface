@@ -34,13 +34,14 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
   const [person, setPerson] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
+  const [droppedOpen, setDroppedOpen] = useState(false);
   const [widths, setWidths] = useState(() => ({ list: loadColumnWidth('list'), detail: loadColumnWidth('detail') }));
   const [collapsed, setCollapsed] = useState(() => loadDetailCollapsed(followups));
   const viewRef = useRef<HTMLDivElement>(null);
   const groups = groupTodos(followups ? [] : todos);
   const people = groupFollowups(followups ? todos : []);
   const stale = followups ? 0 : staleCount(todos, new Date());
-  const selected = todos.find((t) => t.id === selectedId) ?? null;
+  const selected = todos.find((t) => t.id === selectedId && !t.dropped_at) ?? null;
   // Both tabs stay mounted, so look only inside this one.
   const find = <T extends Element>(selector: string) => viewRef.current?.querySelector<T>(selector) ?? null;
   const rowSelector = (id: string) => `.todos-list .todo-row[data-todo-id="${CSS.escape(id)}"]`;
@@ -78,6 +79,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
   }, [reveal]);
 
   const done = followups ? people.done : groups.done;
+  const dropped = followups ? people.dropped : groups.dropped;
   const visible = [...groups.quick, ...PRIORITIES.flatMap((p) => groups[p]), ...people.people.flatMap((p) => p.items), ...(doneOpen ? done : [])];
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -188,6 +190,9 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
             </>
           )}
           <TodoSection kind="done" items={done} {...sectionProps} open={doneOpen} onToggleOpen={() => setDoneOpen((o) => !o)} />
+          {dropped.length > 0 && (
+            <TodoSection kind="dropped" items={dropped} {...sectionProps} open={droppedOpen} onToggleOpen={() => setDroppedOpen((o) => !o)} />
+          )}
         </div>
       </div>
       {divider('list', '.todos-list')}

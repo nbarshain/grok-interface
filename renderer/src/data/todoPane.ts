@@ -18,8 +18,9 @@ export interface ChatItems {
   recently_done: { id: string; title: string; done_at: string; person?: string }[];
 }
 
-export function chatItems(items: readonly Todo[], followups: boolean): ChatItems {
+export function chatItems(all: readonly Todo[], followups: boolean): ChatItems {
   const who = (t: Todo) => (followups && t.person ? { person: t.person } : {});
+  const items = all.filter((t) => !t.dropped_at);
   return {
     open: items
       .filter((t) => !t.done_at)

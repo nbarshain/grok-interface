@@ -4,12 +4,18 @@ const BACKUP_EVERY_MS = 24 * 60 * 60 * 1000;
 const BACKUP_CHECK_MS = 60 * 60 * 1000;
 
 /**
+ * The list file without dropped items, which aren't Noah's to-dos any more.
+ * @param {any} file
+ */
+const withoutDropped = (file) => (file && Array.isArray(file.items) ? { ...file, items: file.items.filter((/** @type {any} */ t) => !t?.dropped_at) } : file);
+
+/**
  * @param {unknown} todos todos.json as it is on disk
  * @param {number} now
  * @param {unknown} [followups] followups.json as it is on disk
  */
 function backupPayload(todos, now, followups) {
-  return { type: 'todo-backup', created_at: new Date(now).toISOString(), todos, ...(followups === undefined ? {} : { followups }) };
+  return { type: 'todo-backup', created_at: new Date(now).toISOString(), todos: withoutDropped(todos), ...(followups === undefined ? {} : { followups: withoutDropped(followups) }) };
 }
 
 /**

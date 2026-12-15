@@ -58,7 +58,7 @@ export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = fals
       </div>
       {!followup && <TodoNudge todo={todo} actions={actions} />}
       {inQuickWins && needsQuickAnswer(todo) && <QuickAnswer todo={todo} actions={actions} />}
-      {menu && <ContextMenu at={menu} onClose={() => setMenu(null)} items={[{ label: 'Delete', onSelect: () => actions.drop(todo.id) }]} />}
+      {menu && <ContextMenu at={menu} onClose={() => setMenu(null)} items={[{ label: 'Drop', onSelect: () => actions.drop(todo.id) }]} />}
     </div>
   );
 }

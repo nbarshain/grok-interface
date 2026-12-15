@@ -6,7 +6,7 @@ import { chatItems, newChatDraft } from '../renderer/src/data/todoPane.ts';
 import { parseTodos, reorder } from '../renderer/src/data/todos.ts';
 
 const require = createRequire(import.meta.url);
-const { applyDoneUpdates, mergeInboxFollowups, mergeInboxTodos, validateReply } = require('../electron/inbox.js');
+const { applyDoneUpdates, DROPPED_KEEP_MS, mergeInboxFollowups, mergeInboxTodos, purgeDropped, validateReply } = require('../electron/inbox.js');
 const { backupPayload } = require('../electron/backup.js');
 const { syncPayload } = require('../electron/sync.js');
 
@@ -104,6 +104,22 @@ const cases = [
   ['chat context: follow-ups carry the person instead of priority; at most 10 recently done', [chatItems([f('o1', 'Alex Example', 1)], true).open, chatItems(Array.from({ length: 12 }, (_, i) => f(`d${i}`, 'Alex Example', i, { done_at: at(20 + i) })), true).recently_done.length], [[{ id: 'o1', title: 'Fake o1', person: 'Alex Example' }], 10]],
   ['new chat draft: the to-do quoted with its description, then a blank line', newChatDraft({ title: 'Fake: renew the demo domain', description: 'Fake: registrar is Example Inc\n\nFake: expires Friday' }), '> To-do: Fake: renew the demo domain\n> Fake: registrar is Example Inc\n>\n> Fake: expires Friday\n\n'],
   ['new chat draft: a follow-up names the person; no description, just the title', newChatDraft(f('n1', 'Alex Example', 1)), '> Follow-up with Alex Example: Fake n1\n\n'],
+  ...(() => {
+    const ids = (xs) => xs.map((t) => t.id);
+    const ago = (ms) => new Date(now.getTime() - ms).toISOString();
+    const list = { updated_at: at(0), items: [f('keep', 'Alex Example', 1), f('edge', 'Alex Example', 2, { dropped_at: ago(DROPPED_KEEP_MS) }), f('old', 'Alex Example', 3, { dropped_at: ago(DROPPED_KEEP_MS + 1) })], received: [{ id: 'old', at: at(3) }] };
+    const purged = purgeDropped(list, now);
+    const resent = mergeInboxFollowups({ items: [f('fake-f9', 'Alex Example', 1, { dropped_at: at(9) })], received: [] }, [file('fake-f9', { title: 'Fake f9, reworded' })], later).list.items[0];
+    const backup = backupPayload({ items: list.items }, now.getTime(), { items: list.items, received: [] });
+    return [
+      ['purge: dropped exactly 30 days ago stays, a millisecond more goes; received untouched', [ids(purged.list.items), purged.purged, purged.list.received], [['keep', 'edge'], ['old'], list.received]],
+      ['purge: nothing old enough leaves the list as it was', purgeDropped({ items: [f('a', 'Alex Example', 1)], received: [] }, now).purged, []],
+      ['dropped follow-ups: their own list, out of people and done', (({ people, done, dropped }) => [people.map((p) => ids(p.items)), ids(done), ids(dropped)])(groupFollowups([f('o', 'Alex Example', 1), f('x', 'Alex Example', 2, { dropped_at: at(9) }), f('y', 'Blake Sample', 3, { done_at: at(8), dropped_at: at(10) })])), [[['o']], [], ['y', 'x']]],
+      ['dropped follow-ups: a resend from Chief of Staff keeps it dropped', [resent.title, resent.dropped_at], ['Fake f9, reworded', at(9)]],
+      ['backup and chat context leave dropped items out', [ids(backup.todos.items), ids(backup.followups.items), chatItems(list.items, true).open.map((t) => t.id), chatItems([f('d', 'Alex Example', 1, { done_at: at(5), dropped_at: at(6) })], true).recently_done], [['keep'], ['keep'], ['keep'], []]],
+      ['sync carries received ids only, no open-item lists', Object.keys(syncPayload([], 'launch', now.getTime(), list.received)), ['type', 'reason', 'since', 'knownReplyIds', 'knownTodoIds', 'knownFollowupIds']],
+    ];
+  })(),
 ];
 
 const fa = f('s1', 'Alex Example', 1, { why: 'Fake why', description: 'Ask:\nFake ask', source: 'Chief of Staff', links: [{ label: 'Fake doc', url: 'https://example.com/doc' }, { threadId: 'fake-t', messageId: 'fake-m' }] });

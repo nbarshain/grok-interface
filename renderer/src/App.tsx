@@ -338,10 +338,8 @@ export function App() {
     () => ({
       ...baseTodoActions,
       drop: (id: string) => {
-        const todo = todos.find((t) => t.id === id);
-        if (!todo) return;
         baseTodoActions.drop(id);
-        showToast('To-do deleted', () => baseTodoActions.insert(todo));
+        showToast('To-do dropped', () => baseTodoActions.restore(id));
       },
       answerQuick: (id: string, tookOver10: boolean | null) => {
         const todo = todos.find((t) => t.id === id);
@@ -356,13 +354,11 @@ export function App() {
     () => ({
       ...baseFollowupActions,
       drop: (id: string) => {
-        const item = followups.find((t) => t.id === id);
-        if (!item) return;
         baseFollowupActions.drop(id);
-        showToast('Follow-up deleted', () => baseFollowupActions.insert(item));
+        showToast('Follow-up dropped', () => baseFollowupActions.restore(id));
       },
     }),
-    [baseFollowupActions, followups],
+    [baseFollowupActions],
   );
   useEffect(() => {
     if (!toast) return;

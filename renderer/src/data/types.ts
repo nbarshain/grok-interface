@@ -121,10 +121,10 @@ export interface GrokApi {
   saveState: (data: StoredState) => Promise<void>;
   loadTodos: () => Promise<unknown>;
   saveTodos: (items: Todo[]) => Promise<void>;
-  onTodosUpdate: (callback: (items: unknown) => void) => () => void;
+  onTodosUpdate: (callback: (items: unknown, removed?: string[]) => void) => () => void;
   loadFollowups: () => Promise<unknown>;
   saveFollowups: (items: Todo[]) => Promise<void>;
-  onFollowupsUpdate: (callback: (items: unknown) => void) => () => void;
+  onFollowupsUpdate: (callback: (items: unknown, removed?: string[]) => void) => () => void;
   /** Opens Google Calendar's week view in the browser, at that YYYY-MM-DD's week if given. */
   openCalendarWeek: (date: string | null) => Promise<void>;
   deleteThread: (threadId: string) => Promise<{ ok: boolean }>;

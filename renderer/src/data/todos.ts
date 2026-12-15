@@ -32,6 +32,8 @@ export interface Todo {
   person?: string;
   /** Set when Noah drags it within its section: its place there, on the created_at (ms) scale (see orderKey). */
   order?: number;
+  /** ISO time Noah dropped it: it shows only under Dropped until restored, and main removes it 30 days later. */
+  dropped_at?: string | null;
 }
 
 // Nearly everything comes from Chief of Staff (or the inbox default 'Bot'), so only other sources get a badge.
@@ -108,10 +110,23 @@ export function reorder(items: readonly Todo[], id: string, index: number, desce
 /** A done quick win stays in Quick Wins until "Took more than 10 min?" is answered or skipped. */
 export const needsQuickAnswer = (t: Pick<Todo, 'quick' | 'done_at' | 'took_over_10'>) => !!t.quick && !!t.done_at && t.took_over_10 === undefined;
 
+/** Drop marks it, so Undo and Restore put it back exactly where it was. */
+export const dropTodo = (todos: readonly Todo[], id: string, now: Date): Todo[] => todos.map((t) => (t.id === id ? { ...t, dropped_at: now.toISOString() } : t));
+export const restoreTodo = (todos: readonly Todo[], id: string): Todo[] =>
+  todos.map((t) => {
+    if (t.id !== id) return t;
+    const { dropped_at: _, ...rest } = t;
+    return rest;
+  });
+
+/** Most recently dropped first. */
+export const droppedItems = (todos: readonly Todo[]) => todos.filter((t) => t.dropped_at).sort((a, b) => time(b.dropped_at) - time(a.dropped_at));
+
 /** Quick wins and open to-dos in each priority section, oldest first unless reordered (orderKey); done ones oldest first. */
-export function groupTodos(todos: readonly Todo[]): Record<Priority | 'quick' | 'done', Todo[]> {
-  const groups: Record<Priority | 'quick' | 'done', Todo[]> = { quick: [], unsorted: [], urgent: [], medium: [], later: [], done: [] };
+export function groupTodos(todos: readonly Todo[]): Record<Priority | 'quick' | 'done' | 'dropped', Todo[]> {
+  const groups: Record<Priority | 'quick' | 'done' | 'dropped', Todo[]> = { quick: [], unsorted: [], urgent: [], medium: [], later: [], done: [], dropped: droppedItems(todos) };
   for (const t of [...todos].sort((a, b) => orderKey(a, Infinity) - orderKey(b, Infinity) || 0)) {
+    if (t.dropped_at) continue;
     groups[(t.quick && !t.done_at) || needsQuickAnswer(t) ? 'quick' : t.done_at ? 'done' : t.priority].push(t);
   }
   groups.done.sort(byAge);
@@ -151,9 +166,9 @@ export function updateTodo(todos: readonly Todo[], id: string, change: Partial<O
 export const STALE_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** Open and not updated for STALE_MS; an unreadable updated_at never nudges. */
-export function isStale(todo: Pick<Todo, 'updated_at' | 'done_at'>, now: Date): boolean {
+export function isStale(todo: Pick<Todo, 'updated_at' | 'done_at' | 'dropped_at'>, now: Date): boolean {
   const t = Date.parse(todo.updated_at);
-  return !todo.done_at && !Number.isNaN(t) && now.getTime() - t >= STALE_MS;
+  return !todo.done_at && !todo.dropped_at && !Number.isNaN(t) && now.getTime() - t >= STALE_MS;
 }
 
 export function staleCount(todos: readonly Todo[], now: Date): number {
