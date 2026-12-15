@@ -39,6 +39,13 @@ export function parseThreadHref(href: string): { threadId: string; messageId?: s
   return m[2] ? { threadId: decodeURIComponent(m[1]), messageId: decodeURIComponent(m[2]) } : { threadId: decodeURIComponent(m[1]) };
 }
 
+/** "New chat" in Detail: the item quoted, then a blank line for Noah's question. */
+export function newChatDraft(todo: Todo): string {
+  const label = todo.person !== undefined ? `Follow-up${todo.person ? ` with ${todo.person}` : ''}` : 'To-do';
+  const lines = [`${label}: ${todo.title}`, ...(todo.description?.trim() ? todo.description.trim().split('\n') : [])];
+  return `${lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n')}\n\n`;
+}
+
 /** Bolds a line that is only a "Label:" (the section headings Chief of Staff writes), outside code fences. */
 export function boldLabelLines(text: string): string {
   let fence = false;

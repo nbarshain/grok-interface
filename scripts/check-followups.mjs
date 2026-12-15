@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import { groupFollowups, newFollowup, proposedDate, scheduleMessage } from '../renderer/src/data/followups.ts';
 import { batchPayload } from '../renderer/src/data/sendHold.ts';
-import { chatItems } from '../renderer/src/data/todoPane.ts';
+import { chatItems, newChatDraft } from '../renderer/src/data/todoPane.ts';
 import { parseTodos, reorder } from '../renderer/src/data/todos.ts';
 
 const require = createRequire(import.meta.url);
@@ -102,6 +102,8 @@ const cases = [
   ['update: other fields and the list\'s received are untouched', [applied.list.items[1].title, applied.list.items[1].priority, applied.list.received], ['Fake from CoS', 'urgent', tlist.received]],
   ['chat context: to-do ids, titles, priority and quick for open ones; recently done newest first', chatItems(applied.list.items.concat([{ ...doneTodo, id: 'fake-older', done_at: at(4) }]), false), { open: [{ id: doneTodo.id, title: 'Fake done one', priority: 'later' }], recently_done: [{ id: handAdded.id, title: 'Fake hand-added', done_at: later.toISOString() }, { id: botTodo.id, title: 'Fake from CoS', done_at: later.toISOString() }, { id: 'fake-older', title: 'Fake done one', done_at: at(4) }] }],
   ['chat context: follow-ups carry the person instead of priority; at most 10 recently done', [chatItems([f('o1', 'Alex Example', 1)], true).open, chatItems(Array.from({ length: 12 }, (_, i) => f(`d${i}`, 'Alex Example', i, { done_at: at(20 + i) })), true).recently_done.length], [[{ id: 'o1', title: 'Fake o1', person: 'Alex Example' }], 10]],
+  ['new chat draft: the to-do quoted with its description, then a blank line', newChatDraft({ title: 'Fake: renew the demo domain', description: 'Fake: registrar is Example Inc\n\nFake: expires Friday' }), '> To-do: Fake: renew the demo domain\n> Fake: registrar is Example Inc\n>\n> Fake: expires Friday\n\n'],
+  ['new chat draft: a follow-up names the person; no description, just the title', newChatDraft(f('n1', 'Alex Example', 1)), '> Follow-up with Alex Example: Fake n1\n\n'],
 ];
 
 const fa = f('s1', 'Alex Example', 1, { why: 'Fake why', description: 'Ask:\nFake ask', source: 'Chief of Staff', links: [{ label: 'Fake doc', url: 'https://example.com/doc' }, { threadId: 'fake-t', messageId: 'fake-m' }] });

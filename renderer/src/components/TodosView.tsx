@@ -20,6 +20,7 @@ interface TodosViewProps {
   /** Collapses or expands Detail each time it changes (0: never asked). */
   detailToggleRequest: number;
   onOpenThread: (link: { threadId: string; messageId?: string }) => void;
+  onNewChat: (todo: Todo) => void;
   /** The Follow-ups tab: the same list grouped by person, without Quick Wins or stale nudges. */
   followups?: boolean;
   /** Follow-ups: asks Chief of Staff for meeting times about these (one, or all of a person's open ones). */
@@ -28,7 +29,7 @@ interface TodosViewProps {
   onOpenCalendar?: () => void;
 }
 
-export function TodosView({ todos, actions, reveal, chat, chatRequest, detailToggleRequest, onOpenThread, followups = false, onSchedule, onOpenCalendar }: TodosViewProps) {
+export function TodosView({ todos, actions, reveal, chat, chatRequest, detailToggleRequest, onOpenThread, onNewChat, followups = false, onSchedule, onOpenCalendar }: TodosViewProps) {
   const [text, setText] = useState('');
   const [person, setPerson] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -204,7 +205,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
                 {chevron('M6.5 1.5 3 5l3.5 3.5')}
               </button>
             </div>
-            <TodoDetail todo={selected} actions={actions} onOpenThread={onOpenThread} noun={noun} onSchedule={onSchedule && ((t) => onSchedule('item', personName(t), [t]))} />
+            <TodoDetail todo={selected} actions={actions} onOpenThread={onOpenThread} onNewChat={onNewChat} noun={noun} onSchedule={onSchedule && ((t) => onSchedule('item', personName(t), [t]))} />
           </div>
           {divider('detail', '.todo-detail-column')}
         </>

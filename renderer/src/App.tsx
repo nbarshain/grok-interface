@@ -9,7 +9,7 @@ import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
 import { todoFromMessage, type Todo } from './data/todos';
 import { proposedDate, scheduleMessage } from './data/followups';
-import { chatItems, FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
+import { chatItems, newChatDraft, FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import type { Attachment } from './data/attachments';
 import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
 import { UrgentColumn } from './components/todos/UrgentColumn';
@@ -375,12 +375,13 @@ export function App() {
     saveTab(id);
   };
 
-  const handleNewThread = useStableCallback((draft: string = '') => {
+  const handleNewThread = useStableCallback((draft: string = '', title: string = 'New discussion') => {
     selectTab('chats');
     const id = `t${Date.now()}`;
     if (draft) setDraft(id, draft);
-    openNewThread({ id, title: 'New discussion', createdAt: Date.now() });
+    openNewThread({ id, title, createdAt: Date.now() });
   });
+  const handleTodoChat = useStableCallback((todo: Todo) => handleNewThread(newChatDraft(todo), todo.title));
 
   const handlePasteNewThread = useStableCallback(async () => {
     const clipboard = (await window.grok?.readClipboardText().catch(() => '')) ?? '';
@@ -801,6 +802,7 @@ export function App() {
         chatRequest={todoChat.seq}
         detailToggleRequest={detailToggle.todos}
         onOpenThread={openThreadLink}
+        onNewChat={handleTodoChat}
       />
     ),
     chats,
@@ -814,6 +816,7 @@ export function App() {
         chatRequest={followupChat.seq}
         detailToggleRequest={detailToggle.followups}
         onOpenThread={openThreadLink}
+        onNewChat={handleTodoChat}
         onSchedule={handleSchedule}
         onOpenCalendar={handleOpenCalendar}
       />
