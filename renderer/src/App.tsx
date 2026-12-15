@@ -319,7 +319,7 @@ export function App() {
         const todo = todos.find((t) => t.id === id);
         if (!todo) return;
         baseTodoActions.drop(id);
-        showToast('To-do dropped', () => baseTodoActions.insert(todo));
+        showToast('To-do deleted', () => baseTodoActions.insert(todo));
       },
       answerQuick: (id: string, tookOver10: boolean | null) => {
         const todo = todos.find((t) => t.id === id);
@@ -337,7 +337,7 @@ export function App() {
         const item = followups.find((t) => t.id === id);
         if (!item) return;
         baseFollowupActions.drop(id);
-        showToast('Follow-up dropped', () => baseFollowupActions.insert(item));
+        showToast('Follow-up deleted', () => baseFollowupActions.insert(item));
       },
     }),
     [baseFollowupActions, followups],

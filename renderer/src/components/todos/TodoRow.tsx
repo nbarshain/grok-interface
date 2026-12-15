@@ -1,5 +1,7 @@
 import { DUE_LABEL, dueFlag, isStale, needsQuickAnswer, PRIORITIES, PRIORITY_LABEL, sourceBadge, type Todo } from '../../data/todos';
+import { useState } from 'react';
 import type { TodoActions } from '../../useTodos';
+import { ContextMenu, menuPosition, type MenuPosition } from '../ContextMenu';
 
 export const TODO_DRAG_TYPE = 'application/x-grok-todo';
 
@@ -21,6 +23,7 @@ interface TodoRowProps {
 export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = false, followup = false, onSelect, onOpen }: TodoRowProps) {
   const done = !!todo.done_at;
   const flag = dueFlag(todo, new Date());
+  const [menu, setMenu] = useState<MenuPosition | null>(null);
   const className = ['todo-row', selected && 'selected', overLimit && 'over-limit', done && 'done'].filter(Boolean).join(' ');
   return (
     <div
@@ -29,6 +32,7 @@ export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = fals
       tabIndex={0}
       draggable={!done}
       onFocus={(e) => e.target === e.currentTarget && onSelect()}
+      onContextMenu={(e) => setMenu(menuPosition(e, 1))}
       onDragStart={(e) => {
         e.dataTransfer.setData(TODO_DRAG_TYPE, todo.id);
         e.dataTransfer.effectAllowed = 'move';
@@ -48,6 +52,7 @@ export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = fals
       </div>
       {!followup && <TodoNudge todo={todo} actions={actions} />}
       {inQuickWins && needsQuickAnswer(todo) && <QuickAnswer todo={todo} actions={actions} />}
+      {menu && <ContextMenu at={menu} onClose={() => setMenu(null)} items={[{ label: 'Delete', onSelect: () => actions.drop(todo.id) }]} />}
     </div>
   );
 }
