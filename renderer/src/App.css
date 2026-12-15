@@ -1429,12 +1429,12 @@ body {
   background: rgba(128, 128, 128, 0.12);
 }
 
-.message.me .diff-chip {
+.message.me .message-text .diff-chip {
   border-color: rgba(255, 255, 255, 0.35);
   color: rgba(255, 255, 255, 0.75);
 }
 
-.message.me .diff-chip:hover {
+.message.me .message-text .diff-chip:hover {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.7);
 }
@@ -2413,12 +2413,16 @@ body {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
-  margin-top: 8px;
+  gap: 8px;
+}
+
+/* 0.78em is sized for message text; here the line is already small. */
+.held-controls .diff-chip {
+  margin-left: 0;
+  font-size: inherit;
 }
 
 .hold-countdown {
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 

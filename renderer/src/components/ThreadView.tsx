@@ -642,7 +642,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
       {isBot && !isDecision && showQuestions && <QuestionCard message={message} onSend={onAnswerQuestions} />}
       {message.delivery === 'held' && holdControls && (
         <div className="delivery held-controls">
-          <button type="button" className="composer-send" onClick={() => holdControls.onUnsend(message.id)}>
+          <button type="button" className="diff-chip" onClick={() => holdControls.onUnsend(message.id)}>
             Unsend
           </button>
           <HoldCountdown end={() => holdControls.getHoldEnd(message.threadId)} />
