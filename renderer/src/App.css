@@ -223,12 +223,13 @@ body {
   outline-offset: -2px;
 }
 
+/* Reads bottom to top in the tab rail's font, like its labels. */
 .todo-detail-strip-label {
   flex-shrink: 0;
   writing-mode: vertical-rl;
+  transform: rotate(180deg);
   white-space: nowrap;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
 }
 
 .todo-pane-empty {
