@@ -16,6 +16,8 @@ export interface TodoActions {
   drop: (id: string) => void;
   /** "Took more than 10 min?" on a checked-off quick win; null skips. App wraps this to tell Chief of Staff. */
   answerQuick: (id: string, tookOver10: boolean | null) => void;
+  /** Dragged within a section (data/todos.ts reorder); doesn't count as touching them. */
+  setOrder: (changes: { id: string; order: number }[]) => void;
 }
 
 const api = (list: 'todos' | 'followups') =>
@@ -73,6 +75,7 @@ export function useTodos(list: 'todos' | 'followups' = 'todos'): [Todo[], TodoAc
       keep: (id) => change(id, {}),
       drop: (id) => setTodos((prev) => prev.filter((t) => t.id !== id)),
       answerQuick: (id, tookOver10) => change(id, { took_over_10: tookOver10 }),
+      setOrder: (changes) => setTodos((prev) => prev.map((t) => ({ ...t, ...changes.find((c) => c.id === t.id) }))),
     };
   }, []);
 

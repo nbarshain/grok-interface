@@ -1,4 +1,4 @@
-import { newTodo, type Todo } from './todos.ts';
+import { newTodo, orderKey, type Todo } from './todos.ts';
 
 /** A follow-up is a to-do with a `person`: something to raise next time Noah meets them. */
 export function newFollowup(person: string, title: string, now: Date): Todo | null {
@@ -17,7 +17,8 @@ const time = (iso: string | null | undefined) => {
 
 /**
  * Open follow-ups by person (same name ignoring case and spacing, shown as their newest item spells it), newest
- * first; people by their newest open item, so anyone with nothing open is left out. Done ones, most recently done first.
+ * first unless reordered (orderKey); people by their newest open item, so anyone with nothing open is left out. Done
+ * ones, most recently done first.
  */
 export function groupFollowups(items: readonly Todo[]): { people: { person: string; items: Todo[] }[]; done: Todo[] } {
   const byPerson = new Map<string, { person: string; items: Todo[] }>();
@@ -28,6 +29,7 @@ export function groupFollowups(items: readonly Todo[]): { people: { person: stri
     if (!byPerson.has(key)) byPerson.set(key, { person: personName(f), items: [] });
     byPerson.get(key)!.items.push(f);
   }
+  for (const p of byPerson.values()) p.items.sort((a, b) => orderKey(b, -Infinity) - orderKey(a, -Infinity) || 0);
   const done = items.filter((f) => f.done_at).sort((a, b) => time(b.done_at) - time(a.done_at));
   return { people: [...byPerson.values()], done };
 }

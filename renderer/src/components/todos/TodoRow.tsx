@@ -4,6 +4,8 @@ import type { TodoActions } from '../../useTodos';
 import { ContextMenu, menuPosition, type MenuPosition } from '../ContextMenu';
 
 export const TODO_DRAG_TYPE = 'application/x-grok-todo';
+/** The row being dragged: drag-over can't read the drag data, and a section needs to know if it's one of its own. */
+export const dragging: { id: string | null } = { id: null };
 
 interface TodoRowProps {
   todo: Todo;
@@ -17,14 +19,16 @@ interface TodoRowProps {
   onSelect: () => void;
   /** A click on the row (the To-dos tab shows it in the detail pane). */
   onOpen: () => void;
+  /** Where a row dragged within the section would land. */
+  dropLine?: 'before' | 'after';
 }
 
 /** One scannable line: title, source badge, due flag and priority chip. The rest is in the detail pane. */
-export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = false, followup = false, onSelect, onOpen }: TodoRowProps) {
+export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = false, followup = false, onSelect, onOpen, dropLine }: TodoRowProps) {
   const done = !!todo.done_at;
   const flag = dueFlag(todo, new Date());
   const [menu, setMenu] = useState<MenuPosition | null>(null);
-  const className = ['todo-row', selected && 'selected', overLimit && 'over-limit', done && 'done'].filter(Boolean).join(' ');
+  const className = ['todo-row', selected && 'selected', overLimit && 'over-limit', done && 'done', dropLine && `drop-${dropLine}`].filter(Boolean).join(' ');
   return (
     <div
       className={className}
@@ -36,7 +40,9 @@ export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = fals
       onDragStart={(e) => {
         e.dataTransfer.setData(TODO_DRAG_TYPE, todo.id);
         e.dataTransfer.effectAllowed = 'move';
+        dragging.id = todo.id;
       }}
+      onDragEnd={() => (dragging.id = null)}
     >
       <div className="todo-row-main" onClick={onOpen}>
         <TodoCheck todo={todo} actions={actions} />

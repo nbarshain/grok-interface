@@ -162,7 +162,7 @@ function inboxFollowup(r, now) {
 }
 
 /**
- * Adds new follow-ups and replaces ones already in the list (keeping whether they're done). An id received before
+ * Adds new follow-ups and replaces ones already in the list (keeping whether they're done and their manual order). An id received before
  * but no longer in the list was deleted, so it stays deleted. `changed` is every added or replaced item, once.
  * @param {{ items: any[], received: { id: string, at: string }[] }} list
  * @param {any[]} replies validated `kind: "followup"` inbox files
@@ -180,7 +180,9 @@ function mergeInboxFollowups(list, replies, now) {
   for (const r of replies) {
     const index = items.findIndex((f) => f.id === r.id);
     if (index !== -1) {
-      items[index] = { ...inboxFollowup(r, now), done_at: items[index].done_at ?? null };
+      // Noah's own state survives the resend: whether it's done and where he dragged it.
+      const { done_at = null, order } = items[index];
+      items[index] = { ...inboxFollowup(r, now), done_at, ...(order !== undefined ? { order } : {}) };
       if (!added.includes(r.id)) updated.push(r.id);
     } else if (received.has(r.id)) {
       duplicates.push(r.id);

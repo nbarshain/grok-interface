@@ -30,6 +30,8 @@ export interface Todo {
   took_over_10?: boolean | null;
   /** Follow-ups only (data/followups.ts): who to raise it with. */
   person?: string;
+  /** Set when Noah drags it within its section: its place there, on the created_at (ms) scale (see orderKey). */
+  order?: number;
 }
 
 // Nearly everything comes from Chief of Staff (or the inbox default 'Bot'), so only other sources get a badge.
@@ -69,13 +71,50 @@ const time = (iso: string | null | undefined) => {
 /** Oldest first by created_at; an unreadable date goes last; ties keep the list's order. */
 const byAge = (a: Todo, b: Todo) => time(a.created_at) - time(b.created_at) || 0;
 
+/**
+ * Where an item sits in its section: its manual `order` once dragged there, else its creation time. Both are on the
+ * same scale, so items never dragged (and new ones) keep their place by age around the dragged ones.
+ */
+export function orderKey(t: Pick<Todo, 'order' | 'created_at'>, unreadable: number): number {
+  if (typeof t.order === 'number' && Number.isFinite(t.order)) return t.order;
+  const at = Date.parse(t.created_at);
+  return Number.isNaN(at) ? unreadable : at;
+}
+
+/**
+ * The `order` changes that move `id` so the section, shown as `items`, has it before what is now at `index`
+ * (`items.length`: last). Usually only the moved item, halfway between its new neighbours; if they're tied, the
+ * whole section is renumbered in its new order. `descending` for sections shown newest first (a person's follow-ups).
+ */
+export function reorder(items: readonly Todo[], id: string, index: number, descending = false): { id: string; order: number }[] {
+  const from = items.findIndex((t) => t.id === id);
+  if (from === -1) return [];
+  const rest = items.filter((t) => t.id !== id);
+  const at = Math.max(0, Math.min(index > from ? index - 1 : index, rest.length));
+  if (at === from) return [];
+  const sign = descending ? -1 : 1;
+  const key = (t: Todo) => orderKey(t, sign * Infinity);
+  const prev = rest[at - 1];
+  const next = rest[at];
+  const order = prev && next ? (key(prev) + key(next)) / 2 : prev ? key(prev) + sign : key(next) - sign;
+  const fits = Number.isFinite(order) && (!prev || sign * (order - key(prev)) > 0) && (!next || sign * (key(next) - order) > 0);
+  if (fits) return [{ id, order }];
+  const moved = [...rest.slice(0, at), items[from], ...rest.slice(at)];
+  const known = moved.map(key).filter(Number.isFinite);
+  const start = known.length ? (descending ? Math.max(...known) : Math.min(...known)) : Date.now();
+  return moved.map((t, i) => ({ id: t.id, order: start + sign * i }));
+}
+
 /** A done quick win stays in Quick Wins until "Took more than 10 min?" is answered or skipped. */
 export const needsQuickAnswer = (t: Pick<Todo, 'quick' | 'done_at' | 'took_over_10'>) => !!t.quick && !!t.done_at && t.took_over_10 === undefined;
 
-/** Quick wins, open to-dos in each priority section, then done ones, each oldest first. */
+/** Quick wins and open to-dos in each priority section, oldest first unless reordered (orderKey); done ones oldest first. */
 export function groupTodos(todos: readonly Todo[]): Record<Priority | 'quick' | 'done', Todo[]> {
   const groups: Record<Priority | 'quick' | 'done', Todo[]> = { quick: [], unsorted: [], urgent: [], medium: [], later: [], done: [] };
-  for (const t of [...todos].sort(byAge)) groups[(t.quick && !t.done_at) || needsQuickAnswer(t) ? 'quick' : t.done_at ? 'done' : t.priority].push(t);
+  for (const t of [...todos].sort((a, b) => orderKey(a, Infinity) - orderKey(b, Infinity) || 0)) {
+    groups[(t.quick && !t.done_at) || needsQuickAnswer(t) ? 'quick' : t.done_at ? 'done' : t.priority].push(t);
+  }
+  groups.done.sort(byAge);
   return groups;
 }
 

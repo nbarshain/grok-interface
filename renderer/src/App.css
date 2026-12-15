@@ -505,9 +505,32 @@ body {
 }
 
 .todo-row {
+  position: relative;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg-secondary);
+}
+
+/* Where a row dragged within its section lands; centred in the 4px gap between rows. */
+.todo-row.drop-before::before,
+.todo-row.drop-after::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  pointer-events: none;
+}
+
+.todo-row.drop-before::before {
+  top: -4px;
+}
+
+.todo-row.drop-after::after {
+  bottom: -4px;
 }
 
 .todo-row:focus {

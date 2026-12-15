@@ -1,6 +1,6 @@
 // Run: node scripts/check-todos.mjs
 import { boldLabelLines, clampColumnWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
-import { dueFlag, groupTodos, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
+import { dueFlag, groupTodos, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, reorder, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
 const todo = (id, priority, min, extra = {}) => ({ id, title: `Fake ${id}`, priority, created_at: at(min), updated_at: at(min), done_at: null, ...extra });
@@ -64,6 +64,25 @@ const cases = [
   ['quick feedback payload', quickFeedbackPayload({ id: 'fake-q', title: 'Fake: rename the sample file' }, false), { thread_id: 'todo-chat', message: 'Quick win done: "Fake: rename the sample file". Took more than 10 min: no.', context: { thread_title: 'To-do chat', recent: [] }, topic: 'todo-chat', feedback: { type: 'quick-feedback', todo_id: 'fake-q', title: 'Fake: rename the sample file', took_over_10: false } }],
   ['load: junk is empty', [parseTodos(null), parseTodos('x'), parseTodos({})], [[], [], []]],
   ['source badge: hidden for Noah, Chief of Staff (any case and spacing) and Bot; shown for anyone else', ['noah', 'Chief of Staff', 'chief  of staff', 'CHIEFOFSTAFF', ' Bot ', 'Devin', 'Chief of Staff Bot', undefined].map((source) => sourceBadge({ source })), [null, null, null, null, null, 'Devin', 'Chief of Staff Bot', null]],
+  ...(() => {
+    // Dragging within a section: apply reorder()'s changes and read the section back.
+    const sec = [todo('a', 'medium', 10), todo('b', 'medium', 20), todo('c', 'medium', 30), todo('d', 'medium', 40)];
+    const move = (xs, id, index) => { const ch = reorder(xs, id, index); return { ch, order: ids(groupTodos(xs.map((t) => ({ ...t, ...ch.find((c) => c.id === t.id) }))).medium) }; };
+    const toEnd = move(sec, 'a', 4);
+    const toMiddle = move(sec, 'd', 1);
+    const tied = [todo('p', 'later', 5), todo('q', 'later', 5), todo('r', 'later', 5)];
+    const tiedMove = move(tied.map((t) => ({ ...t, priority: 'medium' })), 'r', 1);
+    const fresh = todo('new', 'medium', 35);
+    const withNew = ids(groupTodos([...sec.map((t) => ({ ...t, ...toMiddle.ch.find((c) => c.id === t.id) })), fresh]).medium);
+    return [
+      ['reorder: to the end moves only that item, after the last', [toEnd.ch.length, toEnd.order], [1, ['b', 'c', 'd', 'a']]],
+      ['reorder: into the middle lands halfway between its new neighbours', [toMiddle.ch.length, toMiddle.order, toMiddle.ch[0].order === (Date.parse(at(10)) + Date.parse(at(20))) / 2], [1, ['a', 'd', 'b', 'c'], true]],
+      ['reorder: dropping where it already is changes nothing', [reorder(sec, 'b', 1), reorder(sec, 'b', 2), reorder(sec, 'zz', 0)], [[], [], []]],
+      ['reorder: tied neighbours renumber the whole section in its new order', [tiedMove.ch.length, tiedMove.order], [3, ['p', 'r', 'q']]],
+      ['reorder: an item never dragged (new) still sorts by its creation time', withNew, ['a', 'd', 'b', 'c', 'new']],
+      ['done stays oldest first by created_at, whatever its order', ids(groupTodos([todo('x', 'medium', 9, { done_at: at(70), order: 1 }), todo('y', 'medium', 8, { done_at: at(71), order: 2e15 })]).done), ['y', 'x']],
+    ];
+  })(),
 ];
 
 let failures = 0;

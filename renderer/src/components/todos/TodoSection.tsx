@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { isOverLimit, PRIORITY_LABEL, URGENT_LIMIT, type Priority, type Todo } from '../../data/todos';
+import { isOverLimit, PRIORITY_LABEL, reorder, URGENT_LIMIT, type Priority, type Todo } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
-import { TODO_DRAG_TYPE, TodoRow } from './TodoRow';
+import { dragging, TODO_DRAG_TYPE, TodoRow } from './TodoRow';
 
 interface TodoSectionProps {
   /** A priority section, Quick Wins, 'done' (collapsible, not a drop target), or one person's follow-ups. */
@@ -24,6 +24,8 @@ interface TodoSectionProps {
 /** One section of the list; self-contained so a view can show any section alone (e.g. Urgent as a column). */
 export function TodoSection({ kind, person, items, actions, selectedId, onSelect, onOpen, open = true, onToggleOpen, header = true, onSchedule }: TodoSectionProps) {
   const [dropping, setDropping] = useState(false);
+  // A row of this section dragged within it: the drop line sits before the row at this index (items.length: after the last).
+  const [dropAt, setDropAt] = useState<number | null>(null);
   const isDone = kind === 'done';
   const label = kind === 'person' ? person ?? '' : kind === 'quick' ? 'Quick Wins' : isDone ? 'Done' : PRIORITY_LABEL[kind];
   const accepts = (e: React.DragEvent) => !isDone && e.dataTransfer.types.includes(TODO_DRAG_TYPE);
@@ -34,13 +36,24 @@ export function TodoSection({ kind, person, items, actions, selectedId, onSelect
       onDragOver={(e) => {
         if (!accepts(e)) return;
         e.preventDefault();
-        setDropping(true);
+        if (items.some((t) => t.id === dragging.id)) {
+          const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('.todo-row')];
+          const at = rows.findIndex((r) => e.clientY < r.getBoundingClientRect().top + r.offsetHeight / 2);
+          setDropAt(at === -1 ? rows.length : at);
+        } else setDropping(true);
       }}
-      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropping(false)}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+        setDropping(false);
+        setDropAt(null);
+      }}
+      onDragEnd={() => setDropAt(null)}
       onDrop={(e) => {
         setDropping(false);
+        setDropAt(null);
         const id = e.dataTransfer.getData(TODO_DRAG_TYPE);
         if (isDone || !id) return;
+        if (items.some((t) => t.id === id)) return dropAt !== null && actions.setOrder(reorder(items, id, dropAt, kind === 'person'));
         if (kind === 'person') return person && actions.edit(id, { person });
         // Dropped on Quick Wins it becomes one; dropped on a priority it leaves Quick Wins for that section.
         if (kind === 'quick') return actions.edit(id, { quick: true });
@@ -73,6 +86,7 @@ export function TodoSection({ kind, person, items, actions, selectedId, onSelect
               todo={t}
               actions={actions}
               selected={t.id === selectedId}
+              dropLine={dropAt === i ? 'before' : dropAt === items.length && i === items.length - 1 ? 'after' : undefined}
               overLimit={kind !== 'quick' && kind !== 'person' && !isDone && isOverLimit(kind, i)}
               inQuickWins={kind === 'quick'}
               followup={kind === 'person' || !!t.person}

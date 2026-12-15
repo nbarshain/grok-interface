@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import { groupFollowups, newFollowup, proposedDate, scheduleMessage } from '../renderer/src/data/followups.ts';
 import { batchPayload } from '../renderer/src/data/sendHold.ts';
-import { parseTodos } from '../renderer/src/data/todos.ts';
+import { parseTodos, reorder } from '../renderer/src/data/todos.ts';
 
 const require = createRequire(import.meta.url);
 const { mergeInboxFollowups, mergeInboxTodos, validateReply } = require('../electron/inbox.js');
@@ -38,6 +38,13 @@ const groups = groupFollowups([
   f('c0', 'Casey Placeholder', 5), f('d1', 'Drew Demo', 60, { done_at: at(70) }), f('b0', 'Blake Sample', 1, { done_at: at(80) }),
 ]);
 
+const ordered = { ...first.list, items: [{ ...item, order: 123 }] };
+const resent = mergeInboxFollowups(ordered, [file('fake-f1', { title: 'Fake f1, resent' })], later).list.items[0];
+const alex = [f('n3', 'Alex Example', 30), f('n2', 'Alex Example', 20), f('n1', 'Alex Example', 10)];
+const alexMove = reorder(alex, 'n1', 0, true);
+const alexAfter = groupFollowups(alex.map((t) => ({ ...t, ...alexMove.find((c) => c.id === t.id) }))).people[0].items.map((t) => t.id);
+const alexNew = groupFollowups([...alex.map((t) => ({ ...t, ...alexMove.find((c) => c.id === t.id) })), f('n4', 'Alex Example', 40)]).people[0].items.map((t) => t.id);
+
 const cases = [
   ['valid: a full follow-up', validateReply(full), null],
   ['valid: only id, person, title, created_at are required', validateReply(file('fake-min')), null],
@@ -72,6 +79,9 @@ const cases = [
   ['load: person kept', parseTodos([f('a1', 'Alex Example', 1)])[0].person, 'Alex Example'],
   ['backup: followups go along', backupPayload({ items: [] }, now.getTime(), { items: [item] }), { type: 'todo-backup', created_at: now.toISOString(), todos: { items: [] }, followups: { items: [item] } }],
   ['sync: knownFollowupIds from the last 14 days', syncPayload([], 'timer', now.getTime(), [], [{ id: 'fake-f1', at: at(0) }, { id: 'fake-old', at: '2026-11-01T00:00:00.000Z' }]).knownFollowupIds, ['fake-f1']],
+  ['inbox resend replaces the fields but keeps the manual order', [resent.title, resent.order], ['Fake f1, resent', 123]],
+  ['reorder a person (newest first): dragging the oldest to the top', [alexMove.length, alexAfter], [1, ['n1', 'n3', 'n2']]],
+  ['reorder a person: a newer follow-up still goes on top', alexNew, ['n4', 'n1', 'n3', 'n2']],
 ];
 
 const fa = f('s1', 'Alex Example', 1, { why: 'Fake why', description: 'Ask:\nFake ask', source: 'Chief of Staff', links: [{ label: 'Fake doc', url: 'https://example.com/doc' }, { threadId: 'fake-t', messageId: 'fake-m' }] });
