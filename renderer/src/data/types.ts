@@ -3,7 +3,7 @@ import type { DraftAction, DraftEdit } from './messageDrafts';
 import type { FileState } from './fileExistence';
 import type { Todo } from './todos';
 import type { ScheduleRequest } from './followups';
-import type { FOLLOWUP_CHAT_TOPIC, TODO_CHAT_TOPIC } from './todoPane';
+import type { ChatItems, FOLLOWUP_CHAT_TOPIC, TODO_CHAT_TOPIC } from './todoPane';
 
 export interface Thread {
   id: string;
@@ -95,8 +95,8 @@ export interface StoredState {
 export interface BotPayload {
   thread_id: string;
   message: string;
-  /** `followups`: the full follow-ups of a schedule request. */
-  context: { thread_title: string; recent: { role: 'user' | 'assistant'; text: string }[]; followups?: Todo[] };
+  /** `followups`: the full follow-ups of a schedule request. `items`: the to-dos / follow-ups, from their tab's chat. */
+  context: { thread_title: string; recent: { role: 'user' | 'assistant'; text: string }[]; followups?: Todo[]; items?: ChatItems };
   /** Asks Chief of Staff to propose meeting times (data/followups.ts scheduleMessage). */
   schedule?: ScheduleRequest;
   reply_to?: ReplyRef;

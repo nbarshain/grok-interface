@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
-const { mergeInboxFollowups, mergeInboxTodos, replyTitle, validateReply } = require('./inbox');
+const { applyDoneUpdates, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 
@@ -277,12 +277,19 @@ function processInbox() {
   const todoReplies = [];
   /** @type {any[]} */
   const followupReplies = [];
+  /** @type {{ file: string, reply: any }[]} done-state updates, applied once this batch's new items are in */
+  const doneUpdates = [];
 
   for (const file of files) {
     const reply = readJson(path.join(inboxDir(), file));
     const reason = reply === null ? 'invalid JSON' : validateReply(reply);
     if (reason) {
       rejectInboxFile(file, reason);
+      continue;
+    }
+    if (UPDATE_KINDS.includes(reply.kind)) {
+      doneUpdates.push({ file, reply });
+      if (reply.thread_id) syncer.replyArrived(reply.thread_id);
       continue;
     }
     consumed.push(file);
@@ -339,6 +346,24 @@ function processInbox() {
       added.forEach((id) => followupList.pending.add(id));
       win?.webContents.send('followups-update', changed);
       changed.forEach((f) => console.log(`[Electron] inbox: ${added.includes(f.id) ? 'accepted' : 'updated'} follow-up ${f.id} for ${f.person} from ${f.source}`));
+    }
+  }
+
+  /** @type {[string, string, ReturnType<typeof listFile>, string][]} */
+  const updateTargets = [['todo_update', 'to-do', todoList, 'todos-update'], ['followup_update', 'follow-up', followupList, 'followups-update']];
+  for (const [kind, noun, list, channel] of updateTargets) {
+    const batch = doneUpdates.filter((u) => u.reply.kind === kind);
+    if (batch.length === 0) continue;
+    const { list: next, changed, unchanged, unknown } = applyDoneUpdates(list.load(), batch.map((u) => u.reply), new Date());
+    for (const { file, reply } of batch) {
+      if (unknown.includes(reply.id)) rejectInboxFile(file, `no ${noun} with id ${reply.id} (never added, or deleted)`);
+      else consumed.push(file);
+    }
+    unchanged.forEach((id) => console.log(`[Electron] inbox: ${noun} ${id} already ${batch.find((u) => u.reply.id === id)?.reply.done ? 'done' : 'open'}, no change`));
+    if (changed.length > 0) {
+      list.save(next);
+      win?.webContents.send(channel, changed);
+      changed.forEach((t) => console.log(`[Electron] inbox: ${noun} ${t.id} ${t.done_at ? 'checked off' : 'reopened'}`));
     }
   }
 

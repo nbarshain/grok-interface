@@ -9,7 +9,7 @@ import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
 import { todoFromMessage, type Todo } from './data/todos';
 import { proposedDate, scheduleMessage } from './data/followups';
-import { FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
+import { chatItems, FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
 import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
@@ -189,7 +189,8 @@ export function App() {
     try {
       const paneChat = PANE_CHATS[threadId];
       const base = batchPayload(paneChat?.thread ?? current.threads.find((t) => t.id === threadId), threadMessages, batch);
-      const payload: BotPayload = paneChat ? { ...base, topic: paneChat.topic } : base;
+      const items = threadId === TODO_CHAT_ID ? chatItems(listsRef.current.todos, false) : threadId === FOLLOWUP_CHAT_ID ? chatItems(listsRef.current.followups, true) : null;
+      const payload: BotPayload = paneChat ? { ...base, context: { ...base.context, ...(items ? { items } : {}) }, topic: paneChat.topic } : base;
       ok = (await window.grok.sendToBot(payload)).ok;
     } catch (err) {
       logError('send', err);
@@ -310,6 +311,9 @@ export function App() {
   tabRef.current = tab;
   const [todos, baseTodoActions] = useTodos();
   const [followups, baseFollowupActions] = useTodos('followups');
+  // A held send goes out from a timer; it reads the lists as they are then.
+  const listsRef = useRef({ todos, followups });
+  listsRef.current = { todos, followups };
   const [toast, setToast] = useState<{ text: string; seq: number; undo?: () => void } | null>(null);
   const showToast = (text: string, undo?: () => void) => setToast((prev) => ({ text, undo, seq: (prev?.seq ?? 0) + 1 }));
   const todoActions = useMemo(

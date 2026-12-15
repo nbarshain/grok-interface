@@ -4,6 +4,9 @@ const TODO_PRIORITIES = ['unsorted', 'urgent', 'medium', 'later'];
 /** Received bot to-do ids are remembered this long, past the 14-day sync window, so resends are recognized. */
 const RECEIVED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** Check an existing item off (or reopen it) when Noah asks Chief of Staff to. */
+const UPDATE_KINDS = ['todo_update', 'followup_update'];
+
 const nonEmpty = (/** @type {unknown} */ v) => typeof v === 'string' && v.trim() !== '';
 
 /**
@@ -14,6 +17,7 @@ function validateReply(r) {
   if (!r || typeof r !== 'object') return 'not an object';
   if (r.kind === 'todo') return validateTodo(r);
   if (r.kind === 'followup') return validateFollowup(r);
+  if (UPDATE_KINDS.includes(r.kind)) return validateUpdate(r);
   if (!nonEmpty(r.id)) return 'missing id';
   if (!nonEmpty(r.thread_id)) return 'missing thread_id';
   if (!KINDS.includes(r.kind)) return `invalid kind ${JSON.stringify(r.kind)}`;
@@ -41,6 +45,18 @@ function validateTodo(r) {
   if (!nonEmpty(r.title)) return 'missing title';
   if (!nonEmpty(r.created_at) || Number.isNaN(Date.parse(r.created_at))) return 'invalid created_at';
   return validateDetails(r);
+}
+
+/**
+ * `kind: "todo_update"` / `"followup_update"`: `{ id, done }` for an item already in the list.
+ * @param {any} r
+ * @returns {string | null}
+ */
+function validateUpdate(r) {
+  if (!nonEmpty(r.id)) return 'missing id';
+  if (typeof r.done !== 'boolean') return 'done must be true or false';
+  if (r.thread_id !== undefined && typeof r.thread_id !== 'string') return 'thread_id must be a string';
+  return null;
 }
 
 /**
@@ -201,6 +217,34 @@ function mergeInboxFollowups(list, replies, now) {
 }
 
 /**
+ * Applies `todo_update` / `followup_update` files in order, like Noah's checkbox: done sets `done_at` (and
+ * `updated_at`) to now, not done clears it. One already in that state is left alone, so a resend changes nothing.
+ * An id not in the list (never there, or deleted) is `unknown`, and nothing is created for it.
+ * @param {{ items: any[], received: { id: string, at: string }[] }} list
+ * @param {{ id: string, done: boolean }[]} updates
+ * @param {Date} now
+ */
+function applyDoneUpdates(list, updates, now) {
+  const items = [...list.items];
+  /** @type {Map<string, any>} */
+  const changed = new Map();
+  /** @type {string[]} */
+  const unchanged = [];
+  /** @type {string[]} */
+  const unknown = [];
+  for (const u of updates) {
+    const index = items.findIndex((t) => t.id === u.id);
+    if (index === -1) unknown.push(u.id);
+    else if (!!items[index].done_at === u.done) unchanged.push(u.id);
+    else {
+      items[index] = { ...items[index], done_at: u.done ? now.toISOString() : null, updated_at: now.toISOString() };
+      changed.set(u.id, items[index]);
+    }
+  }
+  return { list: { ...list, items }, changed: [...changed.values()], unchanged, unknown };
+}
+
+/**
  * The title an inbox reply gives its existing thread, or null to leave it. `rename: true` means Noah asked CoS to
  * rename it, so it wins over any name; otherwise `title` only replaces a default name he hasn't set himself.
  * @param {{ title: string, named?: boolean }} thread
@@ -215,4 +259,4 @@ function replyTitle(thread, reply) {
   return reply.title && !thread.named && DEFAULT_THREAD_TITLES.includes(thread.title) ? reply.title : null;
 }
 
-module.exports = { mergeInboxFollowups, mergeInboxTodos, replyTitle, validateReply };
+module.exports = { applyDoneUpdates, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply };

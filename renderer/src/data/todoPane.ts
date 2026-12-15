@@ -1,3 +1,4 @@
+import type { Todo } from './todos';
 import type { BotPayload } from './types';
 
 /** The To-dos tab's Chief of Staff chat: one persistent thread that never shows in Chats. Main has the same id. */
@@ -7,6 +8,29 @@ export const TODO_CHAT_TOPIC = 'todo-chat';
 /** The Follow-ups tab's chat, the same way. */
 export const FOLLOWUP_CHAT_ID = 'followup-chat';
 export const FOLLOWUP_CHAT_TOPIC = 'followup-chat';
+
+/** Recently done items sent along, so Chief of Staff can reopen one Noah names. */
+const RECENTLY_DONE = 10;
+
+/** Ids and titles of a tab's items, sent with each message from its chat, so Chief of Staff can act on one Noah names. */
+export interface ChatItems {
+  open: { id: string; title: string; priority?: Todo['priority']; quick?: true; person?: string }[];
+  recently_done: { id: string; title: string; done_at: string; person?: string }[];
+}
+
+export function chatItems(items: readonly Todo[], followups: boolean): ChatItems {
+  const who = (t: Todo) => (followups && t.person ? { person: t.person } : {});
+  return {
+    open: items
+      .filter((t) => !t.done_at)
+      .map((t) => ({ id: t.id, title: t.title, ...(followups ? who(t) : { priority: t.priority, ...(t.quick ? { quick: true as const } : {}) }) })),
+    recently_done: items
+      .filter((t): t is Todo & { done_at: string } => !!t.done_at)
+      .sort((a, b) => Date.parse(b.done_at) - Date.parse(a.done_at))
+      .slice(0, RECENTLY_DONE)
+      .map((t) => ({ id: t.id, title: t.title, done_at: t.done_at, ...who(t) })),
+  };
+}
 
 /** A description link to a chat message: grok://thread/<threadId>[/<messageId>]. */
 export function parseThreadHref(href: string): { threadId: string; messageId?: string } | null {

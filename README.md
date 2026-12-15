@@ -222,7 +222,7 @@ A send never disappears: the composer clears only once the message is in the thr
 
 If Noah's earlier messages in the thread were sent and the bot hasn't replied since, the POST adds `"continues": { "message_ids": ["m…"], "text": "the earlier text(s), blank-line separated" }`, so the bot can treat it as a follow-up; `message` still reads on its own. Any bot reply in the thread ends that. The main process logs `send: thread t1 (…), 2 message(s), continues -> HTTP 200`.
 
-Messages from the Follow-ups tab's chat look the same with `"thread_id": "followup-chat"`, `"thread_title": "Follow-up chat"` and `"topic": "followup-chat"`: Noah wants Chief of Staff to add, change or explain follow-ups. Like the to-do chat, `context.recent` holds only that chat's last 10 messages; the follow-up list itself isn't sent, except with a schedule request below (Chief of Staff has it from the daily backup and the inbox files it wrote). Reply with that `thread_id`, and add or update follow-ups with inbox follow-up files (see [Adding follow-ups](#adding-follow-ups-inbox)). Example (fake values):
+Messages from the Follow-ups tab's chat look the same with `"thread_id": "followup-chat"`, `"thread_title": "Follow-up chat"` and `"topic": "followup-chat"`: Noah wants Chief of Staff to add, change or explain follow-ups. Like the to-do chat, `context.recent` holds only that chat's last 10 messages; the follow-ups go along as ids and titles in `context.items` (below), and in full only with a schedule request. Reply with that `thread_id`, and add or update follow-ups with inbox follow-up files (see [Adding follow-ups](#adding-follow-ups-inbox)). Example (fake values):
 
 ```json
 {
@@ -236,6 +236,20 @@ Messages from the Follow-ups tab's chat look the same with `"thread_id": "follow
   "topic": "followup-chat"
 }
 ```
+
+Messages from the To-do and Follow-up chats also carry `context.items`, the tab's items with their ids, so Chief of Staff can act on one Noah names (for example check it off; see [Checking off to-dos and follow-ups](#checking-off-to-dos-and-follow-ups-inbox)): `open` lists every open item, and `recently_done` the 10 most recently done, newest first. To-dos give `priority` (and `quick: true` for quick wins), follow-ups give `person`. Example (fake values):
+
+```json
+"items": {
+  "open": [
+    { "id": "todo-1797000000000", "title": "Fake: call the sample vendor", "priority": "urgent" },
+    { "id": "fake-bot-todo-0001", "title": "Fake: reply to the demo invite", "priority": "unsorted", "quick": true }
+  ],
+  "recently_done": [{ "id": "fake-bot-todo-0002", "title": "Fake: book the sample room", "done_at": "2026-12-15T03:40:00.000Z" }]
+}
+```
+
+For the Follow-up chat each item has `person` (e.g. `{ "id": "fake-followup-0001", "title": "Fake: ask how the sample launch retro went", "person": "Alex Example" }`) instead of `priority`.
 
 A "Schedule call" or "Schedule meeting" send adds a top-level `schedule` with the person, the follow-up ids and `scope` (`"item"` for one follow-up, `"person"` for all of that person's open ones), and the full follow-up objects (as in the backup) in `context.followups`. If a held batch has several, the last one is used. The main process logs `send: thread followup-chat (topic followup-chat), 1 message(s), schedule item for Alex Example (1 follow-up(s)) -> HTTP 200`. Example (fake values, `message` and `recent` shortened):
 
@@ -406,6 +420,29 @@ A follow-up is something to raise with a person next time Noah meets them. Chief
 - `title` (required): non-empty text. `created_at` (required): ISO 8601; ordering is newest first by it.
 - `why`, `description`, `from`, `thread_id`, `links`, `priority`, `due`: optional, exactly as for to-dos (`description` in the same Chief of Staff Markdown format; `from` defaults to `Bot`; `thread_id` adds a link back to that chat; `priority` is `unsorted`, `urgent`, `medium` or `later`, default `unsorted`; `due` is `YYYY-MM-DD`). A follow-up file is a to-do file plus `person`, and shows the same way. `quick` is ignored (Quick Wins are to-dos only).
 - A missing or badly shaped field moves the file to `inbox/rejected/`. Logs: `inbox: accepted follow-up <id> for <person> from <from>` or `inbox: updated follow-up <id> …`.
+
+### Checking off to-dos and follow-ups (inbox)
+
+When Noah asks Chief of Staff to check off (or reopen) a to-do or follow-up, it writes an inbox file with `"kind": "todo_update"` or `"kind": "followup_update"`, in the same folder and the same way as replies. It works for any item in the list, including ones Noah added by hand; messages from the To-do and Follow-up chats carry every item's `id` (see `context.items` in [Sending to Chief of Staff](#sending-to-chief-of-staff)), and so does the daily backup. Example (fake values):
+
+```json
+{
+  "kind": "todo_update",
+  "id": "todo-1797000000000",
+  "done": true,
+  "thread_id": "todo-chat",
+  "created_at": "2026-12-15T04:00:00Z"
+}
+```
+
+- `kind` (required): `"todo_update"` for a to-do, `"followup_update"` for a follow-up.
+- `id` (required): the item's `id`.
+- `done` (required): `true` checks it off exactly like Noah's checkbox (it moves to Done with `done_at` and `updated_at` set to now; a quick win then asks "Took more than 10 min?" in Quick Wins); `false` reopens it (`done_at: null`).
+- `thread_id`, `created_at`, `from`: optional and ignored, except that `thread_id` counts as a reply in that chat for the missed-reply sync. Nothing else about the item changes.
+- An item already in that state is left alone, so a resent file changes nothing.
+- An `id` not in the list (never added, or deleted) moves the file to `inbox/rejected/` (`no to-do with id … (never added, or deleted)`); nothing is created, so a deleted item never comes back. A badly shaped file is rejected the same way (`missing id`, `done must be true or false`).
+- Several update files in one batch apply in order, after any new to-dos or follow-ups in the same batch, so a file can check off an item added alongside it.
+- Logs: `inbox: to-do <id> checked off`, `inbox: to-do <id> reopened`, `inbox: to-do <id> already done, no change` (and the same with `follow-up`).
 
 ### To-do backup
 

@@ -2,10 +2,11 @@
 import { createRequire } from 'node:module';
 import { groupFollowups, newFollowup, proposedDate, scheduleMessage } from '../renderer/src/data/followups.ts';
 import { batchPayload } from '../renderer/src/data/sendHold.ts';
+import { chatItems } from '../renderer/src/data/todoPane.ts';
 import { parseTodos, reorder } from '../renderer/src/data/todos.ts';
 
 const require = createRequire(import.meta.url);
-const { mergeInboxFollowups, mergeInboxTodos, validateReply } = require('../electron/inbox.js');
+const { applyDoneUpdates, mergeInboxFollowups, mergeInboxTodos, validateReply } = require('../electron/inbox.js');
 const { backupPayload } = require('../electron/backup.js');
 const { syncPayload } = require('../electron/sync.js');
 
@@ -45,6 +46,16 @@ const alexMove = reorder(alex, 'n1', 0, true);
 const alexAfter = groupFollowups(alex.map((t) => ({ ...t, ...alexMove.find((c) => c.id === t.id) }))).people[0].items.map((t) => t.id);
 const alexNew = groupFollowups([...alex.map((t) => ({ ...t, ...alexMove.find((c) => c.id === t.id) })), f('n4', 'Alex Example', 40)]).people[0].items.map((t) => t.id);
 
+// Done-state updates (todo_update / followup_update).
+const handAdded = { id: 'todo-1797000000000', title: 'Fake hand-added', priority: 'medium', created_at: at(1), updated_at: at(1), done_at: null, source: 'noah' };
+const botTodo = { id: 'fake-bot-todo', title: 'Fake from CoS', priority: 'urgent', created_at: at(2), updated_at: at(2), done_at: null, source: 'Chief of Staff', quick: true };
+const doneTodo = { id: 'fake-done', title: 'Fake done one', priority: 'later', created_at: at(3), updated_at: at(3), done_at: at(9) };
+const tlist = { items: [handAdded, botTodo, doneTodo], received: [{ id: 'fake-deleted', at: at(0) }] };
+const upd = (id, done, extra = {}) => ({ kind: 'todo_update', id, done, ...extra });
+const applied = applyDoneUpdates(tlist, [upd(handAdded.id, true), upd(botTodo.id, true), upd(doneTodo.id, false)], later);
+const twice = applyDoneUpdates(applied.list, [upd(handAdded.id, true), upd(doneTodo.id, false)], new Date('2026-12-14T22:00:00.000Z'));
+const missing = applyDoneUpdates(tlist, [upd('fake-deleted', true), upd('fake-never', false)], later);
+
 const cases = [
   ['valid: a full follow-up', validateReply(full), null],
   ['valid: only id, person, title, created_at are required', validateReply(file('fake-min')), null],
@@ -82,6 +93,15 @@ const cases = [
   ['inbox resend replaces the fields but keeps the manual order', [resent.title, resent.order], ['Fake f1, resent', 123]],
   ['reorder a person (newest first): dragging the oldest to the top', [alexMove.length, alexAfter], [1, ['n1', 'n3', 'n2']]],
   ['reorder a person: a newer follow-up still goes on top', alexNew, ['n4', 'n1', 'n3', 'n2']],
+  ['update: valid todo_update / followup_update', [validateReply(upd('x', true)), validateReply({ kind: 'followup_update', id: 'x', done: false, thread_id: 'followup-chat' })], [null, null]],
+  ['update: rejects a missing id or a non-boolean done', [validateReply(upd(' ', true)), validateReply(upd('x', 'yes')), validateReply({ kind: 'todo_update', id: 'x' })], ['missing id', 'done must be true or false', 'done must be true or false']],
+  ['update: done checks off a hand-added and a bot to-do like the checkbox (done_at and updated_at now)', [applied.changed.map((t) => t.id), applied.list.items[0].done_at, applied.list.items[0].updated_at, applied.list.items[1].done_at, applied.list.items[1].quick], [[handAdded.id, botTodo.id, doneTodo.id], later.toISOString(), later.toISOString(), later.toISOString(), true]],
+  ['update: done false reopens', [applied.list.items[2].done_at, applied.list.items[2].updated_at], [null, later.toISOString()]],
+  ['update: applying it again changes nothing (keeps the first done_at)', [twice.changed, twice.unchanged, twice.list.items[0].done_at, twice.list.items[0].updated_at], [[], [handAdded.id, doneTodo.id], later.toISOString(), later.toISOString()]],
+  ['update: unknown or deleted ids are unknown and create nothing', [missing.unknown, missing.changed, missing.list.items.length], [['fake-deleted', 'fake-never'], [], 3]],
+  ['update: other fields and the list\'s received are untouched', [applied.list.items[1].title, applied.list.items[1].priority, applied.list.received], ['Fake from CoS', 'urgent', tlist.received]],
+  ['chat context: to-do ids, titles, priority and quick for open ones; recently done newest first', chatItems(applied.list.items.concat([{ ...doneTodo, id: 'fake-older', done_at: at(4) }]), false), { open: [{ id: doneTodo.id, title: 'Fake done one', priority: 'later' }], recently_done: [{ id: handAdded.id, title: 'Fake hand-added', done_at: later.toISOString() }, { id: botTodo.id, title: 'Fake from CoS', done_at: later.toISOString() }, { id: 'fake-older', title: 'Fake done one', done_at: at(4) }] }],
+  ['chat context: follow-ups carry the person instead of priority; at most 10 recently done', [chatItems([f('o1', 'Alex Example', 1)], true).open, chatItems(Array.from({ length: 12 }, (_, i) => f(`d${i}`, 'Alex Example', i, { done_at: at(20 + i) })), true).recently_done.length], [[{ id: 'o1', title: 'Fake o1', person: 'Alex Example' }], 10]],
 ];
 
 const fa = f('s1', 'Alex Example', 1, { why: 'Fake why', description: 'Ask:\nFake ask', source: 'Chief of Staff', links: [{ label: 'Fake doc', url: 'https://example.com/doc' }, { threadId: 'fake-t', messageId: 'fake-m' }] });
