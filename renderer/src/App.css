@@ -2409,6 +2409,19 @@ body {
   color: var(--text-muted);
 }
 
+.held-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.hold-countdown {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .delivery.failed {
   color: var(--danger);
 }

@@ -18,6 +18,7 @@ import { DraftCard } from './DraftCard';
 import { parseDrafts, type DraftAction } from '../data/messageDrafts';
 import type { KeyedAnswer } from '../data/questionItems';
 import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsReply';
+import { unsendText } from '../data/sendHold';
 
 const NEAR_BOTTOM_PX = 80;
 const FLASH_MS = 1600;
@@ -42,6 +43,10 @@ interface ThreadViewProps {
   onDraftChange: (threadId: string, text: string) => void;
   onAnswerDecision: (messageId: string, picks: string[], other?: string) => void;
   onRetry: (messageId: string) => void;
+  /** Cancels the held send of this message's thread; returns the messages it took back, oldest first. */
+  onUnsend: (messageId: string) => Message[];
+  /** When the thread's held send goes out (ms), or undefined with none held. */
+  getHoldEnd: (threadId: string) => number | undefined;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
   onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
   onDraftAction: (messageId: string, key: string, action: DraftAction) => void;
@@ -73,6 +78,8 @@ export function ThreadView({
   onDraftChange,
   onAnswerDecision,
   onRetry,
+  onUnsend,
+  getHoldEnd,
   onSetNotAddressed,
   onAnswerQuestions,
   onDraftAction,
@@ -97,6 +104,7 @@ export function ThreadView({
   const [showJump, setShowJump] = useState(false);
   const [unseen, setUnseen] = useState(false);
   const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
+  const [restore, setRestore] = useState<{ held: Message[]; seq: number } | null>(null);
   const seenCountRef = useRef(messages.length);
   const nextFlagRef = useRef(0);
   /** Bumped by each Cmd+F; null while the find bar is closed. */
@@ -164,6 +172,11 @@ export function ThreadView({
     return sent;
   };
 
+  const unsend = useStableCallback((messageId: string) => {
+    const held = onUnsend(messageId);
+    if (held.length) setRestore((prev) => ({ held, seq: (prev?.seq ?? 0) + 1 }));
+  });
+
   const startReply = useStableCallback((message: Message) => {
     setReplyTo(replyRef(message));
     inputRef.current?.focus();
@@ -205,6 +218,7 @@ export function ThreadView({
 
   const hasMessages = messages.length > 0;
   const fork = thread?.forkedFrom;
+  const lastHeldId = messages.filter((m) => m.author === 'me' && m.delivery === 'held').pop()?.id;
   const latestDeliveredId = messages.filter((m) => m.author === 'me' && m.delivery === 'sent').pop()?.id;
   const flaggedSet = useMemo(() => flaggedIds(messages, threadId), [messages, threadId]);
   const replies = useMemo(() => lastReplyTimes(messages), [messages]);
@@ -276,6 +290,7 @@ export function ThreadView({
                   showDelivered={msg.id === latestDeliveredId}
                   onAnswer={handleAnswer}
                   onRetry={onRetry}
+                  holdControls={msg.id === lastHeldId ? { onUnsend: unsend, getHoldEnd } : undefined}
                   notAddressed={flaggedSet.has(msg.id)}
                   onSetNotAddressed={onSetNotAddressed}
                   onAnswerQuestions={onAnswerQuestions}
@@ -324,6 +339,7 @@ export function ThreadView({
           inputRef={inputRef}
           onTextChange={onDraftChange}
           onSend={send}
+          restore={restore}
           onEscape={replyTo ? () => setReplyTo(null) : undefined}
         />
       </div>
@@ -339,11 +355,14 @@ interface ComposerProps {
   onSend: (text: string) => boolean;
   /** Escape cancels a pending reply when one is set. */
   onEscape?: () => void;
+  /** Unsent messages to put back; each new seq appends them once. */
+  restore: { held: Message[]; seq: number } | null;
 }
 
 /** Keeps the text local so typing re-renders only the composer, not the thread. */
-function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEscape }: ComposerProps) {
+function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEscape, restore }: ComposerProps) {
   const [text, setText] = useState(initialText);
+  const restoredSeq = useRef(restore?.seq);
 
   /** null: grows with the text up to 6 lines. A dragged height is fixed, and the text scrolls inside it. */
   const [height, setHeight] = useState(loadComposerHeight);
@@ -353,6 +372,19 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
     setText(next);
     if (threadId) onTextChange(threadId, next);
   };
+
+  useEffect(() => {
+    if (!restore || restore.seq === restoredSeq.current) return;
+    restoredSeq.current = restore.seq;
+    update(unsendText(restore.held, text));
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+      el.scrollTop = el.scrollHeight;
+    });
+  }, [restore]);
 
   const send = () => {
     if (!text.trim()) return;
@@ -486,6 +518,8 @@ interface MessageItemProps {
   message: Message;
   onAnswer: (messageId: string, picks: string[], other?: string) => void;
   onRetry: (messageId: string) => void;
+  /** On the thread's newest held message only. */
+  holdControls?: { onUnsend: (messageId: string) => void; getHoldEnd: (threadId: string) => number | undefined };
   /** Manually flagged, or by the automatic rules. */
   notAddressed: boolean;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
@@ -526,7 +560,7 @@ const ForkedMessageItem = memo(function ForkedMessageItem({ message, threadId, o
 });
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork, onAddTodo }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, holdControls, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork, onAddTodo }: MessageItemProps) {
   const [menu, setMenu] = useState<{ at: MenuPosition; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -606,10 +640,13 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
         />
       ))}
       {isBot && !isDecision && showQuestions && <QuestionCard message={message} onSend={onAnswerQuestions} />}
-      {message.delivery === 'held' && (
-        <div className="delivery">
-          Sending… ·{' '}
-          <button className="retry-btn" title="Skip the 5-second wait" onClick={() => onRetry(message.id)}>
+      {message.delivery === 'held' && holdControls && (
+        <div className="delivery held-controls">
+          <button type="button" className="composer-send" onClick={() => holdControls.onUnsend(message.id)}>
+            Unsend
+          </button>
+          <HoldCountdown end={() => holdControls.getHoldEnd(message.threadId)} />
+          <button type="button" className="retry-btn" title="Skip the wait" onClick={() => onRetry(message.id)}>
             Send now
           </button>
         </div>
@@ -686,3 +723,13 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
     </div>
   );
 });
+
+function HoldCountdown({ end }: { end: () => number | undefined }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
+  const at = end();
+  return <span className="hold-countdown">{at === undefined ? 'Sending…' : `Sending in ${Math.max(0, Math.ceil((at - now) / 1000))}s`}</span>;
+}

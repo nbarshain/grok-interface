@@ -3,8 +3,14 @@ import { outboundMessage } from './reply.ts';
 import type { BotPayload, Message, Thread } from './types';
 
 /** A send waits this long, restarted by each keystroke in that thread's composer, so back-to-back messages go as one. */
-export const SEND_HOLD_MS = 5000;
+export const SEND_HOLD_MS = 10_000;
 const RECENT_CONTEXT = 10;
+
+/** Unsend puts the held texts back in the composer, oldest first, one per line, after any draft typed since. */
+export function unsendText(held: Message[], draft: string): string {
+  const text = held.map((m) => m.text).join('\n');
+  return draft ? `${draft.replace(/\n+$/, '')}\n${text}` : text;
+}
 
 /**
  * Where a composer send goes: the open thread, else a new one. With none open (right after launch, or after the

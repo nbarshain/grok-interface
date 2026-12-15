@@ -710,6 +710,15 @@ function start() {
     persistStore();
   });
 
+  // Unsend: only messages still held, so a message already sent stays.
+  ipcMain.handle('unsend-messages', (_event, ids) => {
+    if (!store) return;
+    const unsent = store.messages.filter((m) => ids.includes(m.id) && m.delivery === 'held');
+    store = { ...store, messages: store.messages.filter((m) => !unsent.includes(m)) };
+    persistStore();
+    console.log(`[Electron] unsend: ${unsent.length} held message(s) removed`);
+  });
+
   // Only empty threads can be deleted, so this never removes messages.
   ipcMain.handle('delete-thread', (_event, threadId) => {
     if (!store) return { ok: false };

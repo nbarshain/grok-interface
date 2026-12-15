@@ -170,15 +170,32 @@ export function App() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const holdTimers = useRef(new Map<string, number>());
+  const holdEnds = useRef(new Map<string, number>());
+  const getHoldEnd = useStableCallback((threadId: string) => holdEnds.current.get(threadId));
   /** (Re)starts the thread's send hold; when it runs out, its held messages go as one POST. */
   const hold = (threadId: string, ms = SEND_HOLD_MS, retry?: (m: Message) => boolean) => {
     window.clearTimeout(holdTimers.current.get(threadId));
     holdTimers.current.set(threadId, window.setTimeout(() => void flush(threadId, retry), ms));
+    holdEnds.current.set(threadId, Date.now() + ms);
   };
+  /** Cancels the thread's held send: the messages leave the thread and store.json, and their texts are returned. */
+  const handleUnsend = useStableCallback((messageId: string): Message[] => {
+    const threadId = stateRef.current.messages.find((m) => m.id === messageId)?.threadId;
+    if (!threadId) return [];
+    const held = getThreadMessages(stateRef.current, threadId).filter((m) => m.author === 'me' && m.delivery === 'held');
+    window.clearTimeout(holdTimers.current.get(threadId));
+    holdTimers.current.delete(threadId);
+    holdEnds.current.delete(threadId);
+    const ids = new Set(held.map((m) => m.id));
+    setState((prev) => ({ ...prev, messages: prev.messages.filter((m) => !ids.has(m.id)) }));
+    window.grok?.unsendMessages([...ids]).catch((err) => logError('unsend', err));
+    return held;
+  });
   /** Any failure, thrown or not, leaves the batch marked failed (red, with Retry), never stuck or gone. */
   /** `retry` picks the failed messages that go along with the held ones. */
   const flush = async (threadId: string, retry?: (m: Message) => boolean) => {
     holdTimers.current.delete(threadId);
+    holdEnds.current.delete(threadId);
     const current = stateRef.current;
     const threadMessages = getThreadMessages(current, threadId);
     const batch = threadMessages.filter((m) => m.author === 'me' && (m.delivery === 'held' || (m.delivery === 'failed' && !!retry?.(m))));
@@ -701,6 +718,8 @@ export function App() {
         onDraftChange={setDraft}
         onAnswerDecision={handleAnswerDecision}
         onRetry={handleRetry}
+        onUnsend={handleUnsend}
+        getHoldEnd={getHoldEnd}
         onSetNotAddressed={handleSetNotAddressed}
         onAnswerQuestions={handleAnswerQuestions}
         onDraftAction={handleDraftAction}
@@ -754,6 +773,8 @@ export function App() {
       onDraftChange={setDraft}
       onAnswerDecision={handleAnswerDecision}
       onRetry={handleRetry}
+      onUnsend={handleUnsend}
+      getHoldEnd={getHoldEnd}
       onSetNotAddressed={handleSetNotAddressed}
       onAnswerQuestions={handleAnswerQuestions}
       onDraftAction={handleDraftAction}

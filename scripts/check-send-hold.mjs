@@ -1,5 +1,5 @@
 // Run: node scripts/check-send-hold.mjs
-import { batchPayload, unansweredMessages } from '../renderer/src/data/sendHold.ts';
+import { batchPayload, SEND_HOLD_MS, unansweredMessages, unsendText } from '../renderer/src/data/sendHold.ts';
 
 const me = (id, text, createdAt, delivery = 'held', extra = {}) => ({ id, threadId: 't1', author: 'me', kind: 'chat', text, createdAt, status: { type: 'chat' }, delivery, ...extra });
 const bot = (id, text, createdAt) => ({ id, threadId: 't1', author: 'bot', kind: 'chat', text, createdAt, status: { type: 'chat' } });
@@ -22,6 +22,10 @@ const cases = [
   ['a bot reply since then: no continues', replied.continues, undefined],
   ['failed or held earlier messages are not "sent and unanswered"', unansweredMessages([me('x', 'a', 1, 'failed'), me('y', 'b', 2, 'held'), me('z', 'c', 3, 'sending')], new Set()).map((m) => m.id), ['z']],
   ['a reply in the batch keeps reply_to and its quote', [batchPayload(thread, [quoted], [quoted]).reply_to?.id, batchPayload(thread, [quoted], [quoted]).message.startsWith('> Chief of Staff wrote:')], ['b0', true]],
+  ['hold is 10 seconds', SEND_HOLD_MS, 10000],
+  ['unsend one: its text back in an empty composer', unsendText([a], ''), 'Fake: draft the sample email'],
+  ['unsend a merged batch: all texts, in order, one per line', unsendText([a, b], ''), 'Fake: draft the sample email\nFake: and cc the demo team'],
+  ['unsend with a new draft: restored text goes after it', unsendText([a, b], 'Fake: new thought\n'), 'Fake: new thought\nFake: draft the sample email\nFake: and cc the demo team'],
 ];
 
 let failures = 0;

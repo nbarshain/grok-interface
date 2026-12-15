@@ -25,6 +25,9 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} threadId */
   deleteThread: (threadId) => ipcRenderer.invoke('delete-thread', threadId),
 
+  /** @param {string[]} ids */
+  unsendMessages: (ids) => ipcRenderer.invoke('unsend-messages', ids),
+
   getConfig: () => ipcRenderer.invoke('get-config'),
 
   /** @param {{ webhookUrl: string, webhookKey?: string }} config */

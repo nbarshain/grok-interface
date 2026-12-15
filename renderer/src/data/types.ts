@@ -123,6 +123,7 @@ export interface GrokApi {
   /** Opens Google Calendar's week view in the browser, at that YYYY-MM-DD's week if given. */
   openCalendarWeek: (date: string | null) => Promise<void>;
   deleteThread: (threadId: string) => Promise<{ ok: boolean }>;
+  unsendMessages: (ids: string[]) => Promise<void>;
   getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
