@@ -49,26 +49,21 @@ export function TodoSection({ kind, person, items, actions, selectedId, onSelect
       }}
     >
       {!header ? null : isDone ? (
-        <button className="todo-section-header todo-done-toggle" aria-expanded={open} onClick={onToggleOpen}>
+        <button className="todo-done-toggle" aria-expanded={open} onClick={onToggleOpen}>
           {open ? '▾' : '▸'} Done ({items.length})
         </button>
-      ) : kind === 'person' ? (
-        <h2 className="followup-person-header">
+      ) : (
+        <h2 className="todo-group-header">
           {label}
-          <span className="todo-section-count">{items.length} open</span>
+          <span className={`todo-section-count${kind === 'urgent' && items.length > URGENT_LIMIT ? ' over' : ''}`}>
+            {kind === 'urgent' ? `${items.length}/${URGENT_LIMIT}` : items.length} open
+          </span>
           {onSchedule && (
             <button type="button" className="todo-quick-toggle followup-schedule" title={`Ask Chief of Staff for times to meet ${label} about all of these`} onClick={onSchedule}>
               Schedule meeting
             </button>
           )}
         </h2>
-      ) : (
-        <h3 className="todo-section-header">
-          {label}
-          <span className={`todo-section-count${kind === 'urgent' && items.length > URGENT_LIMIT ? ' over' : ''}`}>
-            {kind === 'urgent' ? `${items.length}/${URGENT_LIMIT}` : items.length}
-          </span>
-        </h3>
       )}
       {open && (
         <div className="todo-section-items">

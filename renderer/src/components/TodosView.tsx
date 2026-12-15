@@ -170,7 +170,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
             {stale} {stale === 1 ? 'to-do' : 'to-dos'} untouched for 3+ days: still doing {stale === 1 ? 'it' : 'them'}?
           </div>
         )}
-        <div className={`todo-sections${followups ? ' followup-people' : ''}`}>
+        <div className="todo-sections">
           {followups ? (
             <>
               {people.people.map((p) => (

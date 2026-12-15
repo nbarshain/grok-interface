@@ -430,7 +430,7 @@ body {
 .todo-sections {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 30px;
 }
 
 .todo-section {
@@ -444,16 +444,20 @@ body {
   outline: 1px dashed var(--accent);
 }
 
-.todo-section-header {
+.todo-group-header {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 6px;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.todo-group-header .todo-section-count {
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
 }
 
 .todo-section-count {
@@ -466,11 +470,20 @@ body {
 }
 
 .todo-done-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
   border: none;
   background: none;
   padding: 0;
-  cursor: pointer;
   font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  cursor: pointer;
 }
 
 .todo-done-toggle:hover {
@@ -3167,10 +3180,6 @@ body {
   cursor: default;
 }
 
-.section-quick .todo-section-header {
-  color: var(--warning);
-}
-
 .todo-quick-answer {
   color: var(--text-secondary);
 }
@@ -3210,26 +3219,6 @@ body {
 .followup-add-person {
   flex: 0 0 34%;
   min-width: 0;
-}
-
-.todo-sections.followup-people {
-  gap: 30px;
-}
-
-.followup-person-header {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0 0 10px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--border);
-  font-size: 19px;
-  font-weight: 650;
-  color: var(--text-primary);
-}
-
-.followup-person-header .todo-section-count {
-  font-size: 12px;
 }
 
 .todo-detail-person {
