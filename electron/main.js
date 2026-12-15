@@ -1,15 +1,20 @@
-const { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor, screen, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, Menu, powerMonitor, protocol, screen, shell } = require('electron');
 const { contextMenuTemplate } = require('./contextMenu');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
+const crypto = require('crypto');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
 const { applyDoneUpdates, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
+const { cleanAttachments, extOf, IMAGE_MIME, IMAGE_SCHEME, imagePathFromUrl, isInside, MAX_IMAGE_BYTES, sniffImage } = require('./attachments');
+
+// Images reach the renderer only through this scheme, which serves files inside the attachments and inbox folders.
+protocol.registerSchemesAsPrivileged([{ scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } }]);
 
 /**
  * The To-dos and Follow-ups tabs' chats: their messages have no thread record, so they never show in Chats. Same ids
@@ -102,6 +107,9 @@ const inboxDir = () => path.join(app.getPath('userData'), 'inbox');
 const windowStatePath = () => path.join(app.getPath('userData'), 'window-state.json');
 const backupStatePath = () => path.join(app.getPath('userData'), 'backup-state.json');
 const rejectedDir = () => path.join(inboxDir(), 'rejected');
+const attachmentsDir = () => path.join(app.getPath('userData'), 'attachments');
+/** Where message images may live; anything else is ignored or refused. */
+const imageDirs = () => [attachmentsDir(), inboxDir()];
 
 /**
  * @param {number} count
@@ -187,12 +195,12 @@ function readConfig() {
 
 /**
  * A chat message, a sync request (see sync.js) or a to-do backup (see backup.js) on the same webhook.
- * @param {{ thread_id: string, message: string, context: unknown, topic?: string, feedback?: unknown, message_ids?: unknown, continues?: unknown, schedule?: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
+ * @param {{ thread_id: string, message: string, context: unknown, topic?: string, feedback?: unknown, message_ids?: unknown, continues?: unknown, schedule?: unknown, attachments?: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
  */
 async function sendToBot(payload) {
   const { webhookUrl, webhookKey } = readConfig();
   const what = !('type' in payload)
-    ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}${'schedule' in payload ? `, schedule ${/** @type {any} */ (payload.schedule)?.scope} for ${/** @type {any} */ (payload.schedule)?.person} (${/** @type {any} */ (payload.schedule)?.followup_ids?.length} follow-up(s))` : ''}`
+    ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}${'attachments' in payload && Array.isArray(payload.attachments) ? `, ${payload.attachments.length} image(s)` : ''}${'schedule' in payload ? `, schedule ${/** @type {any} */ (payload.schedule)?.scope} for ${/** @type {any} */ (payload.schedule)?.person} (${/** @type {any} */ (payload.schedule)?.followup_ids?.length} follow-up(s))` : ''}`
     : 'reason' in payload
       ? `send: sync (${payload.reason})`
       : `backup: todos (${/** @type {any} */ (payload.todos)?.items?.length ?? 0} items), followups (${/** @type {any} */ (payload.followups)?.items?.length ?? 0} items)`;
@@ -245,7 +253,48 @@ function replyToMessage(r) {
     ...(BOT_STATUSES.includes(r.status) ? { botStatus: r.status } : {}),
     // FYIs track this in status.read; the renderer clears it at once when Noah is looking at the thread.
     ...(r.kind !== 'fyi' ? { unread: true } : {}),
+    ...attachmentsOf(r),
   };
+}
+
+/** @param {any} r an inbox reply */
+function attachmentsOf(r) {
+  const { attachments, ignored } = cleanAttachments(r.attachments, imageDirs());
+  if (ignored) console.log(`[Electron] inbox: ${r.id}: ignored ${ignored} attachment(s) outside the attachments and inbox folders`);
+  return attachments.length ? { attachments } : {};
+}
+
+/**
+ * Copies an image Noah attached into attachments/<uuid>.<ext>, typed by its bytes.
+ * @param {unknown} name @param {unknown} bytes
+ */
+function saveAttachment(name, bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0) return { error: 'no image data' };
+  if (bytes.length > MAX_IMAGE_BYTES) return { error: 'image is larger than 25 MB' };
+  const ext = sniffImage(bytes);
+  if (!ext) return { error: 'not a png, jpg, gif or webp image' };
+  fs.mkdirSync(attachmentsDir(), { recursive: true });
+  const file = path.join(attachmentsDir(), `${crypto.randomUUID()}.${ext}`);
+  fs.writeFileSync(file, bytes);
+  const label = typeof name === 'string' && name.trim() ? name.trim() : path.basename(file);
+  console.log(`[Electron] attach: saved ${label} as ${file} (${bytes.length} bytes)`);
+  return { path: file, name: label, mime: IMAGE_MIME[ext] };
+}
+
+/** @param {Request} req */
+async function serveImage(req) {
+  try {
+    const real = fs.realpathSync(imagePathFromUrl(req.url));
+    const dirs = imageDirs().map((d) => (fs.existsSync(d) ? fs.realpathSync(d) : d));
+    const mime = IMAGE_MIME[/** @type {keyof IMAGE_MIME} */ (extOf(real))];
+    if (!mime || !isInside(real, dirs)) {
+      console.log(`[Electron] image: refused ${real}`);
+      return new Response(null, { status: 403 });
+    }
+    return new Response(await fs.promises.readFile(real), { headers: { 'Content-Type': mime } });
+  } catch {
+    return new Response(null, { status: 404 });
+  }
 }
 
 /**
@@ -785,7 +834,10 @@ function start() {
 
   ipcMain.handle('save-markdown', (_event, fileName, text) => saveMarkdown(fileName, text));
 
+  ipcMain.handle('save-attachment', (_event, name, bytes) => saveAttachment(name, bytes));
+
   app.whenReady().then(() => {
+    protocol.handle(IMAGE_SCHEME, serveImage);
     loadStore();
     safeProcessInbox();
     watchInbox();

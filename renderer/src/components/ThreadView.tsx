@@ -19,6 +19,8 @@ import { parseDrafts, type DraftAction } from '../data/messageDrafts';
 import type { KeyedAnswer } from '../data/questionItems';
 import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsReply';
 import { unsendText } from '../data/sendHold';
+import { attachFiles, IMAGE_TYPES, type Attachment } from '../data/attachments';
+import { MessageImages } from './MessageImages';
 
 const NEAR_BOTTOM_PX = 80;
 const FLASH_MS = 1600;
@@ -37,7 +39,7 @@ interface ThreadViewProps {
   onRenameThread: (threadId: string, title: string) => void;
   onDeleteThread: (threadId: string) => void;
   /** False when the message didn't make it into the thread; the composer then keeps its text. */
-  onSendMessage: (text: string, replyTo?: ReplyRef) => boolean;
+  onSendMessage: (text: string, replyTo?: ReplyRef, attachments?: Attachment[]) => boolean;
   /** The open thread's saved draft; read when the thread opens, the composer owns it after that. */
   draft: string;
   onDraftChange: (threadId: string, text: string) => void;
@@ -105,6 +107,9 @@ export function ThreadView({
   const [unseen, setUnseen] = useState(false);
   const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
   const [restore, setRestore] = useState<{ held: Message[]; seq: number } | null>(null);
+  /** Images attached in the composer, already copied into attachments/ by main. */
+  const [pending, setPending] = useState<Attachment[]>([]);
+  const [dropping, setDropping] = useState(false);
   const seenCountRef = useRef(messages.length);
   const nextFlagRef = useRef(0);
   /** Bumped by each Cmd+F; null while the find bar is closed. */
@@ -125,6 +130,7 @@ export function ThreadView({
     setShowJump(false);
     setUnseen(false);
     setReplyTo(null);
+    setPending([]);
     setFindCount(null);
     seenCountRef.current = messages.length;
     nextFlagRef.current = 0;
@@ -143,7 +149,16 @@ export function ThreadView({
     // Chats tab is shown for an Open chat, so re-pinning would undo it.
     const observer = new ResizeObserver(() => nearBottomRef.current && Date.now() - jumpedAtRef.current > FLASH_MS && scrollToBottom());
     observer.observe(list);
-    return () => observer.disconnect();
+    // An image loading (or turning into "image missing") after its message arrived changes the list's height without
+    // resizing it; a frame later the placeholder is laid out too.
+    const onImage = () => nearBottomRef.current && requestAnimationFrame(scrollToBottom);
+    list.addEventListener('load', onImage, true);
+    list.addEventListener('error', onImage, true);
+    return () => {
+      observer.disconnect();
+      list.removeEventListener('load', onImage, true);
+      list.removeEventListener('error', onImage, true);
+    };
   }, [threadId]);
 
   // Sending always scrolls; incoming messages only follow if he was already at the bottom.
@@ -167,14 +182,25 @@ export function ThreadView({
 
   const send = (text: string) => {
     forceScrollRef.current = true;
-    const sent = onSendMessage(text, replyTo ?? undefined);
-    if (sent) setReplyTo(null);
+    const sent = onSendMessage(text, replyTo ?? undefined, pending);
+    if (sent) {
+      setReplyTo(null);
+      setPending([]);
+    }
     return sent;
   };
+
+  const attach = useStableCallback(async (files: File[]) => {
+    const saved = await attachFiles(files);
+    if (saved.length) setPending((prev) => [...prev, ...saved]);
+    inputRef.current?.focus();
+  });
+  const hasImageFiles = (e: React.DragEvent) => [...e.dataTransfer.items].some((item) => item.kind === 'file' && IMAGE_TYPES.includes(item.type));
 
   const unsend = useStableCallback((messageId: string) => {
     const held = onUnsend(messageId);
     if (held.length) setRestore((prev) => ({ held, seq: (prev?.seq ?? 0) + 1 }));
+    setPending((prev) => [...prev, ...held.flatMap((m) => m.attachments ?? [])]);
   });
 
   const startReply = useStableCallback((message: Message) => {
@@ -234,7 +260,23 @@ export function ThreadView({
       {thread && !embedded && (
         <NotAddressedPanel threadId={thread.id} messages={messages} onJump={jumpTo} onReply={startReply} onSetNotAddressed={onSetNotAddressed} />
       )}
-      <div className="thread-view">
+      <div
+        className={`thread-view${dropping ? ' dropping-images' : ''}`}
+        onDragOver={(e) => {
+          if (!hasImageFiles(e)) return;
+          e.preventDefault();
+          setDropping(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+        }}
+        onDrop={(e) => {
+          setDropping(false);
+          if (!hasImageFiles(e)) return;
+          e.preventDefault();
+          void attach([...e.dataTransfer.files]);
+        }}
+      >
         {thread && !embedded && (
           <div className="thread-header">
             <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
@@ -332,6 +374,11 @@ export function ThreadView({
             </button>
           </div>
         )}
+        {pending.length > 0 && (
+          <div className="composer-attachments">
+            <MessageImages images={pending} onRemove={(index) => setPending((prev) => prev.filter((_, i) => i !== index))} />
+          </div>
+        )}
         <Composer
           key={threadId}
           threadId={threadId}
@@ -340,6 +387,8 @@ export function ThreadView({
           onTextChange={onDraftChange}
           onSend={send}
           restore={restore}
+          hasAttachments={pending.length > 0}
+          onAttach={attach}
           onEscape={replyTo ? () => setReplyTo(null) : undefined}
         />
       </div>
@@ -357,10 +406,14 @@ interface ComposerProps {
   onEscape?: () => void;
   /** Unsent messages to put back; each new seq appends them once. */
   restore: { held: Message[]; seq: number } | null;
+  /** Pending images let an empty message send. */
+  hasAttachments: boolean;
+  onAttach: (files: File[]) => void;
 }
 
 /** Keeps the text local so typing re-renders only the composer, not the thread. */
-function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEscape, restore }: ComposerProps) {
+function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEscape, restore, hasAttachments, onAttach }: ComposerProps) {
+  const fileRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(initialText);
   const restoredSeq = useRef(restore?.seq);
 
@@ -387,7 +440,7 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
   }, [restore]);
 
   const send = () => {
-    if (!text.trim()) return;
+    if (!text.trim() && !hasAttachments) return;
     let sent = false;
     try {
       sent = onSend(text);
@@ -445,6 +498,29 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
           saveComposerHeight(null);
         }}
       />
+      <button type="button" className="composer-attach" title="Attach images (or paste or drop them)" aria-label="Attach images" onClick={() => fileRef.current?.click()}>
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept={IMAGE_TYPES.join(',')}
+        multiple
+        hidden
+        onChange={(e) => {
+          onAttach([...(e.target.files ?? [])]);
+          e.target.value = '';
+        }}
+      />
       <textarea
         ref={inputRef}
         className="composer-input"
@@ -454,6 +530,12 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
         value={text}
         onChange={(e) => update(e.target.value)}
         onKeyDown={handleKeyDown}
+        onPaste={(e) => {
+          const images = [...e.clipboardData.files].filter((f) => IMAGE_TYPES.includes(f.type));
+          if (!images.length) return;
+          e.preventDefault();
+          onAttach(images);
+        }}
       />
       <button type="submit" className="composer-send">
         Send
@@ -627,7 +709,11 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           <span className="message-quote-text">{previewLines(message.replyTo.text, 3).join('\n')}</span>
         </button>
       )}
-      {rest && <MessageText text={rest} threadId={message.threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />}
+      {(rest || !!message.attachments?.length) && (
+        <MessageText text={rest} threadId={message.threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown}>
+          {!!message.attachments?.length && <MessageImages images={message.attachments} />}
+        </MessageText>
+      )}
       {drafts.map((d) => (
         <DraftCard
           key={d.key}

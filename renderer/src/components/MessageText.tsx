@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Link, Nodes, PhrasingContent, Root } from 'mdast';
@@ -156,9 +156,11 @@ interface MessageTextProps {
   onOpenMarkdown?: (doc: MarkdownDoc) => void;
   /** Makes grok://thread/<threadId>[/<messageId>] links work (to-do descriptions); they're dropped otherwise. */
   onThreadLink?: (link: { threadId: string; messageId?: string }) => void;
+  /** Shown in the bubble under the text (a message's images). */
+  children?: ReactNode;
 }
 
-export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, onThreadLink }: MessageTextProps) {
+export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, onThreadLink, children }: MessageTextProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ fileName: string; at: MenuPosition; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -241,6 +243,7 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, on
         >
           {text}
         </Markdown>
+        {children}
       </div>
       {menu && (
         <ContextMenu

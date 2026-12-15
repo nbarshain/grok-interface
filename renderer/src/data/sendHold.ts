@@ -1,4 +1,5 @@
 import { needsForkContext, withForkContext } from './fork.ts';
+import { payloadAttachments } from './attachments.ts';
 import { outboundMessage } from './reply.ts';
 import type { BotPayload, Message, Thread } from './types';
 
@@ -8,7 +9,8 @@ const RECENT_CONTEXT = 10;
 
 /** Unsend puts the held texts back in the composer, oldest first, one per line, after any draft typed since. */
 export function unsendText(held: Message[], draft: string): string {
-  const text = held.map((m) => m.text).join('\n');
+  const text = held.map((m) => m.text).filter(Boolean).join('\n');
+  if (!text) return draft;
   return draft ? `${draft.replace(/\n+$/, '')}\n${text}` : text;
 }
 
@@ -40,7 +42,8 @@ export function unansweredMessages(threadMessages: Message[], exclude: ReadonlyS
 export function batchPayload(thread: Thread | undefined, threadMessages: Message[], batch: Message[]): BotPayload {
   const ids = new Set(batch.map((m) => m.id));
   const first = batch[0];
-  const text = batch.map((m) => outboundMessage(m.text, m.replyTo)).join('\n\n');
+  const text = batch.map((m) => outboundMessage(m.text, m.replyTo)).filter(Boolean).join('\n\n');
+  const attachments = payloadAttachments(batch);
   const recent = threadMessages
     .filter((m) => !ids.has(m.id) && m.createdAt <= first.createdAt)
     .slice(-RECENT_CONTEXT)
@@ -56,6 +59,7 @@ export function batchPayload(thread: Thread | undefined, threadMessages: Message
     context: { thread_title: thread?.title ?? '', recent, ...(schedule ? { followups: schedule.followups } : {}) },
     ...(schedule ? { schedule: { person: schedule.person, followup_ids: schedule.followup_ids, scope: schedule.scope } } : {}),
     ...(replyTo ? { reply_to: replyTo } : {}),
+    ...(attachments.length ? { attachments } : {}),
     ...(earlier.length ? { continues: { message_ids: earlier.map((m) => m.id), text: earlier.map((m) => m.text).join('\n\n') } } : {}),
   };
 }

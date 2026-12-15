@@ -3286,3 +3286,119 @@ body {
   margin-left: auto;
   font-weight: 400;
 }
+
+/* Images on messages and in the composer (components/MessageImages.tsx). */
+.message-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.message-text > .message-images:not(:first-child) {
+  margin-top: 8px;
+}
+
+.image-thumb {
+  position: relative;
+  display: inline-block;
+}
+
+.image-thumb-open {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: zoom-in;
+}
+
+.image-thumb img {
+  display: block;
+  max-width: 240px;
+  max-height: 180px;
+  border-radius: 8px;
+}
+
+.composer-attachments {
+  padding: 14px var(--chat-inset) 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.composer-attachments + .composer {
+  border-top: none;
+  padding-top: 12px;
+}
+
+.composer-attachments .image-thumb img {
+  max-width: 96px;
+  max-height: 72px;
+  border: 1px solid var(--border);
+}
+
+.image-thumb-remove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.image-thumb-remove:hover {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.image-missing {
+  display: inline-block;
+  padding: 6px 10px;
+  border: 1px dashed currentColor;
+  border-radius: 8px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.image-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.82);
+  cursor: zoom-out;
+}
+
+.image-overlay img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: 8px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+
+.composer-attach {
+  align-self: center;
+  padding: 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.composer-attach:hover {
+  color: var(--text-primary);
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.thread-view.dropping-images {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}

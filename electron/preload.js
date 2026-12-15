@@ -74,6 +74,9 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} fileName @param {string} text main only writes files opened with readMarkdown */
   saveMarkdown: (fileName, text) => ipcRenderer.invoke('save-markdown', fileName, text),
 
+  /** @param {string} name @param {Uint8Array} bytes main copies the image into attachments/ and returns { path, name, mime } or { error } */
+  saveAttachment: (name, bytes) => ipcRenderer.invoke('save-attachment', name, bytes),
+
   /** @param {(items: object[]) => void} callback bot to-dos main just added from the inbox */
   onTodosUpdate: (callback) => {
     /** @param {unknown} _event @param {object[]} items */

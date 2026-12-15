@@ -10,6 +10,7 @@ import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, typ
 import { todoFromMessage, type Todo } from './data/todos';
 import { proposedDate, scheduleMessage } from './data/followups';
 import { chatItems, FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
+import type { Attachment } from './data/attachments';
 import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
 import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
@@ -430,7 +431,7 @@ export function App() {
     if (fork) openNewThread(fork);
   });
 
-  const postMessage = (threadId: string, text: string, answersDecisions: boolean, replyTo?: ReplyRef, answersFor?: string, schedule?: Message['schedule']) => {
+  const postMessage = (threadId: string, text: string, answersDecisions: boolean, replyTo?: ReplyRef, answersFor?: string, schedule?: Message['schedule'], attachments: Attachment[] = []) => {
     const newMessage: Message = {
       id: `m${Date.now()}`,
       threadId,
@@ -443,6 +444,7 @@ export function App() {
       ...(replyTo ? { replyTo } : {}),
       ...(answersFor ? { answersFor } : {}),
       ...(schedule ? { schedule } : {}),
+      ...(attachments.length ? { attachments } : {}),
     };
 
     setState((prev) => ({
@@ -469,8 +471,8 @@ export function App() {
   };
 
   /** True once the message is in state (held); the composer clears only then, so a failure keeps the text. */
-  const sendIn = (threadId: string, text: string, replyTo?: ReplyRef): boolean => {
-    if (!text.trim()) return false;
+  const sendIn = (threadId: string, text: string, replyTo?: ReplyRef, attachments: Attachment[] = []): boolean => {
+    if (!text.trim() && !attachments.length) return false;
     try {
       const edits = unsharedDraftEdits(state.messages, threadId);
       if (edits.length) {
@@ -480,7 +482,7 @@ export function App() {
         }));
       }
       const blocks = edits.map((e) => `${draftEditBlock(e.text)}\n\n`).join('');
-      postMessage(threadId, blocks + text.trim(), true, replyTo);
+      postMessage(threadId, blocks + text.trim(), true, replyTo, undefined, undefined, attachments);
       setDraft(threadId, '');
       return true;
     } catch (err) {
@@ -488,16 +490,16 @@ export function App() {
       return false;
     }
   };
-  const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef) => {
+  const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef, attachments?: Attachment[]) => {
     const target = sendTarget(state.threads, state.selectedThreadId, Date.now());
     if (target.newThread) {
       openNewThread(target.newThread);
       persistNow([], [target.newThread]);
     }
-    return sendIn(target.threadId, text, replyTo);
+    return sendIn(target.threadId, text, replyTo, attachments);
   });
-  const handleSendTodoChat = useStableCallback((text: string, replyTo?: ReplyRef) => sendIn(TODO_CHAT_ID, text, replyTo));
-  const handleSendFollowupChat = useStableCallback((text: string, replyTo?: ReplyRef) => sendIn(FOLLOWUP_CHAT_ID, text, replyTo));
+  const handleSendTodoChat = useStableCallback((text: string, replyTo?: ReplyRef, attachments?: Attachment[]) => sendIn(TODO_CHAT_ID, text, replyTo, attachments));
+  const handleSendFollowupChat = useStableCallback((text: string, replyTo?: ReplyRef, attachments?: Attachment[]) => sendIn(FOLLOWUP_CHAT_ID, text, replyTo, attachments));
   // "Schedule call" / "Schedule meeting": a normal send in the follow-up chat (hold, retry, Not sent), shown there.
   const handleSchedule = useStableCallback((scope: 'item' | 'person', person: string, items: Todo[]) => {
     if (!items.length) return;

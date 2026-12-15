@@ -3,6 +3,7 @@ import type { DraftAction, DraftEdit } from './messageDrafts';
 import type { FileState } from './fileExistence';
 import type { Todo } from './todos';
 import type { ScheduleRequest } from './followups';
+import type { Attachment } from './attachments';
 import type { ChatItems, FOLLOWUP_CHAT_TOPIC, TODO_CHAT_TOPIC } from './todoPane';
 
 export interface Thread {
@@ -62,6 +63,8 @@ export interface Message {
   draftActions?: Record<string, DraftAction>;
   /** Noah's unsent edits to draft cards in this bot message, by draft key; the original body stays in text. */
   draftEdits?: Record<string, DraftEdit>;
+  /** Images, by absolute path; text may be empty when there are some. */
+  attachments?: Attachment[];
 }
 
 export interface ReplyRef {
@@ -106,6 +109,8 @@ export interface BotPayload {
   continues?: { message_ids: string[]; text: string };
   /** "todo-chat" / "followup-chat" on messages from the To-dos / Follow-ups tab's chat. */
   topic?: typeof TODO_CHAT_TOPIC | typeof FOLLOWUP_CHAT_TOPIC;
+  /** Every image in the POST's messages, oldest first: paths only, never image data. */
+  attachments?: Pick<Attachment, 'path' | 'name' | 'mime'>[];
   /** Quick-win feedback (data/todoPane.ts quickFeedbackPayload). */
   feedback?: { type: 'quick-feedback'; todo_id: string; title: string; took_over_10: boolean };
 }
@@ -127,6 +132,7 @@ export interface GrokApi {
   getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
+  saveAttachment: (name: string, bytes: Uint8Array) => Promise<Pick<Attachment, 'path' | 'name' | 'mime'> | { error: string }>;
   logError: (where: string, message: string) => void;
   /** false after repeated failed syncs, true after the next successful one. */
   onConnection: (callback: (ok: boolean) => void) => () => void;

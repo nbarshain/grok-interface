@@ -94,6 +94,7 @@ npm run build:renderer
 electron/           Electron main process
   main.js           Window, dock badge, store, config, webhook POST, inbox watcher, open in Cursor, Markdown drawer read/save
   diffTargets.js    File-name validation and paths for opening proposed files in Cursor
+  attachments.js    Image checks: file type by bytes, allowed folders, inbox attachments
   preload.js        window.grok bridge
 renderer/           React + Vite renderer
   src/
@@ -114,7 +115,8 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 | `backup-state.json` | `{ "last_backup_at": "..." }`, the last successful [to-do backup](#to-do-backup) |
 | `config.json` | `{ "webhookUrl": "...", "webhookKey": "..." }`, edited with the gear button |
 | `window-state.json` | Window position and size, and whether it was maximized or full screen; saved half a second after a move or resize and on close. Saved bounds whose center isn't on a connected display (a monitor unplugged) open at the default 1280×860 centered on the main display instead |
-| `inbox/` | Incoming bot replies, one JSON file each |
+| `attachments/` | Images you attached, as `<uuid>.<ext>` (see [Images](#images)) |
+| `inbox/` | Incoming bot replies, one JSON file each, and any images they show |
 | `inbox/rejected/` | Inbox files that failed validation |
 
 To reset threads and messages, quit the app and delete `store.json`; on first launch without it the app shows sample data. The webhook key is only stored in `config.json` (file mode 600). It is never logged or sent to the renderer.
@@ -216,7 +218,7 @@ When you send a message, the main process POSTs to `webhookUrl` with `Authorizat
 
 `recent` holds up to the last 10 earlier messages in the thread. `role` is `user` for your messages and `assistant` for bot messages.
 
-Sends are held for 10 seconds so back-to-back messages that mean one request reach the bot together. The bubble shows right away; under the thread's newest held message are a big Unsend button, a "Sending in 7s" countdown and a small "Send now" link. Each keystroke in that thread's composer restarts its 10 seconds (each thread has its own), and everything sent in the window goes as one POST: `message` joins the texts in order with a blank line between, and `"message_ids": ["m…", "m…"]` lists every message in it, oldest first (one id for a single message). Decision answers are held the same way; quick-win feedback, sync and backup POSTs aren't. Held messages are saved with `delivery: "held"`, so a quit or reload sends them on the next launch. "Send now" skips the wait; Retry on a failed message resends everything unsent in that thread together. Unsend cancels the held send: every held message in that thread leaves the thread and store.json (main logs `unsend: N held message(s) removed`), nothing goes to Chief of Staff, and their texts go back into the composer, oldest first, one per line, after anything typed there since, with the cursor at the end. A reply quote or schedule request on an unsent message isn't restored, only its text.
+Sends are held for 10 seconds so back-to-back messages that mean one request reach the bot together. The bubble shows right away; under the thread's newest held message are a small light-blue Unsend chip, a "Sending in 7s" countdown and a small "Send now" link. Each keystroke in that thread's composer restarts its 10 seconds (each thread has its own), and everything sent in the window goes as one POST: `message` joins the texts in order with a blank line between, and `"message_ids": ["m…", "m…"]` lists every message in it, oldest first (one id for a single message). Decision answers are held the same way; quick-win feedback, sync and backup POSTs aren't. Held messages are saved with `delivery: "held"`, so a quit or reload sends them on the next launch. "Send now" skips the wait; Retry on a failed message resends everything unsent in that thread together. Unsend cancels the held send: every held message in that thread leaves the thread and store.json (main logs `unsend: N held message(s) removed`), nothing goes to Chief of Staff, and their texts go back into the composer, oldest first, one per line, after anything typed there since, with the cursor at the end. A reply quote or schedule request on an unsent message isn't restored, only its text.
 
 A send never disappears: the composer clears only once the message is in the thread (with no thread open, as right after launch, it starts a new one), and any error keeps the text in the composer. The new message is written to store.json at once, not after the usual 300 ms save, so a reload or restart right after Enter keeps it (and sends it on the next launch). A failed POST (non-2xx, network error or the 15 s timeout) turns the bubble red with Retry and Copy. A failed chat POST, or two failed syncs in a row, shows a banner at the top, "Can't reach Chief of Staff, messages will retry", with Retry now; it goes away after the next successful POST or sync. While it's up, messages that failed since launch retry on their own after 5 s, doubling up to 5 min, and at once when a sync gets through. Older failed messages wait for their own Retry. An exception in the send path marks the batch failed and writes `[Renderer] error in send: …` to dev.log.
 
@@ -298,6 +300,29 @@ Answering "Took more than 10 min?" on a quick win sends this on the same webhook
 
 Logged as `send: thread todo-chat (topic todo-chat) quick-feedback -> HTTP 200`.
 
+### Images
+
+Attach png, jpg, gif or webp images to a message by pasting them (Cmd+V), dropping them on the conversation or composer, or with the paperclip button left of the message box. They show as small thumbnails above the box, each with × to remove it; a message can have several images, or only images and no text. Each image goes to the main process as soon as it's attached, which checks its first bytes (not its name) and copies it to `attachments/<uuid>.<ext>` in the app's folder (`~/Library/Application Support/Grok Interface/attachments/`; main logs `attach: saved <name> as <path> (<bytes> bytes)`). An image removed before sending stays there.
+
+The message saves the images as `attachments` (see [Data model](#data-model)), and its bubble shows them as thumbnails; click one for full size, and Esc or a click closes it. A file that's gone shows "image missing". Unsend puts a held message's images back above the box along with its text.
+
+The webhook carries JSON only, never image data: the POST lists each image's absolute path on the Mac, for Chief of Staff to read from there. Held messages merged into one POST combine their images, oldest first, and an image-only message adds no text to `message`. The main process logs `send: thread t1 (…), 1 message(s), 2 image(s) -> HTTP 200`. Example (fake values):
+
+```json
+{
+  "thread_id": "t1796245573077",
+  "message": "Fake: what do you make of these?",
+  "message_ids": ["m1797360000000"],
+  "context": { "thread_title": "Fake thread", "recent": [] },
+  "attachments": [
+    { "path": "/Users/noah/Library/Application Support/Grok Interface/attachments/0b6c3f7e-5d1e-4c1a-9a51-2f0f6f1f9a10.png", "name": "Fake chart.png", "mime": "image/png" },
+    { "path": "/Users/noah/Library/Application Support/Grok Interface/attachments/9d2e8a41-7b3c-4e5f-8a6d-1c2b3d4e5f60.jpg", "name": "fake-photo.jpg", "mime": "image/jpeg" }
+  ]
+}
+```
+
+The renderer never reads files itself: images load through the app's `grok-image://` scheme, which main answers only for png, jpg, gif and webp files inside `attachments/` or `inbox/` (after resolving symlinks and `..`), and refuses anything else (`image: refused <path>`).
+
 A reply to an earlier message adds `"reply_to": { "id": "...", "from": "Chief of Staff", "text": "..." }`, with `text` cut to 1500 characters. `message` then starts with a short quote of the first lines (`> Chief of Staff wrote:` followed by `> ` lines and a blank line), so a receiver that ignores `reply_to` still sees what you're answering. With no key configured, or on a network error or non-2xx response, the message is marked "Not sent" with a Retry link.
 
 ## Receiving replies (inbox)
@@ -324,6 +349,7 @@ Chief of Staff (routine `grok-interface-inbox`) writes one file per reply into `
 - `multi`: optional, decisions only. `true` lets you toggle several options (each shows ✓) and send them together with a Send button under the options; the reply reads like `A, C: Option one; Option three`, in option order. Anything other than `true` is ignored, and the decision is a normal single pick.
 - `needs_reply`: optional, any non-decision kind. `true` marks the message as asking you something, so it counts toward the needs-attention badge until you send a message later in that thread. Anything other than `true` is ignored. Without the flag, a bot message still counts if one of its lines ends in `?` (code blocks and inline code don't count).
 - `from`: optional sender name shown on the message
+- `attachments`: optional, images shown in the message bubble like Noah's: `[{ "path": "<absolute path>", "name": "Fake chart.png" }]`, with optional `width` and `height`. Put the image file in `inbox/` (any name not ending in `.json`, so the app leaves it alone) or `attachments/`, and give its absolute path, e.g. `/Users/noah/Library/Application Support/Grok Interface/inbox/fake-chart.png`. Only png, jpg, jpeg, gif and webp files inside those two folders are kept; anything else is dropped (the reply itself still arrives) and main logs `inbox: <id>: ignored N attachment(s) outside the attachments and inbox folders`. `mime` comes from the extension. The app doesn't delete these image files.
 - `status`: optional, `building` or `researching`. While the thread's last message is a bot message with a status, its sidebar row shows crossed tools, a wrench and screwdriver ("Building"), or an open book with a magnifier ("Researching"); the next bot message without a status clears it. Unknown values are ignored, not rejected. If your own message is last, the row shows the waiting hourglass instead.
 - `title`: optional; if `thread_id` doesn't match an existing thread, a new thread is created with this title. If it matches a thread that still has a default name ("New discussion" or "New thread"), that thread is renamed to `title`. Threads with any other name, and threads you renamed yourself (even back to "New discussion"), are never renamed, unless `rename` is `true`.
 - `rename`: optional boolean. Set it to `true` only when Noah asks Chief of Staff to rename the thread: the existing thread's title becomes `title` (trimmed) whatever its current name, including one he set himself, and later auto-titles won't change it. Ignored without a non-empty `title` or when `thread_id` is a new thread. The reply itself still shows in the thread as usual. Example: `{ "id": "fake-reply-42", "thread_id": "t1796245573077", "kind": "chat", "text": "Renamed the thread.", "title": "Fake renamed thread", "rename": true, "created_at": "2026-12-10T04:20:00Z" }`
@@ -507,7 +533,7 @@ After Send or Discard the card shows "Send requested" or "Discarded" and its but
 
 **Thread**: id, title, createdAt, named? (true once you rename it; inbox titles then leave it alone), markedUnread? (set by "Mark as unread", removed when you open the thread)
 
-**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field), replyTo? ({ id, from, text } of the message you answered), notAddressed? (true while you have a bot message marked "Not addressed"), markedAddressed? (true after "Mark addressed"; the automatic not-addressed rules skip it), answers? (answers you sent from the question boxes, by list item: `{ i4: "…" }` where `i4` is the 4th top-level item), answersFor? (on your message: the id of the bot message whose question boxes it answered; such messages don't count as a later reply), draftActions? (what you did with each draft card in a bot message, by draft: `{ d1: { action: 'send', text } }` or `{ d2: { action: 'discard' } }`, where `d1` is the first draft)
+**Message**: id, threadId, author ('me' | 'bot'), kind ('fyi' | 'decision' | 'chat'), text, createdAt, status, options?, multi?, needsReply? (from inbox `needs_reply`), from?, delivery? ('sending' | 'sent' | 'failed'), botStatus? ('building' | 'researching', from the inbox `status` field), replyTo? ({ id, from, text } of the message you answered), notAddressed? (true while you have a bot message marked "Not addressed"), markedAddressed? (true after "Mark addressed"; the automatic not-addressed rules skip it), answers? (answers you sent from the question boxes, by list item: `{ i4: "…" }` where `i4` is the 4th top-level item), answersFor? (on your message: the id of the bot message whose question boxes it answered; such messages don't count as a later reply), draftActions? (what you did with each draft card in a bot message, by draft: `{ d1: { action: 'send', text } }` or `{ d2: { action: 'discard' } }`, where `d1` is the first draft), attachments? (images: `[{ path, name, mime, width?, height? }]` with absolute paths in `attachments/` or `inbox/`; see [Images](#images))
 
 **Status**:
 - FYI: `{type: 'fyi', read: boolean}`
