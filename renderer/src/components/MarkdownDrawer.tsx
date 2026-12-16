@@ -64,7 +64,7 @@ import { useStableCallback } from '../useStableCallback';
 import { dragResize } from '../dragResize';
 import { backupFetchMessage, diffRef } from '../data/diffFiles';
 import { BACKUP_WAIT_MS, backupWaits } from '../data/fileWaits';
-import { htmlPlanSrcdoc, SCROLL_MESSAGE } from '../data/htmlPlan';
+import { htmlPlanSrcdoc, KEY_MESSAGE, SCROLL_MESSAGE } from '../data/htmlPlan';
 
 // Monaco is large; load it only when Noah opens a diff.
 const DiffView = lazy(() => import('./DiffView'));
@@ -145,17 +145,21 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
   const drawerRef = useRef<HTMLElement>(null);
   const [find, setFind] = useState<{ prefill: string; count: number; top: number } | null>(null);
   const getFindRoot = useCallback(() => drawerRef.current?.querySelector<HTMLElement>('.markdown-editor-content') ?? null, []);
+  const getFindFrame = useCallback(() => drawerRef.current?.querySelector<HTMLIFrameElement>('.markdown-drawer-html') ?? null, []);
   const closeFind = useCallback(() => setFind(null), []);
   const lastFind = useRef<{ query: string; opts: FindOptions }>({ query: '', opts: { matchCase: false, wholeWord: false, regex: false } });
   const rememberFind = useCallback((query: string, opts: FindOptions) => {
     lastFind.current = { query, opts };
   }, []);
-  /** Cmd+F in the formatted view; false elsewhere, so the diff view's Monaco and the plain textarea keep theirs. */
-  const openFind = useStableCallback(() => {
+  /**
+   * Cmd+F in the formatted view or an HTML plan (whose frame sends its own selection); false elsewhere, so the diff
+   * view's Monaco and the plain textarea keep theirs.
+   */
+  const openFind = useStableCallback((frameSelection?: string) => {
     const root = getFindRoot();
-    if (diff || plain || !root) return false;
+    if (diff || plain || !(root || (html && getFindFrame()))) return false;
     const sel = window.getSelection();
-    const picked = sel && !sel.isCollapsed && root.contains(sel.anchorNode) ? sel.toString() : '';
+    const picked = frameSelection ?? (root && sel && !sel.isCollapsed && root.contains(sel.anchorNode) ? sel.toString() : '');
     const top = drawerRef.current?.querySelector<HTMLElement>('.markdown-drawer-body .mdxeditor-toolbar')?.offsetHeight ?? 0;
     setFind((f) => ({ prefill: (!picked.includes('\n') && picked) || lastFind.current.query, count: (f?.count ?? 0) + 1, top }));
     return true;
@@ -228,14 +232,22 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
         void close();
       }
     };
+    // Keys pressed inside an HTML plan stay in its frame, which forwards Cmd+F and Escape.
+    const onFrameKey = (e: MessageEvent) => {
+      if (e.source !== getFindFrame()?.contentWindow || e.data?.type !== KEY_MESSAGE || typeof e.data.key !== 'string') return;
+      if (isFindShortcut(e.data)) openFind(String(e.data.selection ?? ''));
+      else if (e.data.key === 'Escape') closeFind();
+    };
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('message', onFrameKey);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('message', onFrameKey);
       // Switching to another file unmounts the drawer without close().
       void saver.save();
     };
-  }, [saver, close, openFind]);
+  }, [saver, close, openFind, getFindFrame, closeFind]);
 
   useEffect(() => {
     const onResize = () =>
@@ -397,6 +409,7 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
           <FindBar
             highlights={FIND_HIGHLIGHTS}
             getRoot={getFindRoot}
+            getFrame={html ? getFindFrame : undefined}
             prefill={find.prefill}
             initialOptions={lastFind.current.opts}
             onSearchChange={rememberFind}

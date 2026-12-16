@@ -3,7 +3,7 @@ import {
   DRAWER_DEFAULT_WIDTH, DRAWER_MIN_WIDTH, clampDrawerWidth, createDocSaver, isDrawerFile, isHtmlFile, isSaveShortcut, loadDrawerWidth, saveDrawerWidth,
   saveStatus, withFinalNewline,
 } from '../renderer/src/data/markdownDrawer.ts';
-import { HTML_PLAN_CSP, htmlPlanSrcdoc } from '../renderer/src/data/htmlPlan.ts';
+import { FIND_SHOW, FIND_START, FIND_STOP, HTML_PLAN_CSP, htmlPlanSrcdoc, KEY_MESSAGE, PIECES_MESSAGE } from '../renderer/src/data/htmlPlan.ts';
 
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
@@ -129,6 +129,22 @@ cases.push(
   ['srcdoc: no doctype, still first', htmlPlanSrcdoc('<p>hi</p>').startsWith('<meta http-equiv="Content-Security-Policy"'), true],
   ['srcdoc: CSP allows no network', HTML_PLAN_CSP.includes("default-src 'none'") && !/https?:|\*|'self'/.test(HTML_PLAN_CSP), true],
   ['srcdoc: page kept intact after the guard', htmlPlanSrcdoc('<p>hi</p>').endsWith('</script><p>hi</p>'), true],
+  ...(() => {
+    const doc = htmlPlanSrcdoc('<p>hi</p>');
+    const script = doc.slice(doc.indexOf('<script>') + 8, doc.indexOf('</script>'));
+    let parses = true;
+    try {
+      new Function(script);
+    } catch {
+      parses = false;
+    }
+    return [
+      ['srcdoc: the guard and find script is valid JavaScript', parses, true],
+      ['srcdoc: find script speaks the drawer\'s messages', [FIND_START, FIND_STOP, FIND_SHOW, PIECES_MESSAGE, KEY_MESSAGE].every((m) => script.includes(`'${m}'`)), true],
+      ['srcdoc: find script only takes messages from the drawer', script.includes('e.source!==parent'), true],
+      ['srcdoc: find highlight styles, still after the CSP', /^<meta[^>]+><style>::highlight\(grok-find-match\)/.test(doc), true],
+    ];
+  })(),
   ['srcdoc: scroll restored, bad values ignored', [htmlPlanSrcdoc('', 120.4).includes('const y=120;'), htmlPlanSrcdoc('', NaN).includes('const y=0;'), htmlPlanSrcdoc('', -5).includes('const y=0;')], [true, true, true]],
   ['width: below min', clampDrawerWidth(100, 1400), DRAWER_MIN_WIDTH],
   ['width: leaves 320px for the chat', clampDrawerWidth(1300, 1400), 1080],

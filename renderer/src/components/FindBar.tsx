@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { findMatches, joinPieces, locate, matchCountLabel, stepMatch, type FindOptions } from '../data/findText';
+import { matchCountLabel, pieceMatches, stepMatch, type FindOptions, type PieceRange } from '../data/findText';
+import { FIND_SHOW, FIND_START, FIND_STOP, PIECES_MESSAGE } from '../data/htmlPlan';
 
 const DEBOUNCE_MS = 100;
 /** Editor UI inside the content (code block language picker, line numbers), not document text. */
@@ -22,21 +23,16 @@ function textNodes(root: HTMLElement, scope?: string): Text[] {
 function searchRanges(root: HTMLElement, query: string, opts: FindOptions, scope?: string): Range[] {
   const nodes = query ? textNodes(root, scope) : [];
   let lastBlock: Element | null | undefined;
-  const { text, starts } = joinPieces(
-    nodes.map((n) => {
-      const block = n.parentElement?.closest(BLOCK) ?? null;
-      const newBlock = block !== lastBlock;
-      lastBlock = block;
-      return { text: n.data, newBlock };
-    }),
-  );
-  const lengths = nodes.map((n) => n.data.length);
-  return findMatches(text, query, opts).map((m) => {
-    const a = locate(starts, lengths, m.start);
-    const b = locate(starts, lengths, m.end);
+  const pieces = nodes.map((n) => {
+    const block = n.parentElement?.closest(BLOCK) ?? null;
+    const newBlock = block !== lastBlock;
+    lastBlock = block;
+    return { text: n.data, newBlock };
+  });
+  return pieceMatches(pieces, query, opts).map(([a, ao, b, bo]) => {
     const range = document.createRange();
-    range.setStart(nodes[a.piece], a.offset);
-    range.setEnd(nodes[b.piece], b.offset);
+    range.setStart(nodes[a], ao);
+    range.setEnd(nodes[b], bo);
     return range;
   });
 }
@@ -63,6 +59,8 @@ const ICON = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke
 interface FindBarProps {
   /** The rendered document to search: the editor's content element, or the thread's message list. */
   getRoot: () => HTMLElement | null;
+  /** Searches this HTML plan's sandboxed frame instead, through its find script (see htmlPlan.ts). */
+  getFrame?: () => HTMLIFrameElement | null;
   /** Searches only text inside elements matching this, so labels and buttons around it don't match. */
   scope?: string;
   /** ::highlight() names for all matches and the current one, distinct per bar so two open bars don't clash. */
@@ -81,11 +79,12 @@ interface FindBarProps {
   onClose: () => void;
 }
 
-export function FindBar({ getRoot, scope, highlights, prefill, initialOptions, onSearchChange, openCount, top, otherPopups, onClose }: FindBarProps) {
+export function FindBar({ getRoot, getFrame, scope, highlights, prefill, initialOptions, onSearchChange, openCount, top, otherPopups, onClose }: FindBarProps) {
   const [query, setQuery] = useState(prefill);
   const [search, setSearch] = useState(prefill);
   const [opts, setOpts] = useState(initialOptions);
-  const [ranges, setRanges] = useState<Range[]>([]);
+  const [ranges, setRanges] = useState<(Range | PieceRange)[]>([]);
+  const [pieces, setPieces] = useState<{ text: string; newBlock: boolean }[]>([]);
   const [index, setIndex] = useState(0);
   const [version, setVersion] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -107,6 +106,24 @@ export function FindBar({ getRoot, scope, highlights, prefill, initialOptions, o
     return () => observer.disconnect();
   }, [getRoot]);
 
+  // The frame sends its text on start, again when its page changes it, and after a reload (the file changed on disk).
+  useEffect(() => {
+    const frame = getFrame?.();
+    if (!frame) return;
+    const start = () => frame.contentWindow?.postMessage({ type: FIND_START }, '*');
+    const onMessage = (e: MessageEvent) => {
+      if (e.source === frame.contentWindow && e.data?.type === PIECES_MESSAGE && Array.isArray(e.data.pieces)) setPieces(e.data.pieces);
+    };
+    window.addEventListener('message', onMessage);
+    frame.addEventListener('load', start);
+    start();
+    return () => {
+      window.removeEventListener('message', onMessage);
+      frame.removeEventListener('load', start);
+      frame.contentWindow?.postMessage({ type: FIND_STOP }, '*');
+    };
+  }, [getFrame]);
+
   useEffect(() => {
     const timer = setTimeout(() => setSearch(query), DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -120,21 +137,27 @@ export function FindBar({ getRoot, scope, highlights, prefill, initialOptions, o
 
   useEffect(() => {
     const root = getRoot();
-    const next = root ? searchRanges(root, search, opts, scope) : [];
+    const next = getFrame ? pieceMatches(pieces, search, opts) : root ? searchRanges(root, search, opts, scope) : [];
     setRanges(next);
     setIndex((i) => Math.min(i, Math.max(next.length - 1, 0)));
-  }, [search, opts, version, getRoot, scope]);
+  }, [search, opts, version, getRoot, getFrame, pieces, scope]);
 
   useEffect(() => {
-    CSS.highlights.set(highlights.match, new Highlight(...ranges));
-    const current = new Highlight(...(ranges[index] ? [ranges[index]] : []));
+    if (getFrame) {
+      getFrame()?.contentWindow?.postMessage({ type: FIND_SHOW, ranges, index, reveal: revealNext.current }, '*');
+      if (ranges[index]) revealNext.current = false;
+      return;
+    }
+    const doc = ranges as Range[];
+    CSS.highlights.set(highlights.match, new Highlight(...doc));
+    const current = new Highlight(...(doc[index] ? [doc[index]] : []));
     current.priority = 1;
     CSS.highlights.set(highlights.current, current);
-    if (revealNext.current && ranges[index]) {
+    if (revealNext.current && doc[index]) {
       revealNext.current = false;
-      reveal(ranges[index], top);
+      reveal(doc[index], top);
     }
-  }, [ranges, index, top, highlights]);
+  }, [ranges, index, top, highlights, getFrame]);
 
   useEffect(
     () => () => {

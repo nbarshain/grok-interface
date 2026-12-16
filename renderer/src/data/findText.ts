@@ -74,3 +74,17 @@ export function locate(starts: number[], lengths: number[], pos: number): { piec
   }
   return { piece: lo, offset: Math.min(pos - starts[lo], lengths[lo]) };
 }
+
+/** A match as [first piece, offset in it, last piece, offset in it]. */
+export type PieceRange = [number, number, number, number];
+
+/** Matches in text split into pieces (text nodes), as positions in those pieces. */
+export function pieceMatches(pieces: { text: string; newBlock: boolean }[], query: string, opts: FindOptions): PieceRange[] {
+  const { text, starts } = joinPieces(pieces);
+  const lengths = pieces.map((p) => p.text.length);
+  return findMatches(text, query, opts).map((m) => {
+    const a = locate(starts, lengths, m.start);
+    const b = locate(starts, lengths, m.end);
+    return [a.piece, a.offset, b.piece, b.offset];
+  });
+}
