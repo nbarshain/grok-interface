@@ -1443,13 +1443,15 @@ body {
   margin-top: 0.5em;
 }
 
-.message-text a {
+.message-text a,
+.draft-card-body a {
   color: var(--link-on-bot);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.message-text code {
+.message-text code,
+.draft-card-body code {
   padding: 1px 5px;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.25);
@@ -1457,20 +1459,23 @@ body {
   font-size: 0.9em;
 }
 
-.message-text pre {
+.message-text pre,
+.draft-card-body pre {
   padding: 10px 12px;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.3);
   overflow-x: auto;
 }
 
-.message-text pre code {
+.message-text pre code,
+.draft-card-body pre code {
   padding: 0;
   background: none;
   white-space: pre;
 }
 
-.message-text blockquote {
+.message-text blockquote,
+.slack-line.quote {
   padding-left: 10px;
   border-left: 3px solid rgba(255, 255, 255, 0.25);
 }
@@ -1781,6 +1786,19 @@ body {
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.draft-card-body pre {
+  margin: 4px 0;
+}
+
+.slack-line.bullet {
+  display: flex;
+  gap: 6px;
+}
+
+.slack-line.bullet::before {
+  content: '•';
 }
 
 .draft-card-input {
