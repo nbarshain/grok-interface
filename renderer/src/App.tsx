@@ -20,6 +20,7 @@ import { attentionCounts, createInitialState, getThreadMessages } from './data/s
 import type { AppState, BotPayload, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
 import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
+import { pruneStoredQuestionDrafts } from './data/questionDrafts';
 import { isThreadUnread, keepLocalUnread, readReplies, setThreadUnread } from './data/unread';
 import { replyRef } from './data/reply';
 import { forkThread } from './data/fork';
@@ -116,6 +117,7 @@ export function App() {
             m.delivery === 'sending' ? { ...m, delivery: 'failed' as const } : m
           );
           setState((prev) => ({ ...prev, threads: saved.threads, messages }));
+          pruneStoredQuestionDrafts(new Set(messages.map((m) => m.id)));
         }
       })
       .catch((err) => console.error('[Renderer] Failed to load state:', err))

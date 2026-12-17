@@ -1,11 +1,8 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Message } from '../data/types';
 import { choiceAnswer, questionItems, type KeyedAnswer, type QuestionItem } from '../data/questionItems';
+import { clearQuestionDrafts, questionDraft, setQuestionDraft } from '../data/questionDrafts';
 import { continueList } from './continueList';
-
-/** Box drafts and picks by message and question; they outlive the card across thread switches, not a reload. */
-const drafts = new Map<string, string>();
-const pickDrafts = new Map<string, string>();
 
 interface QuestionCardProps {
   message: Message;
@@ -18,10 +15,10 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
   const items = useMemo(() => questionItems(message.text), [message.text]);
   const draftKey = (key: string) => `${message.id}:${key}`;
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(items.map((q) => [q.key, drafts.get(draftKey(q.key)) ?? ''])),
+    Object.fromEntries(items.map((q) => [q.key, questionDraft(draftKey(q.key)).text ?? ''])),
   );
   const [picks, setPicks] = useState<Record<string, string | null>>(() =>
-    Object.fromEntries(items.map((q) => [q.key, pickDrafts.get(draftKey(q.key)) ?? null])),
+    Object.fromEntries(items.map((q) => [q.key, questionDraft(draftKey(q.key)).pick ?? null])),
   );
   const boxes = useRef(new Map<string, HTMLTextAreaElement>());
   const sendAllRef = useRef<HTMLButtonElement>(null);
@@ -33,19 +30,18 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
   const filled = (q: QuestionItem) => !!answerFor(q);
 
   const setValue = (key: string, value: string) => {
-    drafts.set(draftKey(key), value);
+    setQuestionDraft(draftKey(key), { text: value });
     setValues((prev) => ({ ...prev, [key]: value }));
   };
 
   // A pick and a typed "Other" are alternatives, so choosing one clears the other.
   const setPick = (key: string, letter: string) => {
-    pickDrafts.set(draftKey(key), letter);
+    setQuestionDraft(draftKey(key), { pick: letter });
     setPicks((prev) => ({ ...prev, [key]: letter }));
-    setValue(key, '');
+    setValues((prev) => ({ ...prev, [key]: '' }));
   };
 
   const setOther = (key: string, value: string) => {
-    pickDrafts.delete(draftKey(key));
     setPicks((prev) => ({ ...prev, [key]: null }));
     setValue(key, value);
   };
@@ -55,10 +51,7 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
       .filter(filled)
       .map((q) => ({ key: q.key, label: q.label, question: q.question, answer: answerFor(q), ...(isChoice(q) ? { choice: true } : {}) }));
     if (!answers.length) return;
-    for (const a of answers) {
-      drafts.delete(draftKey(a.key));
-      pickDrafts.delete(draftKey(a.key));
-    }
+    clearQuestionDrafts(answers.map((a) => draftKey(a.key)));
     onSend(message.id, answers);
   };
 

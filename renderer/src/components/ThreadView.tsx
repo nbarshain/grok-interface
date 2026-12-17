@@ -14,6 +14,7 @@ import { useStableCallback } from '../useStableCallback';
 import { FindBar } from './FindBar';
 import { isFindShortcut, type FindOptions } from '../data/findText';
 import { QuestionCard } from './QuestionCard';
+import { clearQuestionDrafts, questionDraft, setQuestionDraft } from '../data/questionDrafts';
 import { DraftCard } from './DraftCard';
 import { parseDrafts, parseSentSlackDraft, type DraftAction } from '../data/messageDrafts';
 import { SentSlackDraft } from './SlackMrkdwn';
@@ -666,7 +667,16 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
   const choice = message.status.type === 'decision' ? message.status.choice : undefined;
   const choices = message.status.type === 'decision' ? message.status.choices : undefined;
   const [picked, setPicked] = useState<string[]>([]);
-  const [other, setOther] = useState('');
+  const otherDraftId = `${message.id}:other`;
+  const [other, setOtherText] = useState(() => questionDraft(otherDraftId).text ?? '');
+  const setOther = (text: string) => {
+    setQuestionDraft(otherDraftId, { text });
+    setOtherText(text);
+  };
+  // However it was answered (an option, the multi-pick send, Other), the Other draft is done with.
+  useEffect(() => {
+    if (isAnswered && questionDraft(otherDraftId).text) clearQuestionDrafts([otherDraftId]);
+  }, [isAnswered, otherDraftId]);
   const otherAnswer = message.status.type === 'decision' ? message.status.other : undefined;
   const sendOther = () => {
     if (!isAnswered && other.trim()) onAnswer(message.id, [], other.trim());
