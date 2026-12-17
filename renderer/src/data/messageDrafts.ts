@@ -68,6 +68,16 @@ export function draftSendText(draft: MessageDraft, body: string): string {
   return `Send this exact ${draft.via} message to ${draftDestination(draft)}:\n\n${quoted}`;
 }
 
+const SENT_SLACK = /^(Send this exact Slack message to [^\n]+:)\n\n([\s\S]+)$/;
+
+/** draftSendText in reverse, for a sent Slack draft: its lead-in line and exact body; null for any other text. */
+export function parseSentSlackDraft(text: string): { lead: string; body: string } | null {
+  const m = SENT_SLACK.exec(text);
+  const lines = m?.[2].split('\n') ?? [];
+  if (!m || !lines.every((line) => line === '>' || line.startsWith('> '))) return null;
+  return { lead: m[1], body: lines.map((line) => line.slice(2)).join('\n') };
+}
+
 /** Names the destination only when the message has several drafts, so the bot knows which one. */
 export function draftDiscardText(draft: MessageDraft, draftCount: number): string {
   return draftCount > 1 ? `Discard this draft (to ${draftDestination(draft)}).` : 'Discard this draft.';

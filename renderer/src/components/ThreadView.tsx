@@ -15,7 +15,8 @@ import { FindBar } from './FindBar';
 import { isFindShortcut, type FindOptions } from '../data/findText';
 import { QuestionCard } from './QuestionCard';
 import { DraftCard } from './DraftCard';
-import { parseDrafts, type DraftAction } from '../data/messageDrafts';
+import { parseDrafts, parseSentSlackDraft, type DraftAction } from '../data/messageDrafts';
+import { SentSlackDraft } from './SlackMrkdwn';
 import type { KeyedAnswer } from '../data/questionItems';
 import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsReply';
 import { unsendText } from '../data/sendHold';
@@ -630,13 +631,14 @@ interface ForkedMessageItemProps {
 /** Read-only: the history a fork was made with. Its links still open, but it has no actions. */
 const ForkedMessageItem = memo(function ForkedMessageItem({ message, threadId, onDiffFallback, onOpenMarkdown }: ForkedMessageItemProps) {
   const isBot = message.author === 'bot';
+  const sentDraft = isBot ? null : parseSentSlackDraft(message.text);
   return (
     <div className={`message ${isBot ? 'bot' : 'me'} forked`}>
       <div className="message-header">
         <span className="message-author">{isBot ? message.from || 'Bot' : 'Me'}</span>
         <span className="message-time">{formatMessageTime(message.createdAt)}</span>
       </div>
-      <MessageText text={message.text} threadId={threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />
+      {sentDraft ? <SentSlackDraft {...sentDraft} /> : <MessageText text={message.text} threadId={threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />}
     </div>
   );
 });
@@ -656,6 +658,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
   ];
   const isDecision = message.kind === 'decision';
   const { drafts, rest } = useMemo(() => (isBot ? parseDrafts(message.text) : { drafts: [], rest: message.text }), [isBot, message.text]);
+  const sentDraft = useMemo(() => (isBot ? null : parseSentSlackDraft(message.text)), [isBot, message.text]);
   const isFyi = message.kind === 'fyi';
   const isAnswered = !decisionOpen(message);
   const isRead = message.status.type === 'fyi' && message.status.read;
@@ -709,10 +712,14 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           <span className="message-quote-text">{previewLines(message.replyTo.text, 3).join('\n')}</span>
         </button>
       )}
-      {(rest || !!message.attachments?.length) && (
-        <MessageText text={rest} threadId={message.threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown}>
-          {!!message.attachments?.length && <MessageImages images={message.attachments} />}
-        </MessageText>
+      {sentDraft ? (
+        <SentSlackDraft {...sentDraft} />
+      ) : (
+        (rest || !!message.attachments?.length) && (
+          <MessageText text={rest} threadId={message.threadId} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown}>
+            {!!message.attachments?.length && <MessageImages images={message.attachments} />}
+          </MessageText>
+        )
       )}
       {drafts.map((d) => (
         <DraftCard

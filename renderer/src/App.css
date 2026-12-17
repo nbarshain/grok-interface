@@ -1489,6 +1489,15 @@ body {
   color: inherit;
 }
 
+.message.me .message-text blockquote,
+.message.me .slack-line.quote {
+  border-left-color: rgba(255, 255, 255, 0.5);
+}
+
+.slack-line {
+  white-space: pre-wrap;
+}
+
 .diff-link {
   display: inline;
   padding: 0;

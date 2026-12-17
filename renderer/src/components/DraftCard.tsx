@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { draftDestination, type DraftAction, type DraftEdit, type MessageDraft } from '../data/messageDrafts';
-import { parseSlack, type SlackInline } from '../data/slackMrkdwn';
+import { SlackMrkdwn } from './SlackMrkdwn';
 
 const AUTOSAVE_MS = 400;
 
@@ -73,7 +73,7 @@ export function DraftCard({ draft, done, edit, onAct, onEdit, onShare }: DraftCa
         />
       ) : (
         <div className="draft-card-body">
-          <SlackText text={shown} />
+          <SlackMrkdwn text={shown} />
         </div>
       )}
       <div className="draft-card-actions">
@@ -110,45 +110,4 @@ export function DraftCard({ draft, done, edit, onAct, onEdit, onShare }: DraftCa
       </div>
     </div>
   );
-}
-
-/** The draft as Slack shows it; the card still edits and sends the raw text. */
-function SlackText({ text }: { text: string }) {
-  return parseSlack(text).map((b, i) =>
-    b.type === 'code' ? (
-      <pre key={i}>
-        <code>{b.text}</code>
-      </pre>
-    ) : (
-      <div key={i} className={`slack-line${b.quote ? ' quote' : ''}${b.bullet ? ' bullet' : ''}`}>
-        {b.children.length ? (
-          <span>
-            <Inline nodes={b.children} />
-          </span>
-        ) : (
-          <br />
-        )}
-      </div>
-    ),
-  );
-}
-
-function Inline({ nodes }: { nodes: SlackInline[] }) {
-  return nodes.map((n, i) => {
-    if (n.type === 'text') return n.text;
-    if (n.type === 'code') return <code key={i}>{n.text}</code>;
-    if (n.type === 'link') {
-      return (
-        <a key={i} href={n.url} target="_blank" rel="noreferrer" title={n.url}>
-          {n.label}
-        </a>
-      );
-    }
-    const Tag = n.type === 'bold' ? 'strong' : n.type === 'italic' ? 'em' : 's';
-    return (
-      <Tag key={i}>
-        <Inline nodes={n.children} />
-      </Tag>
-    );
-  });
 }

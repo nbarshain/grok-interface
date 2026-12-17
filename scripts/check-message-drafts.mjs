@@ -1,5 +1,5 @@
 // Run: node scripts/check-message-drafts.mjs
-import { draftDestination, draftDiscardText, draftEditBlock, draftPreviewText, draftSendText, parseDrafts, unsharedDraftEdits, withDraftAction, withDraftEdit } from '../renderer/src/data/messageDrafts.ts';
+import { draftDestination, draftDiscardText, draftEditBlock, draftPreviewText, draftSendText, parseDrafts, parseSentSlackDraft, unsharedDraftEdits, withDraftAction, withDraftEdit } from '../renderer/src/data/messageDrafts.ts';
 import { outboundMessage, previewLines, quoteBlock, replyRef } from '../renderer/src/data/reply.ts';
 
 const one = parseDrafts([
@@ -48,6 +48,19 @@ const cases = [
   ['send text: header then quoted body', draftSendText(d, d.body),
     'Send this exact Slack message to @maria in #widget-team, in thread 1712345678.000100:\n\n> Hi team, the *export* fix ships Friday.\n>\n> - CSV first\n> - XLSX next week'],
   ['quoted body unquotes to the exact text', unquote(draftSendText(d, d.body)), d.body],
+  ['sent Slack draft: lead-in and exact body back (multiline, blank lines, list, *bold*)', parseSentSlackDraft(draftSendText(d, d.body)), { lead: 'Send this exact Slack message to @maria in #widget-team, in thread 1712345678.000100:', body: d.body }],
+  ['sent Slack draft: links, quotes, indents, blank lines and spaces kept', (() => {
+    const body = 'Status:\n\n• <https://example.com/a|Fake A>\n  indented\n> quoted\n\n\nend ';
+    return parseSentSlackDraft(draftSendText({ via: 'Slack', channel: '#fake' }, body))?.body === body;
+  })(), true],
+  ['sent Slack draft: other messages are null', [
+    parseSentSlackDraft('Hello there'),
+    parseSentSlackDraft('Send this exact Slack message to #fake:\n\nnot quoted'),
+    parseSentSlackDraft('Send this exact Slack message to #fake:\n\n> one\nunquoted line'),
+    parseSentSlackDraft(draftSendText({ via: 'Email', to: 'ops@example.com' }, 'Fake email')),
+    parseSentSlackDraft('Intro\nSend this exact Slack message to #fake:\n\n> x'),
+    parseSentSlackDraft('Send this exact Slack message to #fake:'),
+  ], [null, null, null, null, null, null]],
   ['edited body is what gets sent', draftSendText(d, 'Edited line 1\nline 2').endsWith('\n\n> Edited line 1\n> line 2'), true],
   ['longer fence allows ``` inside the body', [fenced.drafts[0].channel, fenced.drafts[0].body], ['#eng', 'Run this:\n```\nnpm ci\n```']],
   ['no blank line needed after fields', two.drafts[0].body, 'Hi Maria'],
