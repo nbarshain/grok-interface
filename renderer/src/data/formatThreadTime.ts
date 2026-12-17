@@ -16,9 +16,14 @@ export function formatThreadTime(timestamp: number, now: number): string {
   return `${Math.floor(minutes / (24 * 60))}d`;
 }
 
+/** "Dec 2, 14:05", even today. */
+export function formatDateTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${formatClock(date)}`;
+}
+
 /** Clock time today, otherwise "Dec 2, 14:05". */
 export function formatMessageTime(timestamp: number): string {
   const date = new Date(timestamp);
-  if (date.toDateString() === new Date().toDateString()) return formatClock(date);
-  return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${formatClock(date)}`;
+  return date.toDateString() === new Date().toDateString() ? formatClock(date) : formatDateTime(timestamp);
 }

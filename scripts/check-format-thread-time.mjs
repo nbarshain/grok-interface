@@ -1,5 +1,5 @@
 // Run: TZ=America/New_York node scripts/check-format-thread-time.mjs
-import { formatClock, formatThreadTime } from '../renderer/src/data/formatThreadTime.ts';
+import { formatClock, formatDateTime, formatMessageTime, formatThreadTime } from '../renderer/src/data/formatThreadTime.ts';
 
 if (process.env.TZ !== 'America/New_York') {
   console.error('Run with TZ=America/New_York so the expected clock times are deterministic.');
@@ -55,12 +55,25 @@ for (const [name, date, expected] of clockCases) {
   if (!ok) failures++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(42)} → ${JSON.stringify(actual)}${ok ? '' : ` (expected ${JSON.stringify(expected)})`}`);
 }
+const today = new Date();
+today.setHours(15, 29, 0, 0);
+const todayDate = today.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const dateTimeCases = [
+  ['formatDateTime: today keeps the date', formatDateTime(today.getTime()), `${todayDate}, 15:29`],
+  ['formatDateTime: another day', formatDateTime(at(2026, 12, 2, 9, 5)), 'Dec 2, 09:05'],
+  ['formatMessageTime ("Added"): today is just the time', formatMessageTime(today.getTime()), '15:29'],
+];
+for (const [name, actual, expected] of dateTimeCases) {
+  const ok = actual === expected;
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(42)} → ${JSON.stringify(actual)}${ok ? '' : ` (expected ${JSON.stringify(expected)})`}`);
+}
 for (const [name, ts, ref, expected] of cases) {
   const actual = formatThreadTime(ts, ref);
   const ok = actual === expected;
   if (!ok) failures++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(42)} → ${JSON.stringify(actual)}${ok ? '' : ` (expected ${JSON.stringify(expected)})`}`);
 }
-const total = cases.length + clockCases.length;
+const total = cases.length + clockCases.length + dateTimeCases.length;
 console.log(`\n${total - failures}/${total} passed`);
 process.exit(failures ? 1 : 0);

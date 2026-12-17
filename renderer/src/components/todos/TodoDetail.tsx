@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { formatMessageTime } from '../../data/formatThreadTime';
+import { formatDateTime, formatMessageTime } from '../../data/formatThreadTime';
 import { boldLabelLines } from '../../data/todoPane';
 import { addComment, deleteComment, editComment, threadLink, type Todo, type TodoComment, type TodoLink } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
@@ -136,8 +136,8 @@ function Comments({ todo, actions }: { todo: Todo; actions: TodoActions }) {
           {comments.map((c) => (
             <li key={c.id} className="todo-comment">
               <div className="todo-comment-meta">
-                <span title={c.created_at}>{formatMessageTime(Date.parse(c.created_at))}</span>
-                {c.edited_at && <span title={`Edited ${formatMessageTime(Date.parse(c.edited_at))}`}>· edited</span>}
+                <span title={c.created_at}>{formatDateTime(Date.parse(c.created_at))}</span>
+                {c.edited_at && <span title={`Edited ${formatDateTime(Date.parse(c.edited_at))}`}>· edited</span>}
                 {editingId !== c.id && (
                   <span className="todo-comment-actions">
                     <button type="button" onClick={() => setEditingId(c.id)}>
