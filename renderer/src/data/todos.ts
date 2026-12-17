@@ -237,6 +237,23 @@ export function todoFromMessage(message: { id: string; threadId: string; text: s
 }
 
 /** The first link back to a chat thread, if any. */
+const linkKey = (url: string) => url.replace(/[.,;:!?]+$/, '').replace(/\/+$/, '');
+
+/** todo.links minus repeats and those the description already has (same URL, or a grok://thread link to the same thread). */
+export function extraLinks(todo: Pick<Todo, 'links' | 'description'>): TodoLink[] {
+  const text = todo.description ?? '';
+  const seen = new Set([
+    ...(text.match(/https?:\/\/[^\s<>()[\]"'`]+/g) ?? []).map(linkKey),
+    ...[...text.matchAll(/grok:\/\/thread\/([^/\s<>()[\]"'`]+)/g)].map((m) => `thread:${m[1]}`),
+  ]);
+  return (todo.links ?? []).filter((l) => {
+    const key = 'url' in l ? linkKey(l.url) : `thread:${l.threadId}/${l.messageId ?? ''}`;
+    if (seen.has(key) || ('threadId' in l && seen.has(`thread:${l.threadId}`))) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function threadLink(todo: Pick<Todo, 'links'>): { threadId: string; messageId?: string } | null {
   const link = todo.links?.find((l): l is Extract<TodoLink, { threadId: string }> => 'threadId' in l && typeof l.threadId === 'string');
   return link ? { threadId: link.threadId, messageId: link.messageId } : null;

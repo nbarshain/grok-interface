@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { formatDateTime, formatMessageTime } from '../../data/formatThreadTime';
 import { boldLabelLines } from '../../data/todoPane';
-import { addComment, deleteComment, editComment, threadLink, type Todo, type TodoComment, type TodoLink } from '../../data/todos';
+import { addComment, deleteComment, editComment, extraLinks, threadLink, type Todo, type TodoComment, type TodoLink } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
 import { MessageText } from '../MessageText';
 import { PriorityChip, TodoCheck, TodoNudge, TodoSource } from './TodoRow';
@@ -29,6 +29,7 @@ function DetailBody({ todo, actions, onOpenThread, onNewChat, onSchedule }: Omit
   const editRef = useRef<HTMLButtonElement>(null);
   const done = !!todo.done_at;
   const followup = todo.person !== undefined;
+  const links = extraLinks(todo);
   const stopEditing = () => {
     setEditing(false);
     requestAnimationFrame(() => editRef.current?.focus());
@@ -100,11 +101,11 @@ function DetailBody({ todo, actions, onOpenThread, onNewChat, onSchedule }: Omit
           <p className="todo-detail-placeholder">No description.</p>
         )}
       </section>
-      {todo.links && todo.links.length > 0 && (
+      {links.length > 0 && (
         <section className="todo-detail-section">
           <h4>Links</h4>
           <ul className="todo-detail-links">
-            {todo.links.map((l, i) => (
+            {links.map((l, i) => (
               <li key={i}>
                 <LinkItem link={l} onOpenThread={onOpenThread} />
               </li>

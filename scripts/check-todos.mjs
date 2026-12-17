@@ -1,6 +1,6 @@
 // Run: node scripts/check-todos.mjs
 import { boldLabelLines, clampColumnWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
-import { addComment, deleteComment, dropTodo, dueFlag, editComment, groupTodos, restoreTodo, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, reorder, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
+import { addComment, deleteComment, dropTodo, dueFlag, editComment, extraLinks, groupTodos, restoreTodo, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, reorder, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
 const todo = (id, priority, min, extra = {}) => ({ id, title: `Fake ${id}`, priority, created_at: at(min), updated_at: at(min), done_at: null, ...extra });
@@ -110,6 +110,20 @@ const cases = [
       ['comments: delete removes only that one', deleteComment(two, two[0].id).map((c) => c.text), ['Fake: try again Friday']],
       ['comments: survive done, drop and restore', [doneThenDropped.find((t) => t.id === 'u2').comments, doneThenDropped.find((t) => t.id === 'u2').done_at], [two, at(90)]],
       ['comments: older data without them loads, with none', [parseTodos({ items: [todo('old', 'medium', 1)] })[0].comments ?? [], addComment(parseTodos({ items: [todo('old', 'medium', 1)] })[0].comments, 'Fake first', t1).length], [[], 1]],
+    ];
+  })(),
+  ...(() => {
+    const url = (u, label = 'Fake link') => ({ label, url: u });
+    const thread = (threadId, messageId) => ({ label: 'Fake chat', threadId, ...(messageId ? { messageId } : {}) });
+    const desc = 'Fake context.\n\nLinks:\n- [Fake doc](https://example.com/doc)\n- [Fake ticket](https://example.com/ticket/42/)\n- [Fake chat](grok://thread/fake-thread-1/fake-msg-9)';
+    const labels = (todo) => extraLinks(todo).map((l) => l.label);
+    return [
+      ['extra links: all already in the description → none (section hidden)', extraLinks({ description: desc, links: [url('https://example.com/doc'), url('https://example.com/ticket/42'), thread('fake-thread-1', 'fake-msg-9')] }), []],
+      ['extra links: thread matched by grok://thread/<id>, with or without messageId', [extraLinks({ description: 'See grok://thread/fake-t2 for context', links: [thread('fake-t2', 'fake-m1'), thread('fake-t2')] }), extraLinks({ description: '[chat](grok://thread/fake-t3/fake-m3)', links: [thread('fake-t3')] }), labels({ description: 'grok://thread/fake-t30', links: [thread('fake-t3')] })], [[], [], ['Fake chat']]],
+      ['extra links: a trailing slash still matches, a longer URL does not', labels({ description: 'https://example.com/a/ and https://example.com/b.', links: [url('https://example.com/a', 'a'), url('https://example.com/b/', 'b'), url('https://example.com/ab', 'ab')] }), ['ab']],
+      ['extra links: no links in the description → all kept', [labels({ description: 'Fake: plain text only.', links: [url('https://example.com/x', 'x'), thread('fake-t4')] }), labels({ links: [url('https://example.com/y', 'y')] }), extraLinks({ description: 'x' })], [['x', 'Fake chat'], ['y'], []]],
+      ['extra links: mixed → only the extra one kept', labels({ description: desc, links: [url('https://example.com/doc', 'doc'), url('https://example.com/new', 'new'), thread('fake-thread-1')] }), ['new']],
+      ['extra links: repeats within links shown once', labels({ links: [url('https://example.com/r', 'r1'), url('https://example.com/r/', 'r2'), thread('fake-t5', 'm'), thread('fake-t5', 'm'), thread('fake-t5', 'other')] }), ['r1', 'Fake chat', 'Fake chat']],
     ];
   })(),
 ];
