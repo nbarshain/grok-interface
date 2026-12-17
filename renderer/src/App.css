@@ -349,7 +349,9 @@ body {
   justify-content: space-between;
 }
 
-.todo-detail-heading button {
+.todo-detail-heading button,
+.todo-comment-actions button,
+.todo-comment-add button {
   padding: 2px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -360,7 +362,9 @@ body {
   cursor: pointer;
 }
 
-.todo-detail-heading button:hover {
+.todo-detail-heading button:hover,
+.todo-comment-actions button:hover,
+.todo-comment-add button:hover:not(:disabled) {
   color: var(--text-primary);
   border-color: var(--text-muted);
 }
@@ -395,6 +399,77 @@ body {
 
 .todo-detail-editor:focus {
   outline: none;
+}
+
+.todo-comments {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-comment + .todo-comment {
+  margin-top: 10px;
+}
+
+.todo-comment-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.todo-comment-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.todo-comment-actions button {
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.todo-comment-text {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.todo-detail-editor.todo-comment-editor {
+  min-height: 80px;
+  margin-top: 4px;
+}
+
+.todo-comment-add {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.todo-comment-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.todo-comment-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.todo-comment-add button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .todo-detail-links {

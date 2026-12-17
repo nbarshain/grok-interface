@@ -196,9 +196,9 @@ function mergeInboxFollowups(list, replies, now) {
   for (const r of replies) {
     const index = items.findIndex((f) => f.id === r.id);
     if (index !== -1) {
-      // Noah's own state survives the resend: whether it's done or dropped, and where he dragged it.
-      const { done_at = null, order, dropped_at } = items[index];
-      items[index] = { ...inboxFollowup(r, now), done_at, ...(order !== undefined ? { order } : {}), ...(dropped_at ? { dropped_at } : {}) };
+      // Noah's own state survives the resend: whether it's done or dropped, where he dragged it, and his comments.
+      const { done_at = null, order, dropped_at, comments } = items[index];
+      items[index] = { ...inboxFollowup(r, now), done_at, ...(order !== undefined ? { order } : {}), ...(dropped_at ? { dropped_at } : {}), ...(comments ? { comments } : {}) };
       if (!added.includes(r.id)) updated.push(r.id);
     } else if (received.has(r.id)) {
       duplicates.push(r.id);

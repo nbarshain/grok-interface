@@ -117,6 +117,16 @@ const cases = [
       ['dropped follow-ups: their own list, out of people and done', (({ people, done, dropped }) => [people.map((p) => ids(p.items)), ids(done), ids(dropped)])(groupFollowups([f('o', 'Alex Example', 1), f('x', 'Alex Example', 2, { dropped_at: at(9) }), f('y', 'Blake Sample', 3, { done_at: at(8), dropped_at: at(10) })])), [[['o']], [], ['y', 'x']]],
       ['dropped follow-ups: a resend from Chief of Staff keeps it dropped', [resent.title, resent.dropped_at], ['Fake f9, reworded', at(9)]],
       ['backup and chat context leave dropped items out', [ids(backup.todos.items), ids(backup.followups.items), chatItems(list.items, true).open.map((t) => t.id), chatItems([f('d', 'Alex Example', 1, { done_at: at(5), dropped_at: at(6) })], true).recently_done], [['keep'], ['keep'], ['keep'], []]],
+      ...(() => {
+        const comments = [{ id: 'fake-c1', text: 'Fake: asked in standup', created_at: at(7) }];
+        const resent = mergeInboxFollowups({ items: [f('fake-f8', 'Alex Example', 1, { comments })], received: [] }, [file('fake-f8', { title: 'Fake f8, reworded' })], later).list.items[0];
+        const updatedTodo = applyDoneUpdates({ items: [{ ...handAdded, comments }], received: [] }, [upd(handAdded.id, true)], later).list.items[0];
+        return [
+          ['comments: a resend from Chief of Staff keeps them', [resent.title, resent.comments], ['Fake f8, reworded', comments]],
+          ['comments: a todo_update checks it off and keeps them', [updatedTodo.done_at, updatedTodo.comments], [later.toISOString(), comments]],
+          ['comments: in the daily backup', backupPayload({ items: [{ ...handAdded, comments }] }, now.getTime()).todos.items[0].comments, comments],
+        ];
+      })(),
       ['sync carries received ids only, no open-item lists', Object.keys(syncPayload([], 'launch', now.getTime(), list.received)), ['type', 'reason', 'since', 'knownReplyIds', 'knownTodoIds', 'knownFollowupIds']],
     ];
   })(),

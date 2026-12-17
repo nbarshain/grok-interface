@@ -34,6 +34,16 @@ export interface Todo {
   order?: number;
   /** ISO time Noah dropped it: it shows only under Dropped until restored, and main removes it 30 days later. */
   dropped_at?: string | null;
+  /** Noah's notes on it, oldest first; Chief of Staff's resends and updates keep them. */
+  comments?: TodoComment[];
+}
+
+export interface TodoComment {
+  id: string;
+  text: string;
+  created_at: string;
+  /** Set when the text was changed after created_at. */
+  edited_at?: string;
 }
 
 // Nearly everything comes from Chief of Staff (or the inbox default 'Bot'), so only other sources get a badge.
@@ -64,6 +74,22 @@ export function newTodo(title: string, priority: Priority, now: Date, id = `todo
   const at = now.toISOString();
   return { id, title, priority, created_at: at, updated_at: at, done_at: null, source: 'noah' };
 }
+
+/** The comments with a new one at the end, or null for blank text. */
+export function addComment(comments: readonly TodoComment[] = [], text: string, now: Date): TodoComment[] | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  return [...comments, { id: `comment-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`, text: trimmed, created_at: now.toISOString() }];
+}
+
+/** The comments with one rewritten and marked edited, or null when the text is blank or unchanged. */
+export function editComment(comments: readonly TodoComment[] = [], id: string, text: string, now: Date): TodoComment[] | null {
+  const trimmed = text.trim();
+  if (!trimmed || comments.find((c) => c.id === id)?.text === trimmed) return null;
+  return comments.map((c) => (c.id === id ? { ...c, text: trimmed, edited_at: now.toISOString() } : c));
+}
+
+export const deleteComment = (comments: readonly TodoComment[] = [], id: string): TodoComment[] => comments.filter((c) => c.id !== id);
 
 const time = (iso: string | null | undefined) => {
   const t = iso ? Date.parse(iso) : NaN;

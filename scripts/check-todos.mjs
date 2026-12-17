@@ -1,6 +1,6 @@
 // Run: node scripts/check-todos.mjs
 import { boldLabelLines, clampColumnWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
-import { dropTodo, dueFlag, groupTodos, restoreTodo, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, reorder, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
+import { addComment, deleteComment, dropTodo, dueFlag, editComment, groupTodos, restoreTodo, isOverLimit, isStale, staleCount, STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, reorder, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
 const todo = (id, priority, min, extra = {}) => ({ id, title: `Fake ${id}`, priority, created_at: at(min), updated_at: at(min), done_at: null, ...extra });
@@ -92,6 +92,24 @@ const cases = [
       ['drop: stamps dropped_at, priority and updated_at untouched', (({ dropped_at, priority, updated_at }) => [dropped_at, priority, updated_at])(dropped.find((t) => t.id === 'u2')), [dropAt.toISOString(), 'urgent', at(20)]],
       ['drop → restore round-trip: identical to before, back in its place', [JSON.stringify(restoreTodo(dropped, 'u2')) === JSON.stringify(list), ids(groupTodos(restoreTodo(dropped, 'u2')).urgent)], [true, ids(groups.urgent)]],
       ['dropped: never stale; older data without dropped_at loads as not dropped', [isStale({ ...list[0], dropped_at: dropAt.toISOString() }, new Date(2027, 0, 30)), parseTodos({ items: [todo('old', 'medium', 1)] })[0].dropped_at ?? null, groupTodos(parseTodos({ items: [todo('old', 'medium', 1)] })).medium.length], [false, null, 1]],
+    ];
+  })(),
+  ...(() => {
+    const t1 = new Date(Date.UTC(2026, 11, 17, 9, 0));
+    const t2 = new Date(Date.UTC(2026, 11, 17, 9, 5));
+    const one = addComment(undefined, '  Fake: called the vendor\nno answer  ', t1);
+    const two = addComment(one, 'Fake: try again Friday', t2);
+    const edited = editComment(two, two[0].id, 'Fake: called the vendor, left a message', t2);
+    const withComments = list.map((t) => (t.id === 'u2' ? { ...t, comments: two } : t));
+    const doneThenDropped = restoreTodo(dropTodo(updateTodo(withComments, 'u2', { done_at: at(90) }, t2), 'u2', t2), 'u2');
+    return [
+      ['comments: add trims, keeps line breaks, appends oldest first', [one.length, one[0].text, one[0].created_at, two.map((c) => c.text)], [1, 'Fake: called the vendor\nno answer', t1.toISOString(), ['Fake: called the vendor\nno answer', 'Fake: try again Friday']]],
+      ['comments: blank or whitespace-only text is ignored', [addComment(two, '', t2), addComment(two, ' \n\t ', t2)], [null, null]],
+      ['comments: edit rewrites one, marks it edited, keeps created_at', [edited.map((c) => c.text), edited[0].created_at, edited[0].edited_at, 'edited_at' in edited[1]], [['Fake: called the vendor, left a message', 'Fake: try again Friday'], t1.toISOString(), t2.toISOString(), false]],
+      ['comments: an unchanged or blank edit is no edit', [editComment(two, two[0].id, ' Fake: called the vendor\nno answer ', t2), editComment(two, two[0].id, '  ', t2)], [null, null]],
+      ['comments: delete removes only that one', deleteComment(two, two[0].id).map((c) => c.text), ['Fake: try again Friday']],
+      ['comments: survive done, drop and restore', [doneThenDropped.find((t) => t.id === 'u2').comments, doneThenDropped.find((t) => t.id === 'u2').done_at], [two, at(90)]],
+      ['comments: older data without them loads, with none', [parseTodos({ items: [todo('old', 'medium', 1)] })[0].comments ?? [], addComment(parseTodos({ items: [todo('old', 'medium', 1)] })[0].comments, 'Fake first', t1).length], [[], 1]],
     ];
   })(),
 ];

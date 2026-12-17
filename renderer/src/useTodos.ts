@@ -8,7 +8,7 @@ export interface TodoActions {
   insert: (todo: Todo) => void;
   setPriority: (id: string, priority: Priority) => void;
   setDone: (id: string, done: boolean) => void;
-  edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due' | 'quick' | 'took_over_10' | 'person'>>) => void;
+  edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due' | 'quick' | 'took_over_10' | 'person' | 'comments'>>) => void;
   /** "Still doing this?" → Keep: bumps updated_at only. */
   keep: (id: string) => void;
   /** Moves it to Dropped (dropped_at); App wraps this to offer Undo. */

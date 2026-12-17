@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { formatMessageTime } from '../../data/formatThreadTime';
 import { boldLabelLines } from '../../data/todoPane';
-import { threadLink, type Todo, type TodoLink } from '../../data/todos';
+import { addComment, deleteComment, editComment, threadLink, type Todo, type TodoComment, type TodoLink } from '../../data/todos';
 import type { TodoActions } from '../../useTodos';
 import { MessageText } from '../MessageText';
 import { PriorityChip, TodoCheck, TodoNudge, TodoSource } from './TodoRow';
@@ -112,7 +112,77 @@ function DetailBody({ todo, actions, onOpenThread, onNewChat, onSchedule }: Omit
           </ul>
         </section>
       )}
+      <Comments todo={todo} actions={actions} />
     </div>
+  );
+}
+
+function Comments({ todo, actions }: { todo: Todo; actions: TodoActions }) {
+  const [draft, setDraft] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const comments = [...(todo.comments ?? [])].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const save = (next: TodoComment[] | null) => next && actions.edit(todo.id, { comments: next });
+  const add = () => {
+    const next = addComment(todo.comments, draft, new Date());
+    if (!next) return;
+    save(next);
+    setDraft('');
+  };
+  return (
+    <section className="todo-detail-section">
+      <h4>Comments</h4>
+      {comments.length > 0 && (
+        <ul className="todo-comments">
+          {comments.map((c) => (
+            <li key={c.id} className="todo-comment">
+              <div className="todo-comment-meta">
+                <span title={c.created_at}>{formatMessageTime(Date.parse(c.created_at))}</span>
+                {c.edited_at && <span title={`Edited ${formatMessageTime(Date.parse(c.edited_at))}`}>· edited</span>}
+                {editingId !== c.id && (
+                  <span className="todo-comment-actions">
+                    <button type="button" onClick={() => setEditingId(c.id)}>
+                      Edit
+                    </button>
+                    <button type="button" onClick={() => save(deleteComment(todo.comments, c.id))}>
+                      Delete
+                    </button>
+                  </span>
+                )}
+              </div>
+              {editingId === c.id ? (
+                <DescriptionEditor
+                  className="todo-detail-editor todo-comment-editor"
+                  initial={c.text}
+                  onSave={(text) => save(editComment(todo.comments, c.id, text, new Date()))}
+                  onDone={() => setEditingId(null)}
+                />
+              ) : (
+                <p className="todo-comment-text">{c.text}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="todo-comment-add">
+        <textarea
+          className="todo-comment-input"
+          value={draft}
+          rows={2}
+          placeholder="Add a comment… (Cmd+Enter)"
+          aria-label="New comment"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <button type="button" disabled={!draft.trim()} onClick={add}>
+          Add
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -142,8 +212,22 @@ function TextField({ value, label, className, onCommit }: { value: string; label
   );
 }
 
+const DESCRIPTION_PLACEHOLDER = 'Ask: …\n\nContext:\n- …\n\nNext step: …\n\nLinks:\n- [Label](https://…)';
+
 /** Saves on blur or Cmd+Enter; Esc cancels. */
-function DescriptionEditor({ initial, onSave, onDone }: { initial: string; onSave: (text: string) => void; onDone: () => void }) {
+function DescriptionEditor({
+  initial,
+  onSave,
+  onDone,
+  className = 'todo-detail-editor',
+  placeholder = DESCRIPTION_PLACEHOLDER,
+}: {
+  initial: string;
+  onSave: (text: string) => void;
+  onDone: () => void;
+  className?: string;
+  placeholder?: string;
+}) {
   const [text, setText] = useState(initial);
   const finished = useRef(false);
   const finish = (save: boolean) => {
@@ -154,10 +238,10 @@ function DescriptionEditor({ initial, onSave, onDone }: { initial: string; onSav
   };
   return (
     <textarea
-      className="todo-detail-editor"
+      className={className}
       value={text}
       autoFocus
-      placeholder={'Ask: …\n\nContext:\n- …\n\nNext step: …\n\nLinks:\n- [Label](https://…)'}
+      placeholder={placeholder}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => finish(true)}
       onKeyDown={(e) => {
