@@ -9,6 +9,7 @@ import { isDrawerFile, type MarkdownDoc } from '../data/markdownDrawer';
 import { fileExistence, useFileState } from '../useFileExists';
 import { ContextMenu, copyItems, menuPosition, type MenuItem, type MenuPosition } from './ContextMenu';
 import { parseThreadHref } from '../data/todoPane';
+import { CodeBlock } from './CodeBlock';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
@@ -241,6 +242,7 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, on
         );
       },
       img: ({ alt }) => <span>{alt}</span>,
+      pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
     };
   }, [threadId]);
 

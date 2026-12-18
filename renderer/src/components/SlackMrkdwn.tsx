@@ -1,12 +1,13 @@
 import { parseSlack, type SlackInline } from '../data/slackMrkdwn';
+import { CodeBlock } from './CodeBlock';
 
 /** Slack mrkdwn as Slack shows it, for display only: draft cards and sent drafts keep their raw text. */
 export function SlackMrkdwn({ text }: { text: string }) {
   return parseSlack(text).map((b, i) =>
     b.type === 'code' ? (
-      <pre key={i}>
+      <CodeBlock key={i}>
         <code>{b.text}</code>
-      </pre>
+      </CodeBlock>
     ) : (
       <div key={i} className={`slack-line${b.quote ? ' quote' : ''}${b.bullet ? ' bullet' : ''}`}>
         {b.children.length ? (

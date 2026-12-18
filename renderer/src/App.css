@@ -1406,7 +1406,7 @@ body {
 .message-text p,
 .message-text ul,
 .message-text ol,
-.message-text pre,
+.message-text .code-block,
 .message-text blockquote,
 .message-text table {
   margin: 0.5em 0;
@@ -1465,6 +1465,45 @@ body {
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.3);
   overflow-x: auto;
+}
+
+/* The copy button sits over the block's corner, outside the pre, so it stays put while a long line scrolls. */
+.code-block {
+  position: relative;
+}
+
+.code-block > pre {
+  margin: 0;
+  padding-right: 42px;
+}
+
+.code-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: rgba(20, 20, 26, 0.55);
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+}
+
+.code-copy:hover,
+.code-copy:focus-visible {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  outline: none;
+}
+
+.code-copy.copied {
+  color: #85dd94;
 }
 
 .message-text pre code,
@@ -1797,7 +1836,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-.draft-card-body pre {
+.draft-card-body .code-block {
   margin: 4px 0;
 }
 
