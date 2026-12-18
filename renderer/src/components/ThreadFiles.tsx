@@ -84,7 +84,7 @@ export function ThreadFilesPanel({ thread, files, onSetStatus, onDiffFallback, o
             const status = ticketStatus(thread.fileStatuses, f);
             const linearKey = thread.fileStatuses?.[f]?.linearKey;
             return (
-              <div key={f} className="thread-file-row">
+              <div key={f} className={`thread-file-row${status === 'dropped' ? ' dropped' : ''}`}>
                 {link(f)}
                 {linearKey && <span className="thread-file-key">{linearKey}</span>}
                 <button
