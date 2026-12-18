@@ -160,7 +160,7 @@ const cases = [
   ['trailing paragraph inside item not used', qs('1. Should we ship?\n\n   More context here.'), [['1', 'Should we ship?']]],
   ['question in parentheses/quotes', qs('1. Then ask "is it live?"'), [['1', 'Then ask "is it live?"']]],
   ['links reduced to their text', qs('1. Did you read [the spec](https://example.com)?'), [['1', 'Did you read the spec?']]],
-  ['plain paragraph question is not a card', qs('Should I ship it?'), []],
+  ['plain paragraph question gets a box', qs('Should I ship it?'), [['1', 'Should I ship it?']]],
   ['open questions skip answered keys', openQuestions({ author: 'bot', kind: 'chat', text: sixItems, answers: { i4: 'Yes' } }).map((q) => q.key), ['i6']],
   ['no boxes on Noah\'s messages', openQuestions({ author: 'me', kind: 'chat', text: sixItems }).length, 0],
   ['no boxes on decision cards', openQuestions({ author: 'bot', kind: 'decision', text: sixItems }).length, 0],
@@ -185,12 +185,12 @@ const trailingMsg = { author: 'bot', kind: 'chat', text: trailing };
 cases.push(
   ['trailing: bullet question + closing question paragraph → 1 and 2, keys i1 and p1', keyed(trailing), [['i1', '1', 'What should the warning say?'], ['p1', '2', 'Want me to save the ROWS-7167 rewrite to Linear?']]],
   ['trailing: only the question sentence of the paragraph', qs('1. Which day works?\n\nThanks for the notes. Should I send the fake invite now? I can wait.'), [['1', 'Which day works?'], ['2', 'Should I send the fake invite now?']]],
-  ['trailing: a ? paragraph with no list question → no card', [qs('Fake: all done.\n\nWant me to publish the fake draft?'), qs('- Fake note one\n- Fake note two\n\nWant me to publish the fake draft?')], [[], []]],
+  ['standalone: a ? paragraph with no list question gets a box, numbered from 1', [qs('Fake: all done.\n\nWant me to publish the fake draft?'), qs('- Fake note one\n- Fake note two\n\nWant me to publish the fake draft?')], [[['1', 'Want me to publish the fake draft?']], [['1', 'Want me to publish the fake draft?']]]],
   ['trailing: closing paragraph that asks nothing → list question only', qs('- What should the warning say?\n\nI will check back tomorrow.'), [['1', 'What should the warning say?']]],
-  ['trailing: a ? paragraph before the list isn\'t picked up', keyed('Quick questions?\n\n- Who owns the fake rollout?\n\nShall I file it?'), [['i1', '1', 'Who owns the fake rollout?'], ['p1', '2', 'Shall I file it?']]],
+  ['standalone: a ? paragraph before the list gets a box in place; the trailing one keeps p1', keyed('Quick questions?\n\n- Who owns the fake rollout?\n\nShall I file it?'), [['p2', '2', 'Quick questions?'], ['i1', '1', 'Who owns the fake rollout?'], ['p1', '3', 'Shall I file it?']]],
   ['trailing: several, numbered after the highest list number; ? in code/URLs doesn\'t count', keyed('4. Which region?\n5. Fake note.\n\nRun `ls?` first. See [doc](https://example.com/?a=1).\n\nShould I deploy? Or wait for QA?'), [['i1', '4', 'Which region?'], ['p1', '6', 'Should I deploy? Or wait for QA?']]],
   ['trailing: after a later list without questions still counts', keyed('- Who reviews it?\n\nDone so far:\n\n- Fake step one\n- Fake step two\n\nAnything else?'), [['i1', '1', 'Who reviews it?'], ['p1', '3', 'Anything else?']]],
-  ['trailing: a paragraph between two question lists isn\'t trailing', keyed('- Who reviews it?\n\nAlso, by the way?\n\n1. When does it ship?'), [['i1', '1', 'Who reviews it?'], ['i2', '1', 'When does it ship?']]],
+  ['standalone: a paragraph between two question lists gets a box in place', keyed('- Who reviews it?\n\nAlso, by the way?\n\n1. When does it ship?'), [['i1', '1', 'Who reviews it?'], ['p1', '2', 'Also, by the way?'], ['i2', '1', 'When does it ship?']]],
   ['trailing: list keys unchanged by the paragraph (stored answers still match)', questionItems(trailing).filter((q) => q.key.startsWith('i')).map((q) => q.key), questionItems('Fake: the banner copy is drafted.\n\n- What should the warning say?').map((q) => q.key)],
   ['trailing: answering p1 too addresses the message', [openQuestions(withAnswers(trailingMsg, { i1: 'Fake copy' })).map((q) => q.key), openQuestions(withAnswers(trailingMsg, { i1: 'Fake copy', p1: 'Yes' }))], [['p1'], []]],
 );
@@ -244,7 +244,33 @@ cases.push(
   ['cues: a ? still wins over a cue in the same item', qs('- Let me know whether it works. Or should we wait?'), [['1', 'Or should we wait?']]],
   ['cues: inline code in a cue sentence is restored', qs('- Please confirm whether `fake_flag?` stays on.'), [['1', 'Please confirm whether fake_flag? stays on.']]],
   ['cues: a trailing cue paragraph counts after a list question', keyed('- Who reviews it?\n\nLet me know if you want the fake draft too.'), [['i1', '1', 'Who reviews it?'], ['p1', '2', 'Let me know if you want the fake draft too.']]],
-  ['cues: a cue alone with no list or section still gets no card', qs('Fake: all done. Let me know whether that works.'), []],
+  ['cues: a cue paragraph alone gets a box', qs('Fake: all done. Let me know whether that works.'), [['1', 'Let me know whether that works.']]],
+);
+
+const stillOpen = [
+  'Fake: here is where the sample rollout stands.',
+  '',
+  '- The fake banner copy is drafted.',
+  '- The sample export ships Friday.',
+  '- QA signed off on the demo flow.',
+  '',
+  '**Still open**',
+  '',
+  'Should the fake banner link to the sample docs or the changelog?',
+  '',
+  'Do we keep the demo toggle on for everyone after launch?',
+  '',
+  'Who sends the fake launch note to the sample team?',
+].join('\n');
+cases.push(
+  ['standalone: statement bullets + **Still open** + three ? paragraphs → p1–p3 labeled 1, 2, 3', keyed(stillOpen), [
+    ['p1', '1', 'Should the fake banner link to the sample docs or the changelog?'],
+    ['p2', '2', 'Do we keep the demo toggle on for everyone after launch?'],
+    ['p3', '3', 'Who sends the fake launch note to the sample team?'],
+  ]],
+  ['standalone: statements, headings and a bold label alone get no box', qs('## Fake status?\n\nFake: all done.\n\n**Still open**\n\n- Fake note'), []],
+  ['standalone: ? only in inline code or a link URL gets no box', qs('Run `ls?` first.\n\nSee [the doc](https://example.com/?a=1).'), []],
+  ['standalone: numbered after a numbered section without colliding', keyed('**2. Fake owner**\nWho owns it?\n\n### Notes\n\nShould we also ping the sample team?'), [['s1', '2', 'Fake owner — Who owns it?'], ['p1', '3', 'Should we also ping the sample team?']]],
 );
 
 let failures = 0;

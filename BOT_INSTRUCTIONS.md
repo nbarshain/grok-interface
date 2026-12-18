@@ -123,9 +123,9 @@ The app turns a message's questions into answer boxes, one per item, when they'r
 
 - top-level list items (numbered or bulleted),
 - numbered sections, a paragraph opening with bold `**1. Title**` or a heading `### 1. Title` (the section includes the paragraphs and bullets under it),
-- or, once there's at least one of those, a closing question paragraph after the last one.
+- any other paragraph that asks something (a `?`, lettered options or a clear indirect question), with or without a list.
 
-Write every decision or action item that needs the user's input as a real question ending in `?`, including inside numbered sections. Don't leave it as indirect or conditional prose ("If you want, I can…"); the app only catches a few clear indirect phrasings. For multiple choice, put each choice on its own lettered line: `A) …`, `B) …` (or `A.`, `(a)`); two or more make it a choice question with an optional "Other" box. A message with no list or numbered section gets no card, so put questions in a list or section. Everything under a numbered section belongs to it until the next one, so a closing question only gets its own box after a list.
+Write every decision or action item that needs the user's input as a real question ending in `?`, including inside numbered sections. Don't leave it as indirect or conditional prose ("If you want, I can…"); the app only catches a few clear indirect phrasings. For multiple choice, put each choice on its own lettered line: `A) …`, `B) …` (or `A.`, `(a)`); two or more make it a choice question with an optional "Other" box. Each paragraph that asks gets its own box, so keep one question per paragraph and don't end statements or rhetorical asides with `?`. Everything under a numbered section belongs to it until the next one, so a closing question only gets its own box after a list or outside a section.
 
 ```markdown
 1. Should the fake release go out Friday or Monday?
