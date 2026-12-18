@@ -15,6 +15,22 @@ const msgs = (list) => list.map((text) => ({ text }));
 const files = threadFiles(null, msgs(texts), exists);
 const unknownYet = threadFiles(null, msgs(texts), () => undefined);
 const forked = threadFiles({ forkedFrom: { threadId: 't0', title: 'Fake original', messages: msgs(['Original: ticket-8888-proposed-rewrite.md and ~/rows/grok/feature-plans/fake-old-plan.md']) }, fileStatuses: { 'ticket-fake-forked-new.md': { status: 'ready' } } }, msgs(['Fork: pr-2222-body-proposed.md']), exists);
+const ordered = threadFiles(
+  {
+    fileStatuses: {
+      'ticket-0001-proposed-rewrite.md': { status: 'filed', updatedAt: 10 },
+      'ticket-old-status-new.md': { status: 'ready', updatedAt: 5 },
+      'ticket-recent-status-new.md': { status: 'waiting', updatedAt: 20 },
+      'ticket-no-time-new.md': { status: 'dropped' },
+    },
+  },
+  msgs([
+    'Oldest: ticket-0001-proposed-rewrite.md, ticket-0002-proposed-rewrite.md, ~/rows/grok/feature-plans/fake-a.md',
+    'Middle: ticket-0003-proposed-rewrite.md then ticket-0004-proposed-rewrite.md; plan ~/rows/grok/feature-plans/fake-b.md',
+    'Newest: back to ticket-0002-proposed-rewrite.md and ~/rows/grok/feature-plans/fake-a.md',
+  ]),
+  exists,
+);
 const withSaved = threadFiles({ fileStatuses: { 'ticket-3333-proposed-rewrite.md': { status: 'filed' }, 'ticket-1111-proposed-rewrite.md': { status: 'ready' }, 'notes.txt': { status: 'ready' } } }, msgs(texts), exists);
 
 const thread = { id: 't1', title: 'Fake thread', createdAt: 1 };
@@ -40,9 +56,11 @@ const reloaded = JSON.parse(JSON.stringify(overridden));
 const laterInbox = mergeFileStatuses(reloaded.fileStatuses, [{ file: 'ticket-be-fake-new.md', status: 'ready' }], now + 10);
 
 const cases = [
-  ['plans: full path and bare name on disk, once each, in order; missing or folder-prefixed bare names left out', files.plans, ['feature-plans/fake-offsite.md', 'feature-plans/fake-notes.md']],
-  ['tickets: rewrites, new tickets and PR bodies, once each, in order', files.tickets, ['ticket-1111-proposed-rewrite.md', 'ticket-fake-widget-new.md', 'pr-2222-body-proposed.md']],
+  ['plans: full path and bare name on disk, once each, newest first (the last message re-mentions the offsite plan); missing or folder-prefixed bare names left out', files.plans, ['feature-plans/fake-offsite.md', 'feature-plans/fake-notes.md']],
+  ['tickets: rewrites, new tickets and PR bodies, once each, newest first', files.tickets, ['ticket-1111-proposed-rewrite.md', 'ticket-fake-widget-new.md', 'pr-2222-body-proposed.md']],
   ['bare plan names not yet checked are hidden and listed to check', [unknownYet.plans, unknownYet.unchecked], [['feature-plans/fake-offsite.md'], ['feature-plans/fake-notes.md', 'feature-plans/fake-gone.html']]],
+  ['newest message first, a message keeps its own order, a re-mentioned file moves up to its latest mention', [ordered.plans, ordered.tickets.slice(0, 4)], [['feature-plans/fake-a.md', 'feature-plans/fake-b.md'], ['ticket-0002-proposed-rewrite.md', 'ticket-0003-proposed-rewrite.md', 'ticket-0004-proposed-rewrite.md', 'ticket-0001-proposed-rewrite.md']]],
+  ['status-only files come after mentioned ones, latest status first, no time last; a mentioned file keeps its mention spot', ordered.tickets.slice(4), ['ticket-recent-status-new.md', 'ticket-old-status-new.md', 'ticket-no-time-new.md']],
   ['saved statuses add files the texts miss; non-file keys ignored', withSaved.tickets, ['ticket-1111-proposed-rewrite.md', 'ticket-fake-widget-new.md', 'pr-2222-body-proposed.md', 'ticket-3333-proposed-rewrite.md']],
   ['a fork lists only its own messages\' files and its own saved statuses, not the copied history\'s', [forked.plans, forked.tickets], [[], ['pr-2222-body-proposed.md', 'ticket-fake-forked-new.md']]],
   ['a thread with no files has none', threadFiles(null, msgs(['Fake text, no files. notes.txt']), exists), { plans: [], tickets: [], unchecked: [] }],

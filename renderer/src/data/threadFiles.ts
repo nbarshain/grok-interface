@@ -19,8 +19,9 @@ export interface ThreadFiles {
 }
 
 /**
- * Every file the thread's own messages link to, as MessageText links them, once each in order of appearance, then
- * any file with a saved status that they don't name. A fork's copied history isn't scanned.
+ * Every file the thread's own messages (oldest first) link to, as MessageText links them, once each, newest first:
+ * newer messages above older ones, a message's files in its own order, and a file where its latest mention puts it.
+ * Then any file with a saved status that they don't name, latest status first. A fork's copied history isn't scanned.
  */
 export function threadFiles(
   thread: Pick<Thread, 'fileStatuses'> | null,
@@ -35,7 +36,7 @@ export function threadFiles(
     seen.add(fileName);
     (kind === 'plan' ? files.plans : files.tickets).push(fileName);
   };
-  for (const { text } of messages) {
+  for (const { text } of [...messages].reverse()) {
     for (const part of splitDiffFiles(text)) {
       if (typeof part === 'string') continue;
       const state = part.ifExists ? exists(part.fileName) : 'file';
@@ -43,7 +44,8 @@ export function threadFiles(
       if (state && state !== 'missing') add(part.fileName);
     }
   }
-  for (const fileName of Object.keys(thread?.fileStatuses ?? {})) add(fileName);
+  const byUpdate = Object.entries(thread?.fileStatuses ?? {}).sort(([, a], [, b]) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+  for (const [fileName] of byUpdate) add(fileName);
   return files;
 }
 
