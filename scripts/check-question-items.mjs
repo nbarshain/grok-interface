@@ -273,6 +273,37 @@ cases.push(
   ['standalone: numbered after a numbered section without colliding', keyed('**2. Fake owner**\nWho owns it?\n\n### Notes\n\nShould we also ping the sample team?'), [['s1', '2', 'Fake owner — Who owns it?'], ['p1', '3', 'Should we also ping the sample team?']]],
 );
 
+// Ordered lines starting above 1 can't interrupt a paragraph, so a bold subheading with no blank line under it
+// leaves "3. …\n4. …" inside one paragraph. Each numbered line is its own box, numbered as written.
+const inlineNumbered = [
+  '1. **First item:** Should we do A?',
+  '2. **Second item:** Should we do B?',
+  '',
+  '**Design details**',
+  '3. **Confirm modal:** Context here. Should duplicates reuse that modal?',
+  '4. **Resolve modal:** Context here. Should this also reuse that modal?',
+  '5. **Preselected option:** Context here. Should the first option be preselected?',
+  '',
+  '**Post-MVP split**',
+  '6. **Follow-up tickets:** Should I draft both a BE and an FE ticket?',
+].join('\n');
+cases.push(
+  ['inline numbers: a real list, then two bold groups of N>1 lines, each its own box', keyed(inlineNumbered), [
+    ['i1', '1', 'First item: Should we do A?'],
+    ['i2', '2', 'Second item: Should we do B?'],
+    ['n1', '3', 'Should duplicates reuse that modal?'],
+    ['n2', '4', 'Should this also reuse that modal?'],
+    ['n3', '5', 'Should the first option be preselected?'],
+    ['n4', '6', 'Follow-up tickets: Should I draft both a BE and an FE ticket?'],
+  ]],
+  ['inline numbers: the "N. " prefix is not part of the question', qs(inlineNumbered).some(([label, question]) => question.startsWith(`${label}.`) || question.includes('Design details') || question.includes('Post-MVP')), false],
+  ['inline numbers: one numbered line under a bold subheading', keyed('**Design details**\n3. Should the fake modal be reused?'), [['n1', '3', 'Should the fake modal be reused?']]],
+  ['inline numbers: a continuation line stays with its item; the bold heading is not a box', keyed('**Design details**\n3. Confirm the fake modal.\nShould duplicates reuse it?\n4. Fake note, already decided.'), [['n1', '3', 'Should duplicates reuse it?']]],
+  ['inline numbers: a hard break still splits the line', keyed('**Design details**  \n3. Should the fake modal be reused?'), [['n1', '3', 'Should the fake modal be reused?']]],
+  ['inline numbers: a question before the first number stays a paragraph box', keyed('Should we keep the fake draft?\n3. Should the fake modal be reused?'), [['p1', '4', 'Should we keep the fake draft?'], ['n1', '3', 'Should the fake modal be reused?']]],
+  ['inline numbers: list and paragraph keys are unchanged', keyed('1. Should we do A?\n\n**Later**\n3. Should we do C?\n\nWant me to file the fake draft?'), [['i1', '1', 'Should we do A?'], ['n1', '3', 'Should we do C?'], ['p1', '4', 'Want me to file the fake draft?']]],
+);
+
 let failures = 0;
 for (const [name, actual, expected] of cases) {
   const ok = same(actual, expected);

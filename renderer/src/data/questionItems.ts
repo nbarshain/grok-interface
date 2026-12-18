@@ -8,12 +8,13 @@ export interface QuestionItem {
   /**
    * Stable per message: `i<n>`, position among all top-level list items; `s<n>`, among numbered sections (`**N. …**`
    * or a `N. …` heading); `p<n>` for a standalone question paragraph (those after the last list or section question
-   * first, then earlier ones, each in document order).
+   * first, then earlier ones, each in document order); `n<n>` for a numbered line left inside a paragraph.
    */
   key: string;
   /**
    * Number shown for the item when the message renders (list start + position); position for bullets; a section's
-   * own number. Standalone paragraphs count on from the highest of these, in document order (1, 2, … alone).
+   * own number, or the number written on a paragraph's numbered line. Standalone paragraphs count on from the
+   * highest of these, in document order (1, 2, … alone).
    */
   label: string;
   /** The item's question sentences, in full; sent back with the answer. */
@@ -78,6 +79,38 @@ function blocks(node: Nodes): string[] {
   return (node.children as Nodes[]).flatMap(blocks);
 }
 
+/**
+ * A paragraph's text with its line breaks kept. A soft break is a "\n" inside a text node; a hard break (two
+ * trailing spaces) is its own node, which plainText turns into a space.
+ */
+function paragraphLines(node: Nodes): string {
+  if (node.type === 'text') return node.value;
+  if (node.type === 'inlineCode') return CODE_START + node.value.replace(/\?/g, CODE_MARK) + CODE_END;
+  if (node.type === 'break') return '\n';
+  if (node.type === 'image' || node.type === 'html') return '';
+  return 'children' in node ? (node.children as Nodes[]).map(paragraphLines).join('') : '';
+}
+
+/** "3. Should we?" at the start of a line. CommonMark only starts a list there when nothing precedes it. */
+const NUMBERED_LINE = /^(\d+)\.\s+(\S.*)$/;
+
+/**
+ * Numbered lines inside one paragraph, or null when it has none. The "N. " prefix is dropped; a line that doesn't
+ * start with one stays with the item before it, and text before the first number (a bold subheading) is its own
+ * piece with an empty label.
+ */
+function splitNumberedLines(text: string): { label: string; text: string }[] | null {
+  const lines = text.split('\n');
+  if (!lines.some((line) => NUMBERED_LINE.test(line.trim()))) return null;
+  const parts: { label: string; lines: string[] }[] = [{ label: '', lines: [] }];
+  for (const line of lines) {
+    const match = line.trim().match(NUMBERED_LINE);
+    if (match) parts.push({ label: match[1], lines: [match[2]] });
+    else parts[parts.length - 1].lines.push(line);
+  }
+  return parts.map(({ label, lines: partLines }) => ({ label, text: partLines.join('\n').trim() })).filter((part) => part.text);
+}
+
 const sentences = (texts: string[]) => texts.flatMap((t) => t.replace(/\s+/g, ' ').trim().split(SENTENCE_BREAK));
 
 function questionSentences(texts: string[]): string {
@@ -140,8 +173,10 @@ function shorten(text: string): string {
  * one per item. A bullet list right after a numbered list belongs to that list's last item, as when the
  * bot writes sub-bullets without indenting them. "?" in code and link URLs doesn't count. Every other top-level
  * paragraph that asks something ("Want me to save it?") is an item too, in place, with or without a list. A
- * numbered section (`**N. Title**` opening a paragraph, or a `N. Title` heading) is one item with the paragraphs
- * and bullet lists after it, in place of those bullets' own items.
+ * numbered line an ordered list couldn't be (one starting above 1 can't interrupt a paragraph, so
+ * "**Design details**\n3. …\n4. …" is one paragraph) is its own item, numbered as written. A numbered section
+ * (`**N. Title**` opening a paragraph, or a `N. Title` heading) is one item with the paragraphs and bullet lists
+ * after it, in place of those bullets' own items.
  */
 export function questionItems(text: string): QuestionItem[] {
   let cached = parsed.get(text);
@@ -174,7 +209,7 @@ function sectionStart(node: RootContent): { label: string; title: string; rest: 
   return { label: m[1], title: text.slice(m[0].length), rest };
 }
 
-type Found = QuestionItem & { start: number; end: number };
+type Found = QuestionItem & { start: number; end: number; seq?: number };
 
 function parseQuestionItems(text: string): QuestionItem[] {
   /** `start`/`end`: index of the item's first and last top-level node (an attached bullet list counts). */
@@ -236,22 +271,37 @@ function parseQuestionItems(text: string): QuestionItem[] {
   });
   const listed = [...askedItems, ...askedSections];
   const lastEnd = listed.length ? Math.max(...listed.map((item) => item.end)) : -1;
+  const inline: Found[] = [];
   const paragraphs = nodes.flatMap((node, i) => {
     if (node.type !== 'paragraph' || owned.has(i)) return [];
-    const { question, options } = itemQuestion(blocks(node));
-    return question ? [{ question, options, start: i, trailing: i > lastEnd }] : [];
+    const split = splitNumberedLines(paragraphLines(node));
+    if (!split) {
+      const { question, options } = itemQuestion(blocks(node));
+      return question ? [{ question, options, start: i, trailing: i > lastEnd }] : [];
+    }
+    return split.flatMap((part) => {
+      const { question, options } = itemQuestion([part.text]);
+      if (!question) return [];
+      // Text before the first number, when it asks something itself, stays a paragraph question.
+      if (!part.label) return [{ question, options, start: i, trailing: i > lastEnd }];
+      inline.push({ key: `n${inline.length + 1}`, label: part.label, question, heading: shorten(question), options, start: i, end: i, seq: inline.length + 1 });
+      return [];
+    });
   });
   // Paragraphs after the last list or section question keep the keys they had before earlier ones counted too.
   const keyed = [...paragraphs.filter((p) => p.trailing), ...paragraphs.filter((p) => !p.trailing)].map((p, i) => ({ ...p, key: `p${i + 1}` }));
   const asked: Found[] = [
     ...listed,
+    ...inline,
     ...keyed.map(({ key, question, options, start }) => ({ key, label: '', question, heading: shorten(question), options, start, end: start })),
-  ].sort((a, b) => a.start - b.start);
+  ];
+  asked.sort((a, b) => a.start - b.start || (a.seq ?? 0) - (b.seq ?? 0));
 
-  // List items and sections keep their own numbers; paragraphs count on from the highest one, in document order, or
-  // from 1 when no list item or section asks anything.
-  let label = listed.length ? Math.max(...[...items, ...sections].map((item) => Number(item.label))) : 0;
-  return asked.map(({ start: _start, end: _end, ...item }) => (item.label ? item : { ...item, label: String(++label) }));
+  // List items and sections keep their own numbers, and so does a numbered line inside a paragraph. Other paragraphs
+  // count on from the highest of those, in document order, or from 1 when nothing else is numbered.
+  const numbers = [...(listed.length ? [...items, ...sections].map((item) => Number(item.label)) : []), ...inline.map((item) => Number(item.label))];
+  let label = numbers.length ? Math.max(...numbers) : 0;
+  return asked.map(({ start: _start, end: _end, seq: _seq, ...item }) => (item.label ? item : { ...item, label: String(++label) }));
 }
 
 /** Question items the message still has open; only bot messages that aren't decision cards get boxes. */
