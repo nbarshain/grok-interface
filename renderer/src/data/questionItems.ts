@@ -5,9 +5,12 @@ import { unified } from 'unified';
 import type { Message } from './types';
 
 export interface QuestionItem {
-  /** Stable per message: position among all top-level list items. */
+  /** Stable per message: `i<n>`, position among all top-level list items; `p<n>` for a trailing question paragraph. */
   key: string;
-  /** Number shown for the item when the message renders (list start + position); position for bullets. */
+  /**
+   * Number shown for the item when the message renders (list start + position); position for bullets. A trailing
+   * paragraph continues after the highest list item's number.
+   */
   label: string;
   /** The item's question sentences, in full; sent back with the answer. */
   question: string;
@@ -109,7 +112,9 @@ function shorten(text: string): string {
 /**
  * Top-level list items (ordered or bulleted) that ask something (see itemQuestion), nested bullets included;
  * one per item. A bullet list right after a numbered list belongs to that list's last item, as when the
- * bot writes sub-bullets without indenting them. "?" in code and link URLs doesn't count.
+ * bot writes sub-bullets without indenting them. "?" in code and link URLs doesn't count. Once there's at least
+ * one, top-level paragraphs after the last list with a question that ask something too ("Want me to save it?")
+ * follow them; without a list question, a message gets none.
  */
 export function questionItems(text: string): QuestionItem[] {
   let cached = parsed.get(text);
@@ -126,30 +131,45 @@ const CACHE_LIMIT = 2000;
 const parsed = new Map<string, QuestionItem[]>();
 
 function parseQuestionItems(text: string): QuestionItem[] {
-  const items: { key: string; label: string; parts: Nodes[] }[] = [];
+  /** `end`: index of the item's last top-level node (an attached bullet list counts). */
+  const items: { key: string; label: string; parts: Nodes[]; end: number }[] = [];
   let attachTo: (typeof items)[number] | null = null;
+  const nodes = parser.parse(text).children as RootContent[];
 
-  for (const node of parser.parse(text).children as RootContent[]) {
+  for (const [i, node] of nodes.entries()) {
     if (node.type !== 'list') {
       attachTo = null;
       continue;
     }
     if (!node.ordered && attachTo) {
       attachTo.parts.push(node);
+      attachTo.end = i;
       continue;
     }
     const list: List = node;
     list.children.forEach((item: ListItem, index) => {
       const number = list.ordered ? (list.start ?? 1) + index : index + 1;
-      items.push({ key: `i${items.length + 1}`, label: String(number), parts: [item] });
+      items.push({ key: `i${items.length + 1}`, label: String(number), parts: [item], end: i });
     });
     attachTo = list.ordered ? items[items.length - 1] : null;
   }
 
-  return items.flatMap(({ key, label, parts }) => {
+  const asked = items.flatMap(({ key, label, parts, end }) => {
     const { question, options } = itemQuestion(parts.flatMap(blocks));
-    return question ? [{ key, label, question, heading: shorten(question), options }] : [];
+    return question ? [{ key, label, question, heading: shorten(question), options, end }] : [];
   });
+  if (asked.length === 0) return [];
+
+  let label = Math.max(...items.map((item) => Number(item.label)));
+  const trailing = nodes.slice(asked[asked.length - 1].end + 1).flatMap((node) => {
+    if (node.type !== 'paragraph') return [];
+    const { question, options } = itemQuestion(blocks(node));
+    return question ? [{ question, options }] : [];
+  });
+  return [
+    ...asked.map(({ end: _end, ...item }) => item),
+    ...trailing.map(({ question, options }, i) => ({ key: `p${i + 1}`, label: String(++label), question, heading: shorten(question), options })),
+  ];
 }
 
 /** Question items the message still has open; only bot messages that aren't decision cards get boxes. */

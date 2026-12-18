@@ -179,6 +179,22 @@ const cases = [
   ['re-flagging later still works', isNotAddressed({ ...withAnswers(flaggedRollout, { i1: 'a', i4: 'b', i5: 'c' }), notAddressed: true }, true), true],
 ];
 
+const trailing = 'Fake: the banner copy is drafted.\n\n- What should the warning say?\n\nWant me to save the ROWS-7167 rewrite to Linear?';
+const keyed = (text) => questionItems(text).map((q) => [q.key, q.label, q.heading]);
+const trailingMsg = { author: 'bot', kind: 'chat', text: trailing };
+cases.push(
+  ['trailing: bullet question + closing question paragraph → 1 and 2, keys i1 and p1', keyed(trailing), [['i1', '1', 'What should the warning say?'], ['p1', '2', 'Want me to save the ROWS-7167 rewrite to Linear?']]],
+  ['trailing: only the question sentence of the paragraph', qs('1. Which day works?\n\nThanks for the notes. Should I send the fake invite now? I can wait.'), [['1', 'Which day works?'], ['2', 'Should I send the fake invite now?']]],
+  ['trailing: a ? paragraph with no list question → no card', [qs('Fake: all done.\n\nWant me to publish the fake draft?'), qs('- Fake note one\n- Fake note two\n\nWant me to publish the fake draft?')], [[], []]],
+  ['trailing: closing paragraph that asks nothing → list question only', qs('- What should the warning say?\n\nI will check back tomorrow.'), [['1', 'What should the warning say?']]],
+  ['trailing: a ? paragraph before the list isn\'t picked up', keyed('Quick questions?\n\n- Who owns the fake rollout?\n\nShall I file it?'), [['i1', '1', 'Who owns the fake rollout?'], ['p1', '2', 'Shall I file it?']]],
+  ['trailing: several, numbered after the highest list number; ? in code/URLs doesn\'t count', keyed('4. Which region?\n5. Fake note.\n\nRun `ls?` first. See [doc](https://example.com/?a=1).\n\nShould I deploy? Or wait for QA?'), [['i1', '4', 'Which region?'], ['p1', '6', 'Should I deploy? Or wait for QA?']]],
+  ['trailing: after a later list without questions still counts', keyed('- Who reviews it?\n\nDone so far:\n\n- Fake step one\n- Fake step two\n\nAnything else?'), [['i1', '1', 'Who reviews it?'], ['p1', '3', 'Anything else?']]],
+  ['trailing: a paragraph between two question lists isn\'t trailing', keyed('- Who reviews it?\n\nAlso, by the way?\n\n1. When does it ship?'), [['i1', '1', 'Who reviews it?'], ['i2', '1', 'When does it ship?']]],
+  ['trailing: list keys unchanged by the paragraph (stored answers still match)', questionItems(trailing).filter((q) => q.key.startsWith('i')).map((q) => q.key), questionItems('Fake: the banner copy is drafted.\n\n- What should the warning say?').map((q) => q.key)],
+  ['trailing: answering p1 too addresses the message', [openQuestions(withAnswers(trailingMsg, { i1: 'Fake copy' })).map((q) => q.key), openQuestions(withAnswers(trailingMsg, { i1: 'Fake copy', p1: 'Yes' }))], [['p1'], []]],
+);
+
 let failures = 0;
 for (const [name, actual, expected] of cases) {
   const ok = same(actual, expected);
