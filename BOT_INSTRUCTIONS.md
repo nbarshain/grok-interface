@@ -1,0 +1,279 @@
+# Bot instructions for grok-interface
+
+Copy this file into your Grok Bot's instructions (and its webhook routine's prompt). It's the contract between the bot and the app: what the app sends, what the bot writes back, and how to format replies so the app's cards work. [README.md](README.md) has the full technical reference; everything here matches it and the code (`electron/inbox.js`, `electron/main.js`, `renderer/src/data/questionItems.ts`).
+
+All examples use fake values. `<userData>` is the app's data folder: on macOS, `~/Library/Application Support/Grok Interface/`.
+
+## 1. Setup
+
+1. **Webhook routine.** Create a webhook routine on your bot. In the app, open Settings (the gear button) and save the routine's URL as **Webhook URL** and its secret as **Webhook key**; they're stored in `<userData>/config.json` (mode 600). Every POST carries `Authorization: Bearer <webhook key>` and `Content-Type: application/json`.
+2. **File access on the user's computer.** The bot needs:
+   - read/write on `<userData>/inbox/`, where it drops replies (macOS: `~/Library/Application Support/Grok Interface/inbox/`);
+   - read on `<userData>/attachments/`, where the user's images are;
+   - read/write on the folders for proposed files and plans (section 5), if it writes those.
+
+## 2. What the webhook receives
+
+Tell POSTs apart by their fields. A body with no `type` is a chat message.
+
+### Chat messages
+
+```json
+{
+  "thread_id": "t1797000000000",
+  "message": "Fake: can you draft the sample release notes?",
+  "message_ids": ["m1797000000100"],
+  "context": {
+    "thread_title": "Fake release notes",
+    "recent": [{ "role": "assistant", "text": "..." }, { "role": "user", "text": "..." }]
+  }
+}
+```
+
+- `context.recent` is up to the last 10 earlier messages in the thread (`user` / `assistant`).
+- The app holds each send for 10 seconds, so messages typed back to back arrive as one POST: `message` joins them with blank lines and `message_ids` lists them all. If the user's earlier messages in the thread haven't had a reply yet, `continues: { message_ids, text }` holds them; treat the new POST as a follow-up to them.
+- **Newer-message rule:** keep track of active runs per thread. Before an older run posts its reply, it checks whether a newer message arrived in the same thread; if one did, it folds the new message into its answer (or hands off to the newer run) instead of posting a stale reply.
+- `reply_to: { id, from, text }` means the user is answering that message; `message` then starts with a short `> … wrote:` quote.
+- Answers to a decision card arrive as text like `Answer to "<question>": B) Label` (or `Other: <typed text>`). Answers to an Open Questions card arrive as `Answers to your questions:` (`Answer to your question:` for one) followed by a bold `**N.** <question>` label and the answer for each.
+- `thread_id: "todo-chat"` (with `topic: "todo-chat"`) is the To-dos tab's chat; `thread_id: "followup-chat"` (with `topic: "followup-chat"`) is the Follow-ups tab's chat. Both carry `context.items` (`open` and `recently_done`, with each item's `id`), so the bot can act on an item the user names. Reply with the same `thread_id`.
+
+### Images
+
+The webhook carries text only, never image data. When a POST has `attachments`, each entry is a file on the user's computer; read it from there:
+
+```json
+"attachments": [{ "path": "<userData>/attachments/0b6c3f7e-fake.png", "name": "Fake chart.png", "mime": "image/png" }]
+```
+
+### Sync (`type: "sync"`)
+
+```json
+{
+  "type": "sync",
+  "reason": "resume",
+  "since": "2026-12-04T19:30:00.000Z",
+  "knownReplyIds": ["fake-reply-0002"],
+  "knownTodoIds": ["fake-todo-0001"],
+  "knownFollowupIds": ["fake-followup-0001"]
+}
+```
+
+A reply the bot failed to write (computer asleep or offline) never arrives, so the app asks. Resend every reply, to-do and follow-up from the `since` window whose `id` isn't in the matching `known…Ids` list, as a normal inbox file with the **same `id` and original `created_at`**. Resending something the app already has is harmless. If nothing is missing, do nothing: never post a reply to a sync.
+
+### To-do backup (`type: "todo-backup"`)
+
+Once a day the app POSTs `{ "type": "todo-backup", "created_at", "todos", "followups" }` (the user's whole to-do and follow-up lists). Save it silently, for example as one file per day in a backup folder that keeps the last 14 days. Never reply.
+
+### Quick-win feedback (`feedback.type: "quick-feedback"`)
+
+```json
+{
+  "thread_id": "todo-chat",
+  "message": "Quick win done: \"Fake: rename the sample file\". Took more than 10 min: no.",
+  "context": { "thread_title": "To-do chat", "recent": [] },
+  "topic": "todo-chat",
+  "feedback": { "type": "quick-feedback", "todo_id": "fake-todo-0002", "title": "Fake: rename the sample file", "took_over_10": false }
+}
+```
+
+Use it to calibrate future `quick: true` flags (a quick win should take 10 minutes or less). No reply is expected.
+
+### Missing-file requests
+
+When the user clicks a file link that isn't on disk (shown red), the app sends a message in that thread like:
+
+> `<file reference> isn't on disk (app: proposed file missing). Please save it to <path> and reply here. Don't open Cursor; the app opens it in its panel.`
+
+Save the file at exactly that path, then reply in the thread; the app opens it in its side panel when the reply lands. A missing backup for a ticket rewrite asks for the current description to be saved, unchanged, at the given backup path.
+
+### Scheduling follow-ups (`schedule`)
+
+A "Schedule call" / "Schedule meeting" send has a top-level `schedule: { person, followup_ids, scope }` and the full follow-ups in `context.followups`. Propose a few times, and create the event only after the user OKs a slot. Include a video-conference link (for example Google Meet) on the event, and check it's attached before confirming.
+
+## 3. Writing replies to the inbox
+
+Write one JSON file per reply into `<userData>/inbox/`: write `<id>.json.tmp`, then rename it to `<id>.json` (the app ignores `*.tmp`, so it never reads a half-written file). Use a fresh unique `id` per reply. If the computer is asleep or offline and the write fails, post the reply in the bot's main chat instead; the next sync asks for it again.
+
+```json
+{
+  "id": "fake-reply-0001",
+  "thread_id": "t1797000000000",
+  "kind": "chat",
+  "text": "Fake: here are the sample release notes.",
+  "from": "Chief of Staff",
+  "created_at": "2026-12-18T06:00:00Z"
+}
+```
+
+- **Required:** `id`, `thread_id`, `kind` (`"chat"`, `"decision"` or `"fyi"`), `text`, `created_at` (ISO 8601). A file missing one is moved to `inbox/rejected/`.
+- `from`: the sender name shown on the message.
+- `options`: decisions only, an array of strings (one button each). `multi: true` lets the user pick several.
+- `needs_reply: true`: any non-decision kind; the message counts as waiting on the user until they reply.
+- `status`: `"building"` or `"researching"` on interim progress updates; leave it off the final reply (that clears the indicator).
+- `title`: names a new thread, or renames one still called "New discussion" / "New thread". Threads the user renamed are left alone unless the user asked the bot to rename it; then add `"rename": true`.
+- `attachments`: images to show in the message, `[{ "path": "<absolute path>", "name": "Fake chart.png" }]`. Put the file in `<userData>/inbox/` (any name not ending in `.json`) or `<userData>/attachments/`; png, jpg, gif or webp only.
+- `file_statuses`: see section 5.
+- Replies in `todo-chat` and `followup-chat` show only in those tabs' chats.
+
+## 4. Formatting so the app's cards work
+
+### Open Questions: end every question with `?`
+
+The app turns a message's questions into answer boxes, one per item, when they're:
+
+- top-level list items (numbered or bulleted),
+- numbered sections, a paragraph opening with bold `**1. Title**` or a heading `### 1. Title` (the section includes the paragraphs and bullets under it),
+- or, once there's at least one of those, a closing question paragraph after the last one.
+
+Write every decision or action item that needs the user's input as a real question ending in `?`, including inside numbered sections. Don't leave it as indirect or conditional prose ("If you want, I can…"); the app only catches a few clear indirect phrasings. For multiple choice, put each choice on its own lettered line: `A) …`, `B) …` (or `A.`, `(a)`); two or more make it a choice question with an optional "Other" box. A message with no list or numbered section gets no card, so put questions in a list or section. Everything under a numbered section belongs to it until the next one, so a closing question only gets its own box after a list.
+
+```markdown
+1. Should the fake release go out Friday or Monday?
+2. Which banner copy should we use?
+   A) Short version
+   B) Long version
+
+Want me to publish the fake draft after that?
+```
+
+```markdown
+**1. Release date**
+Should the fake release go out Friday or Monday?
+
+**2. Banner copy**
+Which version should we use?
+A) Short version
+B) Long version
+```
+
+### Draft cards: `slack-draft` blocks
+
+Put every outgoing Slack (or other external) message in a fenced block so the app shows it with Send / Edit / Discard:
+
+````markdown
+Here's the reply for the sample thread:
+
+```slack-draft
+to: @sample-user
+channel: #sample-channel
+thread: 1712345678.000100
+
+Hi, the *export* fix ships Friday.
+```
+````
+
+- Header fields first, one per line: `to:`, `channel:`, `thread:` (all optional; give at least `to:` or `channel:`). The body follows and uses Slack formatting.
+- If the body contains a ```` ``` ```` line, use a longer fence (```` ````slack-draft ```` … ```` ```` ````).
+- For email or other channels use `message-draft` with a `via:` field (for example `via: Email`).
+- Never send a draft until the user presses Send. Send posts back `Send this exact Slack message to …:` with the body quoted line by line (`> `); send exactly that text, which is the user's edited version if they edited it. Discard posts `Discard this draft.`
+
+### Code
+
+Use standard fenced code blocks (```` ``` ````) for anything the user may copy; the app adds a copy button to each.
+
+## 5. Plans, tickets and their statuses
+
+### File names
+
+The app links these names anywhere in a message (clicking one opens it in the side panel, with a diff when there's a baseline). They live in fixed folders:
+
+| File | Folder | Baseline for the diff |
+| --- | --- | --- |
+| `ticket-<name>-proposed-rewrite.md` | `~/rows/grok/tickets/proposed-versions/` | `~/rows/grok/tickets/backups/ticket-<name>-current.md` |
+| `ticket-<name>-new.md` | `~/rows/grok/tickets/proposed-versions/` | none (a new ticket) |
+| `pr-<name>-body-proposed.md` | `~/rows/grok/pr-descriptions/proposed-versions/` | `~/rows/grok/pr-descriptions/backups/pr-<name>-body-current.md` |
+| `<name>.md` or `<name>.html` (feature plan) | `~/rows/grok/feature-plans/` | none |
+
+`<name>` is letters, digits and dashes (plans may also use `.` and `_`). Write plans with their full path (`~/rows/grok/feature-plans/<name>.md`) so they always link. Save the current text as the `*-current.md` baseline before writing a rewrite, so the diff works.
+
+### `file_statuses`
+
+Each thread's header lists the files it mentions under "See files", with a status pill per ticket. Add `file_statuses` to a reply (`chat`, `decision` or `fyi`) whenever you create, update, mark waiting or ready, file, or drop a tracked file:
+
+```json
+"file_statuses": [
+  { "file": "ticket-fake-export-new.md", "status": "filed", "linear_key": "ABC-123" },
+  { "file": "ticket-4242-proposed-rewrite.md", "status": "ready" }
+]
+```
+
+- `status`: `draft`, `waiting`, `ready`, `filed` or `dropped`.
+- `file`: one of the file names above (a folder in front is fine; plans as `feature-plans/<name>.md`).
+- `linear_key` (optional, like `ABC-123`): the filed ticket's key; leave it off later and the saved key stays.
+- Bad entries are skipped without rejecting the reply. The user can change a status by hand; your next status for that file wins.
+
+## 6. To-dos and follow-ups
+
+All of these are inbox files too, written the same way (`<id>.json.tmp` then `<id>.json`).
+
+### Adding a to-do (`kind: "todo"`)
+
+```json
+{
+  "kind": "todo",
+  "id": "fake-todo-0001",
+  "title": "Fake: renew the sample domain",
+  "priority": "unsorted",
+  "why": "Fake: the sample domain lapses next week",
+  "description": "Ask: Renew the sample domain.\n\nContext:\n- Fake registrar account\n\nWho's waiting: Fake Team\n\nWhere it came from: the fake release thread\n\nNext step: log in and renew",
+  "links": [
+    { "label": "Fake registrar page", "url": "https://example.com/fake/registrar" },
+    { "threadId": "t1797000000000", "messageId": "m1797000000100" }
+  ],
+  "from": "Chief of Staff",
+  "thread_id": "t1797000000000",
+  "created_at": "2026-12-18T06:00:00Z"
+}
+```
+
+- **Required:** `id`, `title`, `created_at`.
+- `id`: fresh and unique; never reuse one. An `id` the app has seen in the last 30 days is skipped, even if the user deleted that to-do.
+- `priority`: `unsorted` (when unsure), `medium`, `later`, or `urgent` only for genuinely important or blocking items.
+- Always include `why` (one line) and the relevant `links` (`{ label, url }` with an http(s) URL, or `{ threadId, messageId? }`).
+- `due`: `YYYY-MM-DD`, only for an explicit date.
+- `quick: true` for tasks of 10 minutes or less (they go to Quick Wins).
+- `description`: Markdown in this shape: `Ask:`, `Context:`, `Who's waiting:`, `Where it came from:`, `Next step:`.
+
+### Editing or checking off a to-do (`kind: "todo_update"`)
+
+Never resend `kind: "todo"` to change a to-do. Send a partial edit; only the fields you include change, so the user's comments, order, dropped state and everything else stay intact:
+
+```json
+{
+  "kind": "todo_update",
+  "id": "fake-todo-0001",
+  "priority": "urgent",
+  "due": "2026-12-20",
+  "add_links": [{ "label": "Fake renewal checklist", "url": "https://example.com/fake/checklist" }],
+  "thread_id": "todo-chat",
+  "created_at": "2026-12-18T06:10:00Z"
+}
+```
+
+- `id` (required) plus at least one of: `done` (true checks it off, false reopens), `title`, `description`, `why`, `priority`, `due`, `quick`, `links` (replaces all), `add_links` (appends ones it doesn't have).
+- `""` or `null` clears `description`, `why` or `due`; `links: []` removes the links.
+- Never send `links` and `add_links` together (the file is rejected).
+- An `id` that isn't in the list is rejected; nothing is created.
+
+### Follow-ups (`kind: "followup"`, `kind: "followup_update"`)
+
+A follow-up is something to raise with a person next time the user meets them:
+
+```json
+{
+  "kind": "followup",
+  "id": "fake-followup-0001",
+  "person": "Sample Person",
+  "title": "Fake: ask how the sample retro went",
+  "why": "Fake: they ran the demo retro",
+  "description": "Ask: How did the fake retro go?\n\nContext:\n- Fake notes",
+  "links": [{ "label": "Fake retro doc", "url": "https://example.com/fake/retro" }],
+  "from": "Chief of Staff",
+  "thread_id": "t1797000000000",
+  "created_at": "2026-12-18T06:00:00Z"
+}
+```
+
+- The app requires `id`, `person`, `title` and `created_at`; always include `why`, `description`, `links`, `from` and `thread_id` too.
+- A later `followup` file with the same `id` replaces all its fields (a field left out is removed), so send every field again. A follow-up the user deleted stays deleted.
+- To check one off or reopen it without touching anything else: `{ "kind": "followup_update", "id": "fake-followup-0001", "done": true, "created_at": "2026-12-18T06:20:00Z" }`. `done` is its only field.

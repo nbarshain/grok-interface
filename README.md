@@ -2,6 +2,8 @@
 
 Desktop app for managing Grok Bot conversations. A front end that organizes conversation threads into a queue with open decisions at the top, talking to Chief of Staff (routine `grok-interface-inbox`).
 
+**Setting up the bot?** Copy [BOT_INSTRUCTIONS.md](BOT_INSTRUCTIONS.md) into its instructions: webhook setup, the events it receives, the inbox reply format, formatting rules, file statuses, and to-dos and follow-ups.
+
 ## What it does
 
 - Two-pane layout: thread queue on the left, conversation on the right
@@ -416,8 +418,8 @@ A bot adds a to-do by writing an inbox file with `"kind": "todo"`, in the same f
 - `from`: the bot's name, shown as a badge on the to-do (default `Bot`).
 - `quick`: optional boolean; `true` puts it in Quick Wins. A file whose `id` is already in the list changes only its `quick` (everything else is ignored, as for any duplicate), and `{ "kind": "todo", "id": "fake-todo-0001", "quick": true }` alone is enough for that; such a file for an id not in the list is skipped.
 - `links`: `{ label, url }` (an `http(s)` URL, opened in the browser) or `{ threadId, messageId? }` (a link in Detail, labeled `label` or "Open chat message", that opens the message). `thread_id` is a shortcut for a thread link.
-- `created_at`: ISO 8601; defaults to when it arrived.
-- An invalid `priority` or `due`, a missing `id` or `title`, or a badly shaped field moves the file to `inbox/rejected/`. A to-do never shows in a chat thread; one with a `thread_id` counts as a reply there for the `no-reply` sync.
+- `created_at` (required): ISO 8601.
+- An invalid `priority`, `due` or `created_at`, a missing `id` or `title`, or a badly shaped field moves the file to `inbox/rejected/`. A to-do never shows in a chat thread; one with a `thread_id` counts as a reply there for the `no-reply` sync.
 
 ### Adding follow-ups (inbox)
 
