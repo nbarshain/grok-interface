@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { ForkedMessage, Message, ReplyRef, Thread } from '../data/types';
+import type { ForkedMessage, Message, ReplyRef, Thread, TicketFileStatus } from '../data/types';
 import { previewLines, replyRef } from '../data/reply';
 import { COMPOSER_MAX_SHARE, clampComposerHeight, loadComposerHeight, saveComposerHeight } from '../data/composerHeight';
 import { ContextMenu, copyItems, menuPosition, type MenuItem, type MenuPosition } from './ContextMenu';
@@ -23,6 +23,7 @@ import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsRe
 import { unsendText } from '../data/sendHold';
 import { attachFiles, IMAGE_TYPES, type Attachment } from '../data/attachments';
 import { MessageImages } from './MessageImages';
+import { ThreadFilesPanel, useThreadFiles } from './ThreadFiles';
 
 const NEAR_BOTTOM_PX = 80;
 const FLASH_MS = 1600;
@@ -39,6 +40,8 @@ interface ThreadViewProps {
   thread: Thread | null;
   messages: Message[];
   onRenameThread: (threadId: string, title: string) => void;
+  /** A ticket's status pill; only the Chats header shows them. */
+  onSetFileStatus?: (threadId: string, fileName: string, status: TicketFileStatus) => void;
   onDeleteThread: (threadId: string) => void;
   /** False when the message didn't make it into the thread; the composer then keeps its text. */
   onSendMessage: (text: string, replyTo?: ReplyRef, attachments?: Attachment[]) => boolean;
@@ -76,6 +79,7 @@ export function ThreadView({
   thread,
   messages,
   onRenameThread,
+  onSetFileStatus,
   onDeleteThread,
   onSendMessage,
   draft,
@@ -113,9 +117,9 @@ export function ThreadView({
   const [pending, setPending] = useState<Attachment[]>([]);
   const [dropping, setDropping] = useState(false);
   const seenCountRef = useRef(messages.length);
-  const nextFlagRef = useRef(0);
   /** Bumped by each Cmd+F; null while the find bar is closed. */
   const [findCount, setFindCount] = useState<number | null>(null);
+  const [filesOpen, setFilesOpen] = useState(false);
   const closeFind = useCallback(() => setFindCount(null), []);
   const getFindRoot = useCallback(() => listRef.current, []);
 
@@ -135,7 +139,7 @@ export function ThreadView({
     setPending([]);
     setFindCount(null);
     seenCountRef.current = messages.length;
-    nextFlagRef.current = 0;
+    setFilesOpen(false);
     const el = inputRef.current;
     if (!el) return;
     el.focus();
@@ -250,12 +254,8 @@ export function ThreadView({
   const latestDeliveredId = messages.filter((m) => m.author === 'me' && m.delivery === 'sent').pop()?.id;
   const flaggedSet = useMemo(() => flaggedIds(messages, threadId), [messages, threadId]);
   const replies = useMemo(() => lastReplyTimes(messages), [messages]);
-  const flagged = messages.filter((m) => flaggedSet.has(m.id));
-  const jumpToNextFlag = () => {
-    const target = flagged[nextFlagRef.current % flagged.length];
-    nextFlagRef.current += 1;
-    jumpTo(target.id);
-  };
+  const files = useThreadFiles(thread, messages);
+  const hasFiles = files.plans.length + files.tickets.length > 0;
 
   return (
     <div className="thread-area" onMouseDown={onActivate} onFocus={onActivate}>
@@ -282,15 +282,24 @@ export function ThreadView({
         {thread && !embedded && (
           <div className="thread-header">
             <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
-            {flagged.length > 0 && (
-              <button type="button" className="not-addressed-jump" onClick={jumpToNextFlag} title="Jump to the next message marked not addressed">
-                {flagged.length} not addressed
+            {hasFiles && (
+              <button type="button" className="see-all-files" aria-expanded={filesOpen} onClick={() => setFilesOpen((o) => !o)}>
+                See all files {filesOpen ? '▴' : '▾'}
               </button>
             )}
             {!hasMessages && (
               <button className="thread-delete-btn" onClick={() => onDeleteThread(thread.id)}>
                 Delete
               </button>
+            )}
+            {hasFiles && filesOpen && (
+              <ThreadFilesPanel
+                thread={thread}
+                files={files}
+                onSetStatus={(fileName, status) => onSetFileStatus?.(thread.id, fileName, status)}
+                onDiffFallback={onDiffFallback}
+                onOpenMarkdown={onOpenMarkdown}
+              />
             )}
           </div>
         )}

@@ -2080,22 +2080,6 @@ body {
   border-left-color: rgba(0, 0, 0, 0.25);
 }
 
-.not-addressed-jump {
-  margin-left: auto;
-  padding: 4px 10px;
-  border: 1px solid var(--not-addressed);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--not-addressed);
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.not-addressed-jump:hover {
-  background: rgba(245, 165, 36, 0.12);
-}
-
 .message-quote,
 .reply-chip-body {
   display: flex;
@@ -2712,6 +2696,135 @@ body {
 .thread-delete-btn:hover {
   color: var(--danger);
   border-color: var(--danger);
+}
+
+.thread-header {
+  flex-wrap: wrap;
+}
+
+.see-all-files {
+  margin-left: auto;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--link-on-bot);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.see-all-files:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The header's file list: kept short so the chat stays in view; it scrolls past that. */
+.thread-files {
+  flex-basis: 100%;
+  max-height: min(40vh, 320px);
+  overflow-y: auto;
+  margin: -2px -8px -6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.thread-files-heading {
+  margin: 3px 8px 1px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.thread-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 1px 8px;
+  border-radius: 5px;
+}
+
+.thread-file-row:hover {
+  background: var(--bg-hover);
+}
+
+.thread-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.thread-file-key {
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.status-pill {
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.status-draft {
+  border-color: rgba(154, 154, 176, 0.3);
+  background: rgba(154, 154, 176, 0.14);
+  color: #c9c9d8;
+}
+
+.status-waiting {
+  border-color: rgba(245, 165, 36, 0.4);
+  background: rgba(245, 165, 36, 0.14);
+  color: #f7c76f;
+}
+
+.status-ready {
+  border-color: rgba(79, 124, 255, 0.45);
+  background: rgba(79, 124, 255, 0.16);
+  color: #adc3ff;
+}
+
+.status-filed {
+  border-color: rgba(62, 184, 85, 0.42);
+  background: rgba(62, 184, 85, 0.15);
+  color: #85dd94;
+}
+
+.status-dropped {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.status-menu .context-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+}
+
+/* The pills keep their own colors, so the hover is a plain shade instead of the accent. */
+.status-menu .context-menu-item:hover,
+.status-menu .context-menu-item:focus-visible {
+  background: var(--bg-hover);
+}
+
+.status-menu-check {
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 /* Markdown drawer: a Chats column (CHATS_PANELS 'file') that shrinks to make room for the conversation. */

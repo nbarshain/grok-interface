@@ -1,0 +1,69 @@
+// Run: node scripts/check-thread-files.mjs
+import { createRequire } from 'node:module';
+import { threadFiles, ticketStatus, withFileStatus, withInboxFileStatuses } from '../renderer/src/data/threadFiles.ts';
+
+const { mergeFileStatuses, validateReply } = createRequire(import.meta.url)('../electron/inbox.js');
+
+const texts = [
+  'Fake plan at ~/rows/grok/feature-plans/fake-offsite.md and ticket-1111-proposed-rewrite.md.',
+  'Also ticket-fake-widget-new.md, `pr-2222-body-proposed.md`, and the bare fake-notes.md and fake-gone.html.',
+  'Again ticket-1111-proposed-rewrite.md and ~/rows/grok/feature-plans/fake-offsite.md; a path ~/docs/fake-other.md is no plan.',
+];
+const onDisk = { 'feature-plans/fake-notes.md': 'file', 'feature-plans/fake-gone.html': 'missing' };
+const exists = (f) => onDisk[f];
+const files = threadFiles(texts, undefined, exists);
+const unknownYet = threadFiles(texts, undefined, () => undefined);
+const withSaved = threadFiles(texts, { 'ticket-3333-proposed-rewrite.md': { status: 'filed' }, 'ticket-1111-proposed-rewrite.md': { status: 'ready' }, 'notes.txt': { status: 'ready' } }, exists);
+
+const thread = { id: 't1', title: 'Fake thread', createdAt: 1 };
+const now = 1_800_000_000_000;
+const inbox = mergeFileStatuses(
+  { 'ticket-be-fake-new.md': { status: 'waiting', linearKey: 'ROWS-9999', updatedAt: 1 } },
+  [
+    { file: '~/rows/grok/tickets/proposed-versions/ticket-be-fake-new.md', status: 'filed' },
+    { file: 'ticket-4444-proposed-rewrite.md', status: 'ready', linear_key: 'rows-4444' },
+    { file: '~/rows/grok/feature-plans/fake-offsite.md', status: 'waiting' },
+    { file: 'pr-5555-body-proposed.md', status: 'dropped', linear_key: 'not a key' },
+    { file: 'ticket-6666-proposed-rewrite.md', status: 'shipped' },
+    { file: '../../etc/passwd', status: 'ready' },
+    { file: 'random.md', status: 'ready' },
+    { status: 'ready' },
+    'ticket-7777-proposed-rewrite.md',
+    null,
+  ],
+  now,
+);
+const overridden = withFileStatus({ ...thread, fileStatuses: inbox.fileStatuses }, 'ticket-be-fake-new.md', 'dropped', now + 5);
+const reloaded = JSON.parse(JSON.stringify(overridden));
+const laterInbox = mergeFileStatuses(reloaded.fileStatuses, [{ file: 'ticket-be-fake-new.md', status: 'ready' }], now + 10);
+
+const cases = [
+  ['plans: full path and bare name on disk, once each, in order; missing or folder-prefixed bare names left out', files.plans, ['feature-plans/fake-offsite.md', 'feature-plans/fake-notes.md']],
+  ['tickets: rewrites, new tickets and PR bodies, once each, in order', files.tickets, ['ticket-1111-proposed-rewrite.md', 'ticket-fake-widget-new.md', 'pr-2222-body-proposed.md']],
+  ['bare plan names not yet checked are hidden and listed to check', [unknownYet.plans, unknownYet.unchecked], [['feature-plans/fake-offsite.md'], ['feature-plans/fake-notes.md', 'feature-plans/fake-gone.html']]],
+  ['saved statuses add files the texts miss; non-file keys ignored', withSaved.tickets, ['ticket-1111-proposed-rewrite.md', 'ticket-fake-widget-new.md', 'pr-2222-body-proposed.md', 'ticket-3333-proposed-rewrite.md']],
+  ['a thread with no files has none', threadFiles(['Fake text, no files. notes.txt'], undefined, exists), { plans: [], tickets: [], unchecked: [] }],
+  ['default status is draft; saved one wins', [ticketStatus(undefined, 'ticket-1111-proposed-rewrite.md'), ticketStatus({ 'ticket-1111-proposed-rewrite.md': { status: 'ready' } }, 'ticket-1111-proposed-rewrite.md')], ['draft', 'ready']],
+  ['inbox: folders dropped, statuses set, linear_key kept when omitted, uppercased, bad key ignored', inbox.fileStatuses, {
+    'ticket-be-fake-new.md': { status: 'filed', linearKey: 'ROWS-9999', updatedAt: now },
+    'ticket-4444-proposed-rewrite.md': { status: 'ready', linearKey: 'ROWS-4444', updatedAt: now },
+    'feature-plans/fake-offsite.md': { status: 'waiting', updatedAt: now },
+    'pr-5555-body-proposed.md': { status: 'dropped', updatedAt: now },
+  }],
+  ['inbox: unknown status, bad names, wrong shapes skipped and counted', [inbox.changed.length, inbox.ignored], [4, 6]],
+  ['inbox: file_statuses not an array is ignored; none means no change', [mergeFileStatuses({ a: 1 }, 'nope', now), mergeFileStatuses(undefined, undefined, now)], [{ fileStatuses: { a: 1 }, changed: [], ignored: 1 }, { fileStatuses: {}, changed: [], ignored: 0 }]],
+  ['inbox: malformed file_statuses never rejects the reply', validateReply({ id: 'fake-r1', thread_id: 't1', kind: 'fyi', text: 'Fake.', created_at: '2026-12-10T04:00:00Z', file_statuses: 'garbage' }), null],
+  ['manual override keeps the Linear key and survives a store round trip', reloaded.fileStatuses['ticket-be-fake-new.md'], { status: 'dropped', linearKey: 'ROWS-9999', updatedAt: now + 5 }],
+  ['manual override leaves other files and the thread alone', [reloaded.title, reloaded.fileStatuses['ticket-4444-proposed-rewrite.md'].status, thread.fileStatuses], ['Fake thread', 'ready', undefined]],
+  ['a later inbox status overrides the manual one, key kept', laterInbox.fileStatuses['ticket-be-fake-new.md'], { status: 'ready', linearKey: 'ROWS-9999', updatedAt: now + 10 }],
+  ['renderer applies main\'s merged statuses to their thread only', withInboxFileStatuses([thread, { ...thread, id: 't2' }], { t2: { 'ticket-1-new.md': { status: 'ready' } } }).map((t) => t.fileStatuses), [undefined, { 'ticket-1-new.md': { status: 'ready' } }]],
+];
+
+let failures = 0;
+for (const [name, actual, expected] of cases) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(100)} → ${JSON.stringify(actual).slice(0, 100)}${ok ? '' : ` (expected ${JSON.stringify(expected)})`}`);
+}
+console.log(`\n${cases.length - failures}/${cases.length} passed`);
+process.exit(failures ? 1 : 0);

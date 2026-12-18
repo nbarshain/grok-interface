@@ -81,11 +81,11 @@ interface FileLinkProps {
   /** A bare feature-plan name: plain text until the file is known to exist. */
   ifExists: boolean;
   onOpen: (fileName: string, startInDiff?: boolean) => void;
-  onMenu: (fileName: string, e: React.MouseEvent) => void;
+  onMenu?: (fileName: string, e: React.MouseEvent) => void;
   children: React.ReactNode;
 }
 
-function FileLink({ fileName, ifExists, onOpen, onMenu, children }: FileLinkProps) {
+export function FileLink({ fileName, ifExists, onOpen, onMenu, children }: FileLinkProps) {
   const state = useFileState(fileName);
   const missing = state === 'missing';
   if (ifExists && (state === undefined || missing)) return <>{children}</>;
@@ -100,10 +100,13 @@ function FileLink({ fileName, ifExists, onOpen, onMenu, children }: FileLinkProp
           onOpen(fileName);
         }}
         // Stops the message's own Reply menu from opening too.
-        onContextMenu={(e) => {
-          e.stopPropagation();
-          onMenu(fileName, e);
-        }}
+        onContextMenu={
+          onMenu &&
+          ((e) => {
+            e.stopPropagation();
+            onMenu(fileName, e);
+          })
+        }
       >
         <DiffIcon />
         {children}
@@ -147,6 +150,39 @@ export async function openInCursor(
   onFallback(threadId, message);
 }
 
+interface OpenFileHandlers {
+  onOpenMarkdown?: (doc: MarkdownDoc) => void;
+  onDiffFallback?: DiffFallback;
+  setNotice: (notice: string | null) => void;
+}
+
+/** Opens a file link in the drawer, or in Cursor when it isn't a drawer file or there's no drawer. */
+export async function openFileLink(fileName: string, threadId: string, startInDiff: boolean, { onOpenMarkdown, onDiffFallback, setNotice }: OpenFileHandlers) {
+  // A missing file is requested from the bot and opens here when its reply lands; other failures go through Cursor.
+  if (isDrawerFile(fileName) && onOpenMarkdown && window.grok?.readMarkdown) {
+    const result = await window.grok.readMarkdown(fileName).catch(() => null);
+    if (result?.code === OPEN_RESULT.OK && typeof result.text === 'string') {
+      setNotice(null);
+      return onOpenMarkdown({
+        fileName,
+        threadId,
+        text: result.text,
+        current: result.current,
+        backupPath: result.backupPath,
+        ...(startInDiff && { startInDiff }),
+      });
+    }
+    const request = result?.code === OPEN_RESULT.MISSING ? panelFetchMessage(fileName) : null;
+    if (request && onDiffFallback) {
+      if (!clickGate(`${threadId}\n${fileName}`, Date.now())) return;
+      fileWaits.add(fileName, threadId);
+      setNotice("It isn't on disk, so the bot was asked for it. It opens here once the bot saves it.");
+      return onDiffFallback(threadId, request);
+    }
+  }
+  await openInCursor(fileName, threadId, onDiffFallback, setNotice);
+}
+
 interface MessageTextProps {
   text: string;
   threadId: string;
@@ -172,31 +208,8 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, on
   threadLinkRef.current = onThreadLink;
 
   const components = useMemo<Components>(() => {
-    // A missing file is requested from the bot and opens here when its reply lands; other failures go through Cursor.
-    const open = async (fileName: string, startInDiff = false) => {
-      if (isDrawerFile(fileName) && openMarkdownRef.current && window.grok?.readMarkdown) {
-        const result = await window.grok.readMarkdown(fileName).catch(() => null);
-        if (result?.code === OPEN_RESULT.OK && typeof result.text === 'string') {
-          setNotice(null);
-          return openMarkdownRef.current({
-            fileName,
-            threadId,
-            text: result.text,
-            current: result.current,
-            backupPath: result.backupPath,
-            ...(startInDiff && { startInDiff }),
-          });
-        }
-        const request = result?.code === OPEN_RESULT.MISSING ? panelFetchMessage(fileName) : null;
-        if (request && fallbackRef.current) {
-          if (!clickGate(`${threadId}\n${fileName}`, Date.now())) return;
-          fileWaits.add(fileName, threadId);
-          setNotice("It isn't on disk, so the bot was asked for it. It opens here once the bot saves it.");
-          return fallbackRef.current(threadId, request);
-        }
-      }
-      await openInCursor(fileName, threadId, fallbackRef.current, setNotice);
-    };
+    const open = (fileName: string, startInDiff = false) =>
+      openFileLink(fileName, threadId, startInDiff, { onOpenMarkdown: openMarkdownRef.current, onDiffFallback: fallbackRef.current, setNotice });
     const showMenu = (fileName: string, e: React.MouseEvent) => {
       const copy = copyItems(e);
       setMenu({ fileName, at: menuPosition(e, copy.length + 2), copy });

@@ -1,3 +1,5 @@
+const { PATTERNS } = require('./diffTargets');
+
 const KINDS = ['fyi', 'decision', 'chat'];
 const DEFAULT_THREAD_TITLES = ['New discussion', 'New thread'];
 const TODO_PRIORITIES = ['unsorted', 'urgent', 'medium', 'later'];
@@ -259,6 +261,47 @@ function replyTitle(thread, reply) {
   return reply.title && !thread.named && DEFAULT_THREAD_TITLES.includes(thread.title) ? reply.title : null;
 }
 
+const FILE_STATUSES = ['draft', 'waiting', 'ready', 'filed', 'dropped'];
+const LINEAR_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+
+/**
+ * The canonical name (renderer/src/data/diffFiles.ts) of a `file_statuses` file, which may carry its folder
+ * (`~/rows/grok/tickets/proposed-versions/…`, `~/rows/grok/feature-plans/…`), or null when it isn't one.
+ * @param {unknown} file
+ */
+function statusFileName(file) {
+  if (!nonEmpty(file)) return null;
+  const parts = /** @type {string} */ (file).trim().split(/[\\/]/);
+  const base = parts[parts.length - 1];
+  const name = parts[parts.length - 2] === 'feature-plans' ? `feature-plans/${base}` : base;
+  return PATTERNS.some(([, re]) => re.test(name)) ? name : null;
+}
+
+/**
+ * Merges a reply's optional `file_statuses` into its thread's; malformed entries and unknown statuses are skipped
+ * (counted in `ignored`), never rejecting the reply. An entry without `linear_key` keeps the saved one.
+ * @param {Record<string, { status: string, linearKey?: string, updatedAt?: number }> | undefined} existing
+ * @param {unknown} entries
+ * @param {number} now
+ */
+function mergeFileStatuses(existing, entries, now) {
+  const fileStatuses = { ...existing };
+  /** @type {string[]} */
+  const changed = [];
+  let ignored = 0;
+  for (const e of Array.isArray(entries) ? entries : entries === undefined ? [] : [null]) {
+    const file = e && typeof e === 'object' ? statusFileName(e.file) : null;
+    if (!file || !FILE_STATUSES.includes(e.status)) {
+      ignored++;
+      continue;
+    }
+    const linearKey = typeof e.linear_key === 'string' && LINEAR_KEY.test(e.linear_key.trim()) ? e.linear_key.trim().toUpperCase() : fileStatuses[file]?.linearKey;
+    fileStatuses[file] = { status: e.status, ...(linearKey ? { linearKey } : {}), updatedAt: now };
+    changed.push(file);
+  }
+  return { fileStatuses, changed, ignored };
+}
+
 const DROPPED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
@@ -271,4 +314,4 @@ function purgeDropped(list, now) {
   return { list: { ...list, items: list.items.filter((t) => !old(t)) }, purged: list.items.filter(old).map((t) => t.id) };
 }
 
-module.exports = { applyDoneUpdates, DROPPED_KEEP_MS, purgeDropped, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply };
+module.exports = { applyDoneUpdates, DROPPED_KEEP_MS, mergeFileStatuses, purgeDropped, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply };

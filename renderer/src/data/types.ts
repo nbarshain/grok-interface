@@ -16,6 +16,16 @@ export interface Thread {
   markedUnread?: boolean;
   /** Set on a thread made with "Fork thread": the history it was forked with, shown read-only above its own messages. */
   forkedFrom?: ForkOrigin;
+  /** By canonical file name (data/diffFiles.ts); set by Chief of Staff's `file_statuses` or the header's status pills. */
+  fileStatuses?: Record<string, FileStatusEntry>;
+}
+
+export type TicketFileStatus = 'draft' | 'waiting' | 'ready' | 'filed' | 'dropped';
+
+export interface FileStatusEntry {
+  status: TicketFileStatus;
+  linearKey?: string;
+  updatedAt?: number;
 }
 
 export interface ForkOrigin {
@@ -137,7 +147,9 @@ export interface GrokApi {
   /** false after repeated failed syncs, true after the next successful one. */
   onConnection: (callback: (ok: boolean) => void) => () => void;
   /** `renamed`: ids of threads CoS renamed on Noah's request; those take the new title even if he named them. */
-  onInboxUpdate: (callback: (update: StoredState & { renamed?: string[] }) => void) => () => void;
+  onInboxUpdate: (
+    callback: (update: StoredState & { renamed?: string[]; fileStatuses?: Record<string, Record<string, FileStatusEntry>> }) => void,
+  ) => () => void;
   openDiff: (fileName: string) => Promise<OpenDiffResult>;
   copyText: (text: string) => Promise<void>;
   readClipboardText: () => Promise<string>;

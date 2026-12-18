@@ -17,7 +17,7 @@ import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
 import { useTodos } from './useTodos';
 import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
-import type { AppState, BotPayload, Message, ReplyRef, Thread, ThreadActivity } from './data/types';
+import type { AppState, BotPayload, Message, ReplyRef, Thread, ThreadActivity, TicketFileStatus } from './data/types';
 import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { pruneStoredQuestionDrafts } from './data/questionDrafts';
@@ -30,6 +30,7 @@ import { OPEN_RESULT } from './data/diffFiles';
 import { fileWaits } from './data/fileWaits';
 import { fileExistence } from './useFileExists';
 import { useStableCallback } from './useStableCallback';
+import { withFileStatus, withInboxFileStatuses } from './data/threadFiles';
 import './App.css';
 
 const noop = () => {};
@@ -130,7 +131,8 @@ export function App() {
   useEffect(() => {
     return window.grok?.onInboxUpdate((update) => {
       setState((prev) => {
-        const next = { ...prev, threads: upsertThreads(prev.threads, update.threads, update.renamed), messages: appendNew(prev.messages, update.messages) };
+        const threads = withInboxFileStatuses(upsertThreads(prev.threads, update.threads, update.renamed), update.fileStatuses);
+        const next = { ...prev, threads, messages: appendNew(prev.messages, update.messages) };
         return prev.selectedThreadId && document.hasFocus() ? readReplies(next, prev.selectedThreadId) : next;
       });
       void openFetchedFiles(update.messages);
@@ -646,6 +648,10 @@ export function App() {
     }));
   });
 
+  const handleSetFileStatus = useStableCallback((threadId: string, fileName: string, status: TicketFileStatus) => {
+    setState((prev) => ({ ...prev, threads: prev.threads.map((t) => (t.id === threadId ? withFileStatus(t, fileName, status, Date.now()) : t)) }));
+  });
+
   const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
   const decisionCount = (threadId: string) => counts.byThread.get(threadId) ?? 0;
   const threadActivity = (threadId: string): ThreadActivity | undefined => {
@@ -713,6 +719,7 @@ export function App() {
         thread={selectedThread}
         messages={selectedMessages}
         onRenameThread={handleRenameThread}
+        onSetFileStatus={handleSetFileStatus}
         onDeleteThread={handleDeleteThread}
         onSendMessage={handleSendMessage}
         draft={state.selectedThreadId ? draftsRef.current[state.selectedThreadId] ?? '' : ''}

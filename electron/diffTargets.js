@@ -104,4 +104,4 @@ function findCursorCli(pathEnv, isExecutable) {
   return [...fromPath, ...CURSOR_FALLBACKS].find(isExecutable) ?? null;
 }
 
-module.exports = { diffTarget, filesExist, findCursorCli, CURSOR_FALLBACKS, OPEN_RESULT };
+module.exports = { diffTarget, filesExist, findCursorCli, CURSOR_FALLBACKS, OPEN_RESULT, PATTERNS };

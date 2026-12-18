@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
-const { applyDoneUpdates, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply } = require('./inbox');
+const { applyDoneUpdates, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 const { cleanAttachments, extOf, IMAGE_MIME, IMAGE_SCHEME, imagePathFromUrl, isInside, MAX_IMAGE_BYTES, sniffImage } = require('./attachments');
@@ -320,6 +320,8 @@ function processInbox() {
   const newMessages = [];
   /** @type {string[]} thread ids CoS renamed because Noah asked */
   const renamed = [];
+  /** @type {Record<string, any>} each changed thread's merged fileStatuses, sent to the renderer */
+  const fileStatuses = {};
   /** @type {string[]} */
   const consumed = [];
   /** @type {any[]} */
@@ -371,6 +373,17 @@ function processInbox() {
       }
     }
     newMessages.push(replyToMessage(reply));
+    const at = threads.findIndex((t) => t.id === reply.thread_id);
+    if (reply.file_statuses !== undefined && at !== -1) {
+      const merged = mergeFileStatuses(threads[at].fileStatuses, reply.file_statuses, Date.now());
+      if (merged.ignored) console.log(`[Electron] inbox: ${reply.id}: ignored ${merged.ignored} malformed file_statuses entr${merged.ignored === 1 ? 'y' : 'ies'}`);
+      if (merged.changed.length) {
+        threads[at] = { ...threads[at], fileStatuses: merged.fileStatuses };
+        fileStatuses[reply.thread_id] = merged.fileStatuses;
+        if (changedThreads.has(reply.thread_id)) changedThreads.set(reply.thread_id, threads[at]);
+        console.log(`[Electron] inbox: ${reply.id}: file statuses ${merged.changed.map((f) => `${f}=${merged.fileStatuses[f].status}`).join(', ')}`);
+      }
+    }
     syncer.replyArrived(reply.thread_id);
     console.log(`[Electron] inbox: accepted ${reply.kind} ${reply.id} into thread ${reply.thread_id}`);
   }
@@ -419,7 +432,7 @@ function processInbox() {
   if (newMessages.length > 0) {
     store = { threads, messages: [...current.messages, ...newMessages] };
     persistStore();
-    win?.webContents.send('inbox-update', { threads: [...changedThreads.values()], messages: newMessages, renamed });
+    win?.webContents.send('inbox-update', { threads: [...changedThreads.values()], messages: newMessages, renamed, fileStatuses });
   }
   for (const file of consumed) {
     fs.rmSync(path.join(inboxDir(), file), { force: true });
