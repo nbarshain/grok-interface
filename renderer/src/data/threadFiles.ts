@@ -1,6 +1,6 @@
 import { parseDiffFile, splitDiffFiles } from './diffFiles.ts';
 import type { FileState } from './fileExistence';
-import type { FileStatusEntry, Thread, TicketFileStatus } from './types';
+import type { FileStatusEntry, Message, Thread, TicketFileStatus } from './types';
 
 export const TICKET_STATUSES: { status: TicketFileStatus; label: string }[] = [
   { status: 'draft', label: 'Draft' },
@@ -19,10 +19,14 @@ export interface ThreadFiles {
 }
 
 /**
- * Every file the thread's texts link to, as MessageText links them, once each in order of appearance, then any
- * file with a saved status that the texts don't name.
+ * Every file the thread's own messages link to, as MessageText links them, once each in order of appearance, then
+ * any file with a saved status that they don't name. A fork's copied history isn't scanned.
  */
-export function threadFiles(texts: string[], fileStatuses: Thread['fileStatuses'], exists: (fileName: string) => FileState | undefined): ThreadFiles {
+export function threadFiles(
+  thread: Pick<Thread, 'fileStatuses'> | null,
+  messages: Pick<Message, 'text'>[],
+  exists: (fileName: string) => FileState | undefined,
+): ThreadFiles {
   const files: ThreadFiles = { plans: [], tickets: [], unchecked: [] };
   const seen = new Set<string>();
   const add = (fileName: string) => {
@@ -31,7 +35,7 @@ export function threadFiles(texts: string[], fileStatuses: Thread['fileStatuses'
     seen.add(fileName);
     (kind === 'plan' ? files.plans : files.tickets).push(fileName);
   };
-  for (const text of texts) {
+  for (const { text } of messages) {
     for (const part of splitDiffFiles(text)) {
       if (typeof part === 'string') continue;
       const state = part.ifExists ? exists(part.fileName) : 'file';
@@ -39,7 +43,7 @@ export function threadFiles(texts: string[], fileStatuses: Thread['fileStatuses'
       if (state && state !== 'missing') add(part.fileName);
     }
   }
-  for (const fileName of Object.keys(fileStatuses ?? {})) add(fileName);
+  for (const fileName of Object.keys(thread?.fileStatuses ?? {})) add(fileName);
   return files;
 }
 

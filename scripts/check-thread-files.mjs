@@ -11,9 +11,11 @@ const texts = [
 ];
 const onDisk = { 'feature-plans/fake-notes.md': 'file', 'feature-plans/fake-gone.html': 'missing' };
 const exists = (f) => onDisk[f];
-const files = threadFiles(texts, undefined, exists);
-const unknownYet = threadFiles(texts, undefined, () => undefined);
-const withSaved = threadFiles(texts, { 'ticket-3333-proposed-rewrite.md': { status: 'filed' }, 'ticket-1111-proposed-rewrite.md': { status: 'ready' }, 'notes.txt': { status: 'ready' } }, exists);
+const msgs = (list) => list.map((text) => ({ text }));
+const files = threadFiles(null, msgs(texts), exists);
+const unknownYet = threadFiles(null, msgs(texts), () => undefined);
+const forked = threadFiles({ forkedFrom: { threadId: 't0', title: 'Fake original', messages: msgs(['Original: ticket-8888-proposed-rewrite.md and ~/rows/grok/feature-plans/fake-old-plan.md']) }, fileStatuses: { 'ticket-fake-forked-new.md': { status: 'ready' } } }, msgs(['Fork: pr-2222-body-proposed.md']), exists);
+const withSaved = threadFiles({ fileStatuses: { 'ticket-3333-proposed-rewrite.md': { status: 'filed' }, 'ticket-1111-proposed-rewrite.md': { status: 'ready' }, 'notes.txt': { status: 'ready' } } }, msgs(texts), exists);
 
 const thread = { id: 't1', title: 'Fake thread', createdAt: 1 };
 const now = 1_800_000_000_000;
@@ -42,7 +44,8 @@ const cases = [
   ['tickets: rewrites, new tickets and PR bodies, once each, in order', files.tickets, ['ticket-1111-proposed-rewrite.md', 'ticket-fake-widget-new.md', 'pr-2222-body-proposed.md']],
   ['bare plan names not yet checked are hidden and listed to check', [unknownYet.plans, unknownYet.unchecked], [['feature-plans/fake-offsite.md'], ['feature-plans/fake-notes.md', 'feature-plans/fake-gone.html']]],
   ['saved statuses add files the texts miss; non-file keys ignored', withSaved.tickets, ['ticket-1111-proposed-rewrite.md', 'ticket-fake-widget-new.md', 'pr-2222-body-proposed.md', 'ticket-3333-proposed-rewrite.md']],
-  ['a thread with no files has none', threadFiles(['Fake text, no files. notes.txt'], undefined, exists), { plans: [], tickets: [], unchecked: [] }],
+  ['a fork lists only its own messages\' files and its own saved statuses, not the copied history\'s', [forked.plans, forked.tickets], [[], ['pr-2222-body-proposed.md', 'ticket-fake-forked-new.md']]],
+  ['a thread with no files has none', threadFiles(null, msgs(['Fake text, no files. notes.txt']), exists), { plans: [], tickets: [], unchecked: [] }],
   ['default status is draft; saved one wins', [ticketStatus(undefined, 'ticket-1111-proposed-rewrite.md'), ticketStatus({ 'ticket-1111-proposed-rewrite.md': { status: 'ready' } }, 'ticket-1111-proposed-rewrite.md')], ['draft', 'ready']],
   ['inbox: folders dropped, statuses set, linear_key kept when omitted, uppercased, bad key ignored', inbox.fileStatuses, {
     'ticket-be-fake-new.md': { status: 'filed', linearKey: 'ROWS-9999', updatedAt: now },

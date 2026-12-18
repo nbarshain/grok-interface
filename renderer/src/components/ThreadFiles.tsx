@@ -11,11 +11,8 @@ const MENU_WIDTH = 124;
 export function useThreadFiles(thread: Thread | null, messages: Message[]): ThreadFiles {
   const [checks, bump] = useReducer((n: number) => n + 1, 0);
   useEffect(() => fileExistence.subscribe(bump), []);
-  const fork = thread?.forkedFrom?.messages;
-  const files = useMemo(
-    () => threadFiles([...(fork ?? []), ...messages].map((m) => m.text), thread?.fileStatuses, fileExistence.exists),
-    [fork, messages, thread?.fileStatuses, checks],
-  );
+  const fileStatuses = thread?.fileStatuses;
+  const files = useMemo(() => threadFiles({ fileStatuses }, messages, fileExistence.exists), [fileStatuses, messages, checks]);
   useEffect(() => files.unchecked.forEach((f) => fileExistence.request(f)), [files.unchecked]);
   return files;
 }
@@ -30,7 +27,7 @@ interface ThreadFilesPanelProps {
   onOpenMarkdown: (doc: MarkdownDoc) => void;
 }
 
-/** The header's "See all files" list: Plans, then Tickets with a status pill each. */
+/** The header's "See files" list: Plans, then Tickets with a status pill each. */
 export function ThreadFilesPanel({ thread, files, onSetStatus, onDiffFallback, onOpenMarkdown }: ThreadFilesPanelProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ fileName: string; top: number; left: number } | null>(null);

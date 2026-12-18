@@ -284,7 +284,7 @@ export function ThreadView({
             <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
             {hasFiles && (
               <button type="button" className="see-all-files" aria-expanded={filesOpen} onClick={() => setFilesOpen((o) => !o)}>
-                See all files {filesOpen ? '▴' : '▾'}
+                See files {filesOpen ? '▴' : '▾'}
               </button>
             )}
             {!hasMessages && (
