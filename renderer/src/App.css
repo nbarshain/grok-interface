@@ -2790,6 +2790,13 @@ body {
   background: var(--bg-hover);
 }
 
+/* A dropped ticket's title is struck through like its status pill. */
+.thread-file-row.dropped .thread-file-name .diff-link {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
 .thread-file-name {
   flex: 1;
   min-width: 0;
