@@ -240,7 +240,7 @@ Messages from the Follow-ups tab's chat look the same with `"thread_id": "follow
 }
 ```
 
-Messages from the To-do and Follow-up chats also carry `context.items`, the tab's items with their ids, so Chief of Staff can act on one Noah names (for example check it off; see [Checking off to-dos and follow-ups](#checking-off-to-dos-and-follow-ups-inbox)): `open` lists every open item, and `recently_done` the 10 most recently done, newest first. To-dos give `priority` (and `quick: true` for quick wins), follow-ups give `person`. Example (fake values):
+Messages from the To-do and Follow-up chats also carry `context.items`, the tab's items with their ids, so Chief of Staff can act on one Noah names (for example check it off; see [Checking off to-dos and follow-ups](#checking-off-and-editing-to-dos-and-follow-ups-inbox)): `open` lists every open item, and `recently_done` the 10 most recently done, newest first. To-dos give `priority` (and `quick: true` for quick wins), follow-ups give `person`. Example (fake values):
 
 ```json
 "items": {
@@ -449,9 +449,9 @@ A follow-up is something to raise with a person next time Noah meets them. Chief
 - `why`, `description`, `from`, `thread_id`, `links`, `priority`, `due`: optional, exactly as for to-dos (`description` in the same Chief of Staff Markdown format; `from` defaults to `Bot`; `thread_id` adds a link back to that chat; `priority` is `unsorted`, `urgent`, `medium` or `later`, default `unsorted`; `due` is `YYYY-MM-DD`). A follow-up file is a to-do file plus `person`, and shows the same way. `quick` is ignored (Quick Wins are to-dos only).
 - A missing or badly shaped field moves the file to `inbox/rejected/`. Logs: `inbox: accepted follow-up <id> for <person> from <from>` or `inbox: updated follow-up <id> …`.
 
-### Checking off to-dos and follow-ups (inbox)
+### Checking off and editing to-dos and follow-ups (inbox)
 
-When Noah asks Chief of Staff to check off (or reopen) a to-do or follow-up, it writes an inbox file with `"kind": "todo_update"` or `"kind": "followup_update"`, in the same folder and the same way as replies. It works for any item in the list, including ones Noah added by hand; messages from the To-do and Follow-up chats carry every item's `id` (see `context.items` in [Sending to Chief of Staff](#sending-to-chief-of-staff)), and so does the daily backup. Example (fake values):
+When Noah asks Chief of Staff to check off (or reopen) a to-do or follow-up, or to change a to-do, it writes an inbox file with `"kind": "todo_update"` or `"kind": "followup_update"`, in the same folder and the same way as replies. It works for any item in the list, including ones Noah added by hand; messages from the To-do and Follow-up chats carry every item's `id` (see `context.items` in [Sending to Chief of Staff](#sending-to-chief-of-staff)), and so does the daily backup. Examples (fake values):
 
 ```json
 {
@@ -463,14 +463,41 @@ When Noah asks Chief of Staff to check off (or reopen) a to-do or follow-up, it 
 }
 ```
 
+```json
+{
+  "kind": "todo_update",
+  "id": "todo-1797000000000",
+  "title": "Fake: renew the sample domain this week",
+  "priority": "urgent",
+  "due": "2026-12-19",
+  "why": null,
+  "add_links": [
+    { "label": "Fake renewal page", "url": "https://example.com/fake/renew" },
+    { "threadId": "t1797000000000", "messageId": "m1797000000001" }
+  ],
+  "thread_id": "todo-chat",
+  "created_at": "2026-12-15T04:05:00Z"
+}
+```
+
 - `kind` (required): `"todo_update"` for a to-do, `"followup_update"` for a follow-up.
 - `id` (required): the item's `id`.
-- `done` (required): `true` checks it off exactly like Noah's checkbox (it moves to Done with `done_at` and `updated_at` set to now; a quick win then asks "Took more than 10 min?" in Quick Wins); `false` reopens it (`done_at: null`).
-- `thread_id`, `created_at`, `from`: optional and ignored, except that `thread_id` counts as a reply in that chat for the missed-reply sync. Nothing else about the item changes.
-- An item already in that state is left alone, so a resent file changes nothing.
-- An `id` not in the list (never added, or deleted) moves the file to `inbox/rejected/` (`no to-do with id … (never added, or deleted)`); nothing is created, so a deleted item never comes back. A badly shaped file is rejected the same way (`missing id`, `done must be true or false`).
-- Several update files in one batch apply in order, after any new to-dos or follow-ups in the same batch, so a file can check off an item added alongside it.
-- Logs: `inbox: to-do <id> checked off`, `inbox: to-do <id> reopened`, `inbox: to-do <id> already done, no change` (and the same with `follow-up`).
+- `followup_update`: `done` (required) is the only field.
+- `todo_update`: at least one of these, and only the ones present change:
+  - `done`: `true` checks it off exactly like Noah's checkbox (it moves to Done with `done_at` set to now; a quick win then asks "Took more than 10 min?" in Quick Wins); `false` reopens it (`done_at: null`).
+  - `title`: non-empty string (trimmed).
+  - `description`, `why`: string (trimmed); `""` or `null` clears it.
+  - `priority`: `unsorted`, `urgent`, `medium` or `later`.
+  - `due`: `YYYY-MM-DD`; `""` or `null` clears it.
+  - `quick`: `true` makes it a quick win, `false` takes it out of Quick Wins (saved as `quick: false`, like Noah's toggle).
+  - `links`: replaces all its links (`{ "label", "url" }` with an http(s) URL, or `{ "threadId", "messageId"? }`); `[]` removes them.
+  - `add_links`: same shapes, appended after its links, skipping any it already has (a URL link by `url`, a thread link by `threadId` and `messageId` together). Not allowed together with `links`.
+- Everything else about the item stays exactly as it was: comments, its place in the list (`order`), `dropped_at`, `created_at`, `source`, and `done_at` unless `done` is given. `updated_at` becomes now only when something actually changed.
+- `thread_id`, `created_at`, `from`: optional and ignored, except that `thread_id` counts as a reply in that chat for the missed-reply sync.
+- An update that changes nothing (the item already has those values, every `add_links` link is already there) is left alone, so a resent file changes nothing.
+- An `id` not in the list (never added, or deleted) moves the file to `inbox/rejected/` (`no to-do with id … (never added, or deleted)`); nothing is created, so a deleted item never comes back. A badly shaped file is rejected the same way, with the reason: `missing id`, `nothing to update (…)`, `done must be true or false`, `title must be a non-empty string`, `description must be a string or null`, `invalid priority "asap"`, `invalid due "…" (YYYY-MM-DD, "" or null)`, `quick must be a boolean`, `links and add_links can't both be set`, `add_links must be an array of …`.
+- Several update files in one batch apply in order, after any new to-dos or follow-ups in the same batch, so a file can change an item added alongside it. The open app shows the change at once.
+- Logs: `inbox: to-do <id> updated (title, add_links)`, `inbox: to-do <id> already has done, no change`, `inbox: follow-up <id> checked off`, `inbox: follow-up <id> reopened`, `inbox: follow-up <id> already done, no change`.
 
 ### To-do backup
 

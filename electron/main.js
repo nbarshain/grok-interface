@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
-const { applyDoneUpdates, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply } = require('./inbox');
+const { applyDoneUpdates, applyTodoUpdates, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, TODO_EDIT_FIELDS, UPDATE_KINDS, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 const { cleanAttachments, extOf, IMAGE_MIME, IMAGE_SCHEME, imagePathFromUrl, isInside, MAX_IMAGE_BYTES, sniffImage } = require('./attachments');
@@ -411,21 +411,24 @@ function processInbox() {
     }
   }
 
-  /** @type {[string, string, ReturnType<typeof listFile>, string][]} */
-  const updateTargets = [['todo_update', 'to-do', todoList, 'todos-update'], ['followup_update', 'follow-up', followupList, 'followups-update']];
-  for (const [kind, noun, list, channel] of updateTargets) {
+  /** @type {[string, string, ReturnType<typeof listFile>, string, typeof applyDoneUpdates][]} */
+  const updateTargets = [['todo_update', 'to-do', todoList, 'todos-update', applyTodoUpdates], ['followup_update', 'follow-up', followupList, 'followups-update', applyDoneUpdates]];
+  for (const [kind, noun, list, channel, apply] of updateTargets) {
     const batch = doneUpdates.filter((u) => u.reply.kind === kind);
     if (batch.length === 0) continue;
-    const { list: next, changed, unchanged, unknown } = applyDoneUpdates(list.load(), batch.map((u) => u.reply), new Date());
+    const { list: next, changed, unchanged, unknown } = apply(list.load(), batch.map((u) => u.reply), new Date());
+    const edited = (/** @type {string} */ id) => batch.filter((u) => u.reply.id === id).flatMap((u) => TODO_EDIT_FIELDS.filter((k) => u.reply[k] !== undefined));
     for (const { file, reply } of batch) {
       if (unknown.includes(reply.id)) rejectInboxFile(file, `no ${noun} with id ${reply.id} (never added, or deleted)`);
       else consumed.push(file);
     }
-    unchanged.forEach((id) => console.log(`[Electron] inbox: ${noun} ${id} already ${batch.find((u) => u.reply.id === id)?.reply.done ? 'done' : 'open'}, no change`));
+    unchanged.forEach((id) =>
+      console.log(`[Electron] inbox: ${noun} ${id} ${kind === 'todo_update' ? `already has ${[...new Set(edited(id))].join(', ')}` : `already ${batch.find((u) => u.reply.id === id)?.reply.done ? 'done' : 'open'}`}, no change`),
+    );
     if (changed.length > 0) {
       list.save(next);
       win?.webContents.send(channel, changed);
-      changed.forEach((t) => console.log(`[Electron] inbox: ${noun} ${t.id} ${t.done_at ? 'checked off' : 'reopened'}`));
+      changed.forEach((t) => console.log(`[Electron] inbox: ${noun} ${t.id} ${kind === 'todo_update' ? `updated (${[...new Set(edited(t.id))].join(', ')})` : t.done_at ? 'checked off' : 'reopened'}`));
     }
   }
 

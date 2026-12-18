@@ -49,15 +49,33 @@ function validateTodo(r) {
   return validateDetails(r);
 }
 
+/** What a `todo_update` can change; at least one is required. */
+const TODO_EDIT_FIELDS = ['done', 'title', 'description', 'why', 'priority', 'due', 'quick', 'links', 'add_links'];
+const LINKS_SHAPE = 'an array of { label, url } or { threadId, messageId? }';
+
 /**
- * `kind: "todo_update"` / `"followup_update"`: `{ id, done }` for an item already in the list.
+ * `kind: "followup_update"`: `{ id, done }`. `kind: "todo_update"`: `{ id }` plus any of TODO_EDIT_FIELDS, for an
+ * item already in the list.
  * @param {any} r
  * @returns {string | null}
  */
 function validateUpdate(r) {
   if (!nonEmpty(r.id)) return 'missing id';
-  if (typeof r.done !== 'boolean') return 'done must be true or false';
   if (r.thread_id !== undefined && typeof r.thread_id !== 'string') return 'thread_id must be a string';
+  if (r.kind === 'followup_update') return typeof r.done === 'boolean' ? null : 'done must be true or false';
+  if (!TODO_EDIT_FIELDS.some((k) => r[k] !== undefined)) return `nothing to update (${TODO_EDIT_FIELDS.join(', ')})`;
+  if (r.done !== undefined && typeof r.done !== 'boolean') return 'done must be true or false';
+  if (r.title !== undefined && !nonEmpty(r.title)) return 'title must be a non-empty string';
+  for (const key of ['description', 'why']) {
+    if (r[key] !== undefined && r[key] !== null && typeof r[key] !== 'string') return `${key} must be a string or null`;
+  }
+  if (r.priority !== undefined && !TODO_PRIORITIES.includes(r.priority)) return `invalid priority ${JSON.stringify(r.priority)}`;
+  if (r.due !== undefined && r.due !== null && r.due !== '' && !validDate(r.due)) return `invalid due ${JSON.stringify(r.due)} (YYYY-MM-DD, "" or null)`;
+  if (r.quick !== undefined && typeof r.quick !== 'boolean') return 'quick must be a boolean';
+  if (r.links !== undefined && r.add_links !== undefined) return 'links and add_links can\'t both be set';
+  for (const key of ['links', 'add_links']) {
+    if (r[key] !== undefined && (!Array.isArray(r[key]) || !r[key].every(validLink))) return `${key} must be ${LINKS_SHAPE}`;
+  }
   return null;
 }
 
@@ -87,7 +105,7 @@ function validateDetails(r) {
     if (r[key] !== undefined && typeof r[key] !== 'string') return `${key} must be a string`;
   }
   if (r.links !== undefined && (!Array.isArray(r.links) || !r.links.every(validLink))) {
-    return 'links must be an array of { label, url } or { threadId, messageId? }';
+    return `links must be ${LINKS_SHAPE}`;
   }
   return null;
 }
@@ -246,6 +264,66 @@ function applyDoneUpdates(list, updates, now) {
   return { list: { ...list, items }, changed: [...changed.values()], unchanged, unknown };
 }
 
+/** A URL link is the same link by its url; a thread link by its thread and message. @param {any} l */
+const linkKey = (l) => ('url' in l ? `url ${l.url}` : `thread ${l.threadId} ${l.messageId ?? ''}`);
+
+/**
+ * A to-do with a validated `todo_update`'s fields applied; anything the update leaves out is kept as is. Returns
+ * the same object when nothing changes, else a copy with `updated_at` now.
+ * @param {any} todo
+ * @param {any} u
+ * @param {Date} now
+ */
+function editTodo(todo, u, now) {
+  const next = { ...todo };
+  const set = (/** @type {string} */ key, /** @type {unknown} */ value) => {
+    if (value === undefined) delete next[key];
+    else next[key] = value;
+  };
+  if (u.done !== undefined && !!todo.done_at !== u.done) next.done_at = u.done ? now.toISOString() : null;
+  if (u.title !== undefined) next.title = u.title.trim();
+  for (const key of ['description', 'why']) if (u[key] !== undefined) set(key, nonEmpty(u[key]) ? u[key].trim() : undefined);
+  if (u.priority !== undefined) next.priority = u.priority;
+  if (u.due !== undefined) set('due', u.due || undefined);
+  // Like Noah's toggle: an explicit false rather than a dropped key; absent already means not quick.
+  if (u.quick !== undefined && !!todo.quick !== u.quick) next.quick = u.quick;
+  if (u.links !== undefined) set('links', u.links.length ? u.links : undefined);
+  if (u.add_links !== undefined) {
+    const have = new Set((todo.links ?? []).map(linkKey));
+    const added = u.add_links.filter((/** @type {any} */ l) => !have.has(linkKey(l)) && have.add(linkKey(l)));
+    if (added.length) next.links = [...(todo.links ?? []), ...added];
+  }
+  return JSON.stringify(next) === JSON.stringify(todo) ? todo : { ...next, updated_at: now.toISOString() };
+}
+
+/**
+ * Applies `todo_update` files in order. An id not in the list (never there, or deleted) is `unknown`, and nothing is
+ * created for it; one that changes nothing (a resend) is `unchanged`.
+ * @param {{ items: any[], received: { id: string, at: string }[] }} list
+ * @param {any[]} updates validated `todo_update` files
+ * @param {Date} now
+ */
+function applyTodoUpdates(list, updates, now) {
+  const items = [...list.items];
+  /** @type {Map<string, any>} */
+  const changed = new Map();
+  /** @type {string[]} */
+  const unchanged = [];
+  /** @type {string[]} */
+  const unknown = [];
+  for (const u of updates) {
+    const index = items.findIndex((t) => t.id === u.id);
+    if (index === -1) {
+      unknown.push(u.id);
+      continue;
+    }
+    const next = editTodo(items[index], u, now);
+    if (next === items[index]) unchanged.push(u.id);
+    else changed.set(u.id, (items[index] = next));
+  }
+  return { list: { ...list, items }, changed: [...changed.values()], unchanged, unknown };
+}
+
 /**
  * The title an inbox reply gives its existing thread, or null to leave it. `rename: true` means Noah asked CoS to
  * rename it, so it wins over any name; otherwise `title` only replaces a default name he hasn't set himself.
@@ -314,4 +392,4 @@ function purgeDropped(list, now) {
   return { list: { ...list, items: list.items.filter((t) => !old(t)) }, purged: list.items.filter(old).map((t) => t.id) };
 }
 
-module.exports = { applyDoneUpdates, DROPPED_KEEP_MS, mergeFileStatuses, purgeDropped, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply };
+module.exports = { applyDoneUpdates, applyTodoUpdates, DROPPED_KEEP_MS, TODO_EDIT_FIELDS, mergeFileStatuses, purgeDropped, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply };

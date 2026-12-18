@@ -94,7 +94,7 @@ const cases = [
   ['reorder a person (newest first): dragging the oldest to the top', [alexMove.length, alexAfter], [1, ['n1', 'n3', 'n2']]],
   ['reorder a person: a newer follow-up still goes on top', alexNew, ['n4', 'n1', 'n3', 'n2']],
   ['update: valid todo_update / followup_update', [validateReply(upd('x', true)), validateReply({ kind: 'followup_update', id: 'x', done: false, thread_id: 'followup-chat' })], [null, null]],
-  ['update: rejects a missing id or a non-boolean done', [validateReply(upd(' ', true)), validateReply(upd('x', 'yes')), validateReply({ kind: 'todo_update', id: 'x' })], ['missing id', 'done must be true or false', 'done must be true or false']],
+  ['update: rejects a missing id or a non-boolean done', [validateReply(upd(' ', true)), validateReply(upd('x', 'yes')), validateReply({ kind: 'followup_update', id: 'x' })], ['missing id', 'done must be true or false', 'done must be true or false']],
   ['update: done checks off a hand-added and a bot to-do like the checkbox (done_at and updated_at now)', [applied.changed.map((t) => t.id), applied.list.items[0].done_at, applied.list.items[0].updated_at, applied.list.items[1].done_at, applied.list.items[1].quick], [[handAdded.id, botTodo.id, doneTodo.id], later.toISOString(), later.toISOString(), later.toISOString(), true]],
   ['update: done false reopens', [applied.list.items[2].done_at, applied.list.items[2].updated_at], [null, later.toISOString()]],
   ['update: applying it again changes nothing (keeps the first done_at)', [twice.changed, twice.unchanged, twice.list.items[0].done_at, twice.list.items[0].updated_at], [[], [handAdded.id, doneTodo.id], later.toISOString(), later.toISOString()]],
