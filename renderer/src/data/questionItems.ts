@@ -7,12 +7,13 @@ import type { Message } from './types';
 export interface QuestionItem {
   /**
    * Stable per message: `i<n>`, position among all top-level list items; `s<n>`, among numbered sections (`**N. …**`
-   * or a `N. …` heading); `p<n>` for a trailing question paragraph.
+   * or a `N. …` heading); `p<n>` for a standalone question paragraph (those after the last list or section question
+   * first, then earlier ones, each in document order).
    */
   key: string;
   /**
    * Number shown for the item when the message renders (list start + position); position for bullets; a section's
-   * own number. A trailing paragraph continues after the highest of these.
+   * own number. Standalone paragraphs count on from the highest of these, in document order (1, 2, … alone).
    */
   label: string;
   /** The item's question sentences, in full; sent back with the answer. */
@@ -137,11 +138,10 @@ function shorten(text: string): string {
 /**
  * Top-level list items (ordered or bulleted) that ask something (see itemQuestion), nested bullets included;
  * one per item. A bullet list right after a numbered list belongs to that list's last item, as when the
- * bot writes sub-bullets without indenting them. "?" in code and link URLs doesn't count. Once there's at least
- * one, top-level paragraphs after the last list with a question that ask something too ("Want me to save it?")
- * follow them; without a list question, a message gets none. A numbered section (`**N. Title**` opening a
- * paragraph, or a `N. Title` heading) is one item with the paragraphs and bullet lists after it, in place of
- * those bullets' own items.
+ * bot writes sub-bullets without indenting them. "?" in code and link URLs doesn't count. Every other top-level
+ * paragraph that asks something ("Want me to save it?") is an item too, in place, with or without a list. A
+ * numbered section (`**N. Title**` opening a paragraph, or a `N. Title` heading) is one item with the paragraphs
+ * and bullet lists after it, in place of those bullets' own items.
  */
 export function questionItems(text: string): QuestionItem[] {
   let cached = parsed.get(text);
@@ -234,20 +234,24 @@ function parseQuestionItems(text: string): QuestionItem[] {
       hasBody && shown && shown.length <= TITLE_MAX && generic && !found.question.toLowerCase().includes(shown.toLowerCase()) ? `${shown} — ${found.question}` : found.question;
     return [{ key, label, question, heading: shorten(question), options: found.options, start, end }];
   });
-  const asked = [...askedItems, ...askedSections].sort((a, b) => a.start - b.start);
-  if (asked.length === 0) return [];
-
-  let label = Math.max(...[...items, ...sections].map((item) => Number(item.label)));
-  const lastEnd = Math.max(...asked.map((item) => item.end));
-  const trailing = nodes.slice(lastEnd + 1).flatMap((node, offset) => {
-    if (node.type !== 'paragraph' || owned.has(lastEnd + 1 + offset)) return [];
+  const listed = [...askedItems, ...askedSections];
+  const lastEnd = listed.length ? Math.max(...listed.map((item) => item.end)) : -1;
+  const paragraphs = nodes.flatMap((node, i) => {
+    if (node.type !== 'paragraph' || owned.has(i)) return [];
     const { question, options } = itemQuestion(blocks(node));
-    return question ? [{ question, options }] : [];
+    return question ? [{ question, options, start: i, trailing: i > lastEnd }] : [];
   });
-  return [
-    ...asked.map(({ start: _start, end: _end, ...item }) => item),
-    ...trailing.map(({ question, options }, i) => ({ key: `p${i + 1}`, label: String(++label), question, heading: shorten(question), options })),
-  ];
+  // Paragraphs after the last list or section question keep the keys they had before earlier ones counted too.
+  const keyed = [...paragraphs.filter((p) => p.trailing), ...paragraphs.filter((p) => !p.trailing)].map((p, i) => ({ ...p, key: `p${i + 1}` }));
+  const asked: Found[] = [
+    ...listed,
+    ...keyed.map(({ key, question, options, start }) => ({ key, label: '', question, heading: shorten(question), options, start, end: start })),
+  ].sort((a, b) => a.start - b.start);
+
+  // List items and sections keep their own numbers; paragraphs count on from the highest one, in document order, or
+  // from 1 when no list item or section asks anything.
+  let label = listed.length ? Math.max(...[...items, ...sections].map((item) => Number(item.label))) : 0;
+  return asked.map(({ start: _start, end: _end, ...item }) => (item.label ? item : { ...item, label: String(++label) }));
 }
 
 /** Question items the message still has open; only bot messages that aren't decision cards get boxes. */

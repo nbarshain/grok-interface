@@ -109,7 +109,8 @@ const cases = [
   ['one box answered, others stay open', questionCardShown(chat(card, { answers: { i4: 'Yes' } }), false), true],
   ['all boxes answered hides the card', questionCardShown(chat(card, { answers: { i4: 'Yes', i6: 'B' } }), false), false],
   ['all answered hides it even when flagged', questionCardShown(chat(card, { notAddressed: true, answers: { i4: 'Yes', i6: 'B' } }), true), false],
-  ['no card without list questions', questionCardShown(chat('Ship it?'), false), false],
+  ['a standalone ? paragraph gets a card', questionCardShown(chat('Ship it?'), false), true],
+  ['no card for statements only', questionCardShown(chat('Fake: shipped it.\n\n- Fake note'), false), false],
   // question cards and automatic not addressed
   ['card with open boxes is auto not addressed', isNotAddressed(chat(card), false), true],
   ['one box answered: still not addressed', isNotAddressed(chat(card, { answers: { i4: 'Yes' } }), false), true],
