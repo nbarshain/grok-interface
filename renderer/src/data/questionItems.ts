@@ -5,11 +5,14 @@ import { unified } from 'unified';
 import type { Message } from './types';
 
 export interface QuestionItem {
-  /** Stable per message: `i<n>`, position among all top-level list items; `p<n>` for a trailing question paragraph. */
+  /**
+   * Stable per message: `i<n>`, position among all top-level list items; `s<n>`, among numbered sections (`**N. …**`
+   * or a `N. …` heading); `p<n>` for a trailing question paragraph.
+   */
   key: string;
   /**
-   * Number shown for the item when the message renders (list start + position); position for bullets. A trailing
-   * paragraph continues after the highest list item's number.
+   * Number shown for the item when the message renders (list start + position); position for bullets; a section's
+   * own number. A trailing paragraph continues after the highest of these.
    */
   label: string;
   /** The item's question sentences, in full; sent back with the answer. */
@@ -43,14 +46,25 @@ const parser = unified().use(remarkParse).use(remarkGfm);
 
 /** Stands in for "?" inside inline code so it never counts as a question; the last step turns it back. */
 const CODE_MARK = '\uE000';
+/** Around inline code, so question cues inside it don't count; dropped by restoreCode. */
+const CODE_START = '\uE001';
+const CODE_END = '\uE002';
 const HEADING_MAX = 160;
 
 const QUESTION_END = /\?["')\]]*$/;
-const SENTENCE_BREAK = /(?<=[.!?;]["')\]]*)\s+/;
+const SENTENCE_BREAK = /(?<=[.!?;]["')\]\uE002]*)\s+/;
+
+/** Clear indirect questions and decision prompts, for items with no "?" and no lettered options. */
+const QUESTION_CUES = [
+  /\b(?:the\s+)?(?:open\s+)?question\s+is\s+(?:whether|if|what|which|how|when|where|who)\b/i,
+  /\b(?:open\s+question|needs?\s+(?:your\s+)?(?:call|decision|input|sign-off)|waiting\s+on\s+(?:your\s+)?(?:call|decision|input))\s*:/i,
+  /\b(?:let\s+me\s+know|tell\s+me)\s+(?:whether|if|which|what|how)\b/i,
+  /\bplease\s+(?:confirm|decide|pick|choose)\s+(?:whether|if|which|what)\b/i,
+];
 
 function plainText(node: Nodes): string {
   if (node.type === 'text') return node.value;
-  if (node.type === 'inlineCode') return node.value.replace(/\?/g, CODE_MARK);
+  if (node.type === 'inlineCode') return CODE_START + node.value.replace(/\?/g, CODE_MARK) + CODE_END;
   if (node.type === 'break') return ' ';
   if (node.type === 'image' || node.type === 'html') return '';
   return 'children' in node ? (node.children as Nodes[]).map(plainText).join('') : '';
@@ -63,18 +77,24 @@ function blocks(node: Nodes): string[] {
   return (node.children as Nodes[]).flatMap(blocks);
 }
 
+const sentences = (texts: string[]) => texts.flatMap((t) => t.replace(/\s+/g, ' ').trim().split(SENTENCE_BREAK));
+
 function questionSentences(texts: string[]): string {
-  return texts
-    .flatMap((t) => t.replace(/\s+/g, ' ').trim().split(SENTENCE_BREAK))
-    .filter((s) => QUESTION_END.test(s))
-    .join(' ')
-    .replace(/\uE000/g, '?');
+  return restoreCode(sentences(texts).filter((s) => QUESTION_END.test(s)).join(' '));
+}
+
+/** Sentences with a clear indirect-question cue outside inline code ("So the question is whether …"). */
+function cuedSentences(texts: string[]): string {
+  const withoutCode = (s: string) => s.replace(/\uE001[^\uE002]*\uE002/g, ' ');
+  return restoreCode(sentences(texts).filter((s) => QUESTION_CUES.some((cue) => cue.test(withoutCode(s)))).join(' '));
 }
 
 /** "A) Email", "b. SMS", "(c) Both": one lettered choice per line. */
 const OPTION_LINE = /^\s*(?:\(([A-Za-z])\)|([A-Za-z])[).])\s+(\S.*)$/;
 
-const restoreCode = (s: string) => s.replace(/\uE000/g, '?');
+function restoreCode(s: string): string {
+  return s.replace(/\uE000/g, '?').replace(/[\uE001\uE002]/g, '');
+}
 
 function choiceOption(line: string): ChoiceOption {
   const [, wrapped, bare, text] = line.match(OPTION_LINE)!;
@@ -85,7 +105,8 @@ function choiceOption(line: string): ChoiceOption {
  * The item's question, or "" when it isn't one:
  * - a "?" anywhere (options included); the heading is its question sentences, options left out;
  * - or two or more lettered option lines, or a first line ending in ":" with at least one;
- *   the heading is then the first line without its colon.
+ *   the heading is then the first line without its colon;
+ * - or, with neither, a sentence with a clear indirect-question cue (QUESTION_CUES), which is then the question.
  */
 function itemQuestion(texts: string[]): { question: string; options: ChoiceOption[] } {
   const lines = texts.flatMap((t) => t.split('\n'));
@@ -94,6 +115,10 @@ function itemQuestion(texts: string[]): { question: string; options: ChoiceOptio
   const prose = texts.map((t) => t.split('\n').filter((l) => !OPTION_LINE.test(l)).join('\n'));
   const question = questionSentences(prose);
   if (question) return { question, options };
+  if (optionLines.length === 0) {
+    const cued = cuedSentences(prose);
+    if (cued) return { question: cued, options: [] };
+  }
   const firstLine = restoreCode((lines[0] ?? '').replace(/\s+/g, ' ').trim());
   const hasQuestionMark = optionLines.some((l) => l.includes('?'));
   if (hasQuestionMark || optionLines.length >= 2 || (firstLine.endsWith(':') && optionLines.length >= 1)) {
@@ -114,7 +139,9 @@ function shorten(text: string): string {
  * one per item. A bullet list right after a numbered list belongs to that list's last item, as when the
  * bot writes sub-bullets without indenting them. "?" in code and link URLs doesn't count. Once there's at least
  * one, top-level paragraphs after the last list with a question that ask something too ("Want me to save it?")
- * follow them; without a list question, a message gets none.
+ * follow them; without a list question, a message gets none. A numbered section (`**N. Title**` opening a
+ * paragraph, or a `N. Title` heading) is one item with the paragraphs and bullet lists after it, in place of
+ * those bullets' own items.
  */
 export function questionItems(text: string): QuestionItem[] {
   let cached = parsed.get(text);
@@ -130,13 +157,53 @@ export function questionItems(text: string): QuestionItem[] {
 const CACHE_LIMIT = 2000;
 const parsed = new Map<string, QuestionItem[]>();
 
+const SECTION_NUMBER = /^(\d+)\.\s+/;
+const TITLE_MAX = 80;
+/** A section's question this short, or starting like this, gets the section's title in front for context. */
+const GENERIC_MAX = 50;
+const GENERIC_START = /^(?:which|what should|how should|want me to|should we|do you want)\b/i;
+
+/** `**N. Title**` opening a paragraph (`rest`: the paragraph after it), or a heading `N. Title`. */
+function sectionStart(node: RootContent): { label: string; title: string; rest: string } | null {
+  const first = node.type === 'heading' ? node : node.type === 'paragraph' && node.children[0]?.type === 'strong' ? node.children[0] : null;
+  if (!first) return null;
+  const text = plainText(first).trim();
+  const m = SECTION_NUMBER.exec(text);
+  if (!m) return null;
+  const rest = node.type === 'paragraph' ? plainText({ type: 'paragraph', children: node.children.slice(1) }).trim() : '';
+  return { label: m[1], title: text.slice(m[0].length), rest };
+}
+
+type Found = QuestionItem & { start: number; end: number };
+
 function parseQuestionItems(text: string): QuestionItem[] {
-  /** `end`: index of the item's last top-level node (an attached bullet list counts). */
-  const items: { key: string; label: string; parts: Nodes[]; end: number }[] = [];
+  /** `start`/`end`: index of the item's first and last top-level node (an attached bullet list counts). */
+  const items: { key: string; label: string; parts: Nodes[]; start: number; end: number }[] = [];
+  const sections: { key: string; label: string; title: string; texts: string[]; hasBody: boolean; start: number; end: number }[] = [];
   let attachTo: (typeof items)[number] | null = null;
+  let section: (typeof sections)[number] | null = null;
+  const owned = new Set<number>();
   const nodes = parser.parse(text).children as RootContent[];
 
   for (const [i, node] of nodes.entries()) {
+    const start = sectionStart(node);
+    if (start) {
+      const { label, title, rest } = start;
+      section = { key: `s${sections.length + 1}`, label, title, texts: rest ? [title, rest] : [title], hasBody: !!rest, start: i, end: i };
+      sections.push(section);
+      owned.add(i);
+      attachTo = null;
+      continue;
+    }
+    // A section owns the paragraphs and bullet lists after it, up to the next section, ordered list or heading.
+    if (section && (node.type === 'paragraph' || (node.type === 'list' && !node.ordered))) {
+      section.texts.push(...blocks(node));
+      section.hasBody = true;
+      section.end = i;
+      owned.add(i);
+      continue;
+    }
+    if (node.type === 'heading' || (node.type === 'list' && node.ordered)) section = null;
     if (node.type !== 'list') {
       attachTo = null;
       continue;
@@ -149,25 +216,36 @@ function parseQuestionItems(text: string): QuestionItem[] {
     const list: List = node;
     list.children.forEach((item: ListItem, index) => {
       const number = list.ordered ? (list.start ?? 1) + index : index + 1;
-      items.push({ key: `i${items.length + 1}`, label: String(number), parts: [item], end: i });
+      items.push({ key: `i${items.length + 1}`, label: String(number), parts: [item], start: i, end: i });
     });
     attachTo = list.ordered ? items[items.length - 1] : null;
   }
 
-  const asked = items.flatMap(({ key, label, parts, end }) => {
+  const askedItems = items.flatMap(({ key, label, parts, start, end }): Found[] => {
     const { question, options } = itemQuestion(parts.flatMap(blocks));
-    return question ? [{ key, label, question, heading: shorten(question), options, end }] : [];
+    return question ? [{ key, label, question, heading: shorten(question), options, start, end }] : [];
   });
+  const askedSections = sections.flatMap(({ key, label, title, texts, hasBody, start, end }): Found[] => {
+    const found = itemQuestion(texts);
+    if (!found.question) return [];
+    const shown = restoreCode(title).replace(/\s+/g, ' ').trim().replace(/[\s.:;,]+$/, '');
+    const generic = found.question.length < GENERIC_MAX || GENERIC_START.test(found.question);
+    const question =
+      hasBody && shown && shown.length <= TITLE_MAX && generic && !found.question.toLowerCase().includes(shown.toLowerCase()) ? `${shown} — ${found.question}` : found.question;
+    return [{ key, label, question, heading: shorten(question), options: found.options, start, end }];
+  });
+  const asked = [...askedItems, ...askedSections].sort((a, b) => a.start - b.start);
   if (asked.length === 0) return [];
 
-  let label = Math.max(...items.map((item) => Number(item.label)));
-  const trailing = nodes.slice(asked[asked.length - 1].end + 1).flatMap((node) => {
-    if (node.type !== 'paragraph') return [];
+  let label = Math.max(...[...items, ...sections].map((item) => Number(item.label)));
+  const lastEnd = Math.max(...asked.map((item) => item.end));
+  const trailing = nodes.slice(lastEnd + 1).flatMap((node, offset) => {
+    if (node.type !== 'paragraph' || owned.has(lastEnd + 1 + offset)) return [];
     const { question, options } = itemQuestion(blocks(node));
     return question ? [{ question, options }] : [];
   });
   return [
-    ...asked.map(({ end: _end, ...item }) => item),
+    ...asked.map(({ start: _start, end: _end, ...item }) => item),
     ...trailing.map(({ question, options }, i) => ({ key: `p${i + 1}`, label: String(++label), question, heading: shorten(question), options })),
   ];
 }

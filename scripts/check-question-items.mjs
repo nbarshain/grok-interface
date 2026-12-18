@@ -195,6 +195,58 @@ cases.push(
   ['trailing: answering p1 too addresses the message', [openQuestions(withAnswers(trailingMsg, { i1: 'Fake copy' })).map((q) => q.key), openQuestions(withAnswers(trailingMsg, { i1: 'Fake copy', p1: 'Yes' }))], [['p1'], []]],
 );
 
+const sectioned = [
+  'Fake: notes on the sample rollout.',
+  '',
+  '**1. "Sample label"**',
+  'We could keep the sample label or rename it. So the question is whether to keep the sample label as is.',
+  '',
+  '**2. Fake owner**',
+  '- Who should own the fake rollout?',
+  '',
+  '**3. Fake timing**',
+  'If the fake vendor ships early, we move the date up.',
+  '',
+  '**4. The sample lock gap**',
+  '- Option one keeps the fake lock.',
+  '- Option two drops it.',
+  '',
+  'Which do you want?',
+  '',
+  '**7. Okay, the drafts stay unfiled.**',
+].join('\n');
+const headed = '### 1. Fake rollout date\nLet me know whether Friday works for the fake launch.\n\n### 2. Fake summary\nAll good, nothing to decide.\n\n### 3. Fake banner\n- Short copy\n- Long copy\n\nThoughts?';
+cases.push(
+  ['sections: bold-numbered, keys s<n>, own numbers; If-prose and confirmations skipped', keyed(sectioned), [
+    ['s1', '1', 'So the question is whether to keep the sample label as is.'],
+    ['s2', '2', 'Fake owner — Who should own the fake rollout?'],
+    ['s4', '4', 'The sample lock gap — Which do you want?'],
+  ]],
+  ['sections: their bullets and paragraphs are theirs, not list items or trailing paragraphs', questionItems(sectioned).map((q) => q.key[0]), ['s', 's', 's']],
+  ['sections: markdown "### N." headings; a long cue sentence keeps no prefix', keyed(headed), [['s1', '1', 'Let me know whether Friday works for the fake launch.'], ['s3', '3', 'Fake banner — Thoughts?']]],
+  ['sections: a title that asks is the question, with no prefix', keyed('**5. Who signs off on the fake budget?**\nFake context about the budget.'), [['s1', '5', 'Who signs off on the fake budget?']]],
+  ['sections: a long title gets no prefix; one already in the question none either', keyed(`**1. ${'Fake very long section title '.repeat(4).trim()}**\nWhich do you want?\n\n**2. Fake scope**\nWhat is the fake scope?`), [['s1', '1', 'Which do you want?'], ['s2', '2', 'What is the fake scope?']]],
+  ['sections: a standalone bold number with no body uses only its own line', keyed('**1. Fake summary only**\n\n**2. Ship the fake build Friday?**'), [['s2', '2', 'Ship the fake build Friday?']]],
+  ['sections: an ordered list ends a section; its items keep i<n>', keyed('**1. Fake title**\nSome fake notes.\n\n1. Which day works?'), [['i1', '1', 'Which day works?']]],
+  ['sections: mixed with a list before them, in document order', keyed('- Who reviews it?\n\n**2. Fake scope**\nWhat should ship first?'), [['i1', '1', 'Who reviews it?'], ['s1', '2', 'Fake scope — What should ship first?']]],
+  ['sections: a heading ends one; a question paragraph after it is trailing', keyed('**3. Fake pick**\n- Which one?\n\n## Fake notes\n\nWant me to file it?'), [['s1', '3', 'Fake pick — Which one?'], ['p1', '4', 'Want me to file it?']]],
+  ['sections: bold not starting "N. " is no section', keyed('**Fake note:** all set.\n\n- Who owns it?'), [['i1', '1', 'Who owns it?']]],
+  ['cues: let me know / please confirm / needs your call / open question / waiting on', qs('- Let me know whether the fake demo can move.\n- Please confirm which fake region we use.\n- Needs your call: keep the fake flag on or off.\n- Open question: fake vendor or in-house.\n- Still waiting on your decision: the fake name.\n- Tell me how you want the fake report split.'), [
+    ['1', 'Let me know whether the fake demo can move.'],
+    ['2', 'Please confirm which fake region we use.'],
+    ['3', 'Needs your call: keep the fake flag on or off.'],
+    ['4', 'Open question: fake vendor or in-house.'],
+    ['5', 'Still waiting on your decision: the fake name.'],
+    ['6', 'Tell me how you want the fake report split.'],
+  ]],
+  ['cues: only the cue sentence; "the question is how" works mid-paragraph', qs('1. Fake context here. The open question is how we split the fake budget. More notes.'), [['1', 'The open question is how we split the fake budget.']]],
+  ['cues: negatives (If-prose, status, "question" without a cue, cue inside code)', qs('- If it rains, we move the fake picnic indoors.\n- Done.\n- We asked the question last week.\n- Okay, the drafts stay unfiled.\n- The string `let me know whether` is fake copy.\n- Let me know when it lands.\n- Please confirm the fake order.'), []],
+  ['cues: a ? still wins over a cue in the same item', qs('- Let me know whether it works. Or should we wait?'), [['1', 'Or should we wait?']]],
+  ['cues: inline code in a cue sentence is restored', qs('- Please confirm whether `fake_flag?` stays on.'), [['1', 'Please confirm whether fake_flag? stays on.']]],
+  ['cues: a trailing cue paragraph counts after a list question', keyed('- Who reviews it?\n\nLet me know if you want the fake draft too.'), [['i1', '1', 'Who reviews it?'], ['p1', '2', 'Let me know if you want the fake draft too.']]],
+  ['cues: a cue alone with no list or section still gets no card', qs('Fake: all done. Let me know whether that works.'), []],
+);
+
 let failures = 0;
 for (const [name, actual, expected] of cases) {
   const ok = same(actual, expected);
