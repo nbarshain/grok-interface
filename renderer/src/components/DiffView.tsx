@@ -27,6 +27,12 @@ const OPTIONS: monaco.editor.IDiffEditorConstructionOptions = {
   contextmenu: false,
 };
 
+/** Only the changed lines and a little context; the rest folds into "N hidden lines" bars. */
+const CHANGES_ONLY: monaco.editor.IDiffEditorConstructionOptions = {
+  ...OPTIONS,
+  hideUnchangedRegions: { enabled: true, contextLineCount: 2, minimumLineCount: 3, revealLineCount: 10 },
+};
+
 interface DiffViewProps {
   /** The backup (left, read-only). */
   original: string;
@@ -34,24 +40,37 @@ interface DiffViewProps {
   modified: string;
   theme: DrawerTheme;
   onChange: (text: string) => void;
+  /** Headers over the two sides. */
+  labels?: { original: string; modified: string; title?: string };
+  changesOnly?: boolean;
 }
 
-export default function DiffView({ original, modified, theme, onChange }: DiffViewProps) {
+export default function DiffView({ original, modified, theme, onChange, labels, changesOnly }: DiffViewProps) {
   // Defined before the editor mounts; redefining a theme doesn't repaint, so it's set again on each change.
   useMemo(() => monaco.editor.defineTheme(THEME, monacoDrawerTheme(theme)), [theme]);
   useEffect(() => monaco.editor.setTheme(THEME), [theme]);
-  return (
+  const editor = (
     <DiffEditor
       className="markdown-diff"
       original={original}
       modified={modified}
       language="markdown"
       theme={THEME}
-      options={OPTIONS}
+      options={changesOnly ? CHANGES_ONLY : OPTIONS}
       onMount={(editor) => {
         const right = editor.getModifiedEditor();
         right.onDidChangeModelContent(() => onChange(right.getValue()));
       }}
     />
+  );
+  if (!labels) return editor;
+  return (
+    <div className="markdown-diff-labeled">
+      <div className="markdown-diff-labels">
+        <span title={labels.title}>{labels.original}</span>
+        <span>{labels.modified}</span>
+      </div>
+      {editor}
+    </div>
   );
 }

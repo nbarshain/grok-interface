@@ -29,8 +29,9 @@ import { draftDiscardText, draftEditBlock, draftSendText, parseDrafts, unsharedD
 import { OPEN_RESULT } from './data/diffFiles';
 import { fileWaits } from './data/fileWaits';
 import { fileExistence } from './useFileExists';
+import { fileApprovals } from './useFileApprovals';
 import { useStableCallback } from './useStableCallback';
-import { withFileStatus, withInboxFileStatuses } from './data/threadFiles';
+import { ticketStatus, withFileStatus, withInboxFileStatuses } from './data/threadFiles';
 import './App.css';
 
 const noop = () => {};
@@ -73,7 +74,7 @@ export function App() {
   const [loaded, setLoaded] = useState(() => !window.grok?.loadState);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** diffRequest counts diff-chip clicks for the file already open, which switch it to the diff in place. */
-  const [drawer, setDrawer] = useState<{ doc: MarkdownDoc; id: number; diffRequest?: number } | null>(null);
+  const [drawer, setDrawer] = useState<{ doc: MarkdownDoc; id: number; diffRequest?: number; approvalDiffRequest?: number } | null>(null);
   const drawerIdRef = useRef(0);
   // The composer owns its text; App keeps drafts in a ref and only re-renders when a thread gains or loses one.
   const draftsRef = useRef<Drafts>(loadDrafts());
@@ -136,6 +137,8 @@ export function App() {
         return prev.selectedThreadId && document.hasFocus() ? readReplies(next, prev.selectedThreadId) : next;
       });
       void openFetchedFiles(update.messages);
+      // A reply may come with Chief of Staff's edits to an approved file.
+      void fileApprovals.refresh();
     });
   }, []);
 
@@ -535,6 +538,7 @@ export function App() {
     saveLastFile(doc);
     setDrawer((prev) => {
       if (!prev || prev.doc.fileName !== doc.fileName) return { doc, id: ++drawerIdRef.current };
+      if (doc.startInApprovalDiff) return { ...prev, approvalDiffRequest: (prev.approvalDiffRequest ?? 0) + 1 };
       return doc.startInDiff ? { ...prev, diffRequest: (prev.diffRequest ?? 0) + 1 } : prev;
     });
   });
@@ -747,6 +751,9 @@ export function App() {
         key={drawer.id}
         doc={drawer.doc}
         diffRequest={drawer.diffRequest ?? 0}
+        approvalDiffRequest={drawer.approvalDiffRequest ?? 0}
+        fileStatus={ticketStatus(state.threads.find((t) => t.id === drawer.doc.threadId)?.fileStatuses, drawer.doc.fileName)}
+        onSetFileStatus={(status) => handleSetFileStatus(drawer.doc.threadId, drawer.doc.fileName, status)}
         onClose={() => handleDrawerClose(drawer.id)}
         onDiffFallback={handleDiffFallback}
       />

@@ -11,6 +11,7 @@ const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = requ
 const { applyDoneUpdates, applyTodoUpdates, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, TODO_EDIT_FIELDS, UPDATE_KINDS, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
+const { createApprovals } = require('./approvals');
 const { cleanAttachments, extOf, IMAGE_MIME, IMAGE_SCHEME, imagePathFromUrl, isInside, MAX_IMAGE_BYTES, sniffImage } = require('./attachments');
 
 // Images reach the renderer only through this scheme, which serves files inside the attachments and inbox folders.
@@ -662,6 +663,65 @@ function saveMarkdown(fileName, text) {
   return { ok: true };
 }
 
+/** userData depends on the app name, which start() sets; the store keeps no state between calls. */
+const approvals = () => createApprovals(app.getPath('userData'));
+const APPROVAL_CHECK_MAX = 500;
+
+/** Markdown drawer files only (HTML plans are read-only and never approved). @param {unknown} fileName */
+function approvalFile(fileName) {
+  const target = diffTarget(fileName, os.homedir());
+  return target && !target.proposed.endsWith('.html') ? target.proposed : null;
+}
+
+/** @param {string} what @param {() => unknown} run */
+function approvalCall(what, run) {
+  try {
+    return run();
+  } catch (err) {
+    console.log(`[Electron] approvals: ${what} failed: ${err instanceof Error ? err.message : err}`);
+    return { error: 'failed' };
+  }
+}
+
+/** @param {unknown} fileName */
+function approveFile(fileName) {
+  const file = approvalFile(fileName);
+  if (typeof fileName !== 'string' || !file) return { error: 'invalid' };
+  return approvalCall('approve', () => {
+    const result = approvals().approve(fileName, file);
+    console.log(result ? `[Electron] approvals: approved ${fileName}` : `[Electron] approvals: can't approve missing ${file}`);
+    return result ?? { error: 'missing' };
+  });
+}
+
+/** @param {unknown} fileName */
+function unapproveFile(fileName) {
+  if (typeof fileName !== 'string' || !approvalFile(fileName)) return { error: 'invalid' };
+  return approvalCall('unapprove', () => {
+    console.log(`[Electron] approvals: unapproved ${fileName}`);
+    return approvals().unapprove(fileName);
+  });
+}
+
+/** Names that aren't drawer Markdown files are left out. @param {unknown} fileNames */
+function approvalStates(fileNames) {
+  if (!Array.isArray(fileNames)) return {};
+  /** @type {[string, string][]} */
+  const entries = [];
+  for (const fileName of fileNames.slice(0, APPROVAL_CHECK_MAX)) {
+    const file = approvalFile(fileName);
+    if (file) entries.push([fileName, file]);
+  }
+  return approvalCall('check', () => approvals().check(entries));
+}
+
+/** @param {unknown} fileName */
+function approvalDiff(fileName) {
+  const file = approvalFile(fileName);
+  if (typeof fileName !== 'string' || !file) return null;
+  return approvalCall('diff', () => approvals().diffSince(fileName, file));
+}
+
 const WINDOW_SAVE_DELAY_MS = 500;
 
 /** Saves the window's normal (unmaximized) bounds plus whether it's maximized or full screen. */
@@ -862,6 +922,11 @@ function start() {
   ipcMain.handle('files-exist', (_event, fileNames) => filesExist(fileNames, os.homedir()));
 
   ipcMain.handle('save-markdown', (_event, fileName, text) => saveMarkdown(fileName, text));
+
+  ipcMain.handle('approve-file', (_event, fileName) => approveFile(fileName));
+  ipcMain.handle('unapprove-file', (_event, fileName) => unapproveFile(fileName));
+  ipcMain.handle('approval-states', (_event, fileNames) => approvalStates(fileNames));
+  ipcMain.handle('approval-diff', (_event, fileName) => approvalDiff(fileName));
 
   ipcMain.handle('save-attachment', (_event, name, bytes) => saveAttachment(name, bytes));
 

@@ -4,6 +4,8 @@ import type { MarkdownDoc } from '../data/markdownDrawer';
 import { threadFiles, ticketStatus, TICKET_STATUSES, type ThreadFiles } from '../data/threadFiles';
 import { fileExistence } from '../useFileExists';
 import { FileLink, openFileLink, type DiffFallback } from './MessageText';
+import { useFileApprovals } from '../useFileApprovals';
+import { approvedAtLabel } from '../data/fileApprovals';
 
 const MENU_WIDTH = 124;
 
@@ -31,15 +33,37 @@ interface ThreadFilesPanelProps {
 export function ThreadFilesPanel({ thread, files, onSetStatus, onDiffFallback, onOpenMarkdown }: ThreadFilesPanelProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ fileName: string; top: number; left: number } | null>(null);
-  const open = (fileName: string, startInDiff?: boolean) =>
-    void openFileLink(fileName, thread.id, !!startInDiff, { onOpenMarkdown, onDiffFallback, setNotice });
-  const link = (fileName: string) => (
-    <span className="thread-file-name">
-      <FileLink fileName={fileName} ifExists={false} onOpen={open}>
-        {fileName.replace(/^feature-plans\//, '')}
-      </FileLink>
-    </span>
-  );
+  const open = (fileName: string, startIn: 'diff' | 'approval-diff' | null) =>
+    void openFileLink(fileName, thread.id, startIn, { onOpenMarkdown, onDiffFallback, setNotice });
+  // Re-checked against the files on disk each time the list opens or its files change.
+  const approval = useFileApprovals(useMemo(() => [...files.plans, ...files.tickets], [files]));
+  const link = (fileName: string) => {
+    const a = approval(fileName);
+    return (
+      <>
+        <span className="thread-file-name">
+          <FileLink fileName={fileName} ifExists={false} onOpen={(f, startInDiff) => open(f, startInDiff ? 'diff' : null)}>
+            {fileName.replace(/^feature-plans\//, '')}
+          </FileLink>
+        </span>
+        {a?.state === 'approved' && (
+          <span className="approval-badge approved" title={`Approved ${approvedAtLabel(a.approvedAt)}; unchanged since`}>
+            ✓ Approved
+          </span>
+        )}
+        {a?.state === 'changed' && (
+          <button
+            type="button"
+            className="approval-badge changed"
+            title={`Changed since you approved it ${approvedAtLabel(a.approvedAt)}. Click for the diff since approved.`}
+            onClick={() => open(fileName, 'approval-diff')}
+          >
+            Changed
+          </button>
+        )}
+      </>
+    );
+  };
 
   return (
     <div className="thread-files" role="region" aria-label="Files in this thread">

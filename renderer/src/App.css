@@ -2866,6 +2866,78 @@ body {
   font-size: 12px;
 }
 
+/* Approval: an outline badge, so it reads apart from the filled status pills (Filed is green too). */
+.approval-badge,
+.approval-pill {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.approval-badge.approved,
+.approval-pill.approved {
+  border-color: rgba(62, 184, 85, 0.35);
+  color: #6fd383;
+}
+
+.approval-badge.changed,
+.approval-pill.changed {
+  border-color: rgba(245, 165, 36, 0.5);
+  background: rgba(245, 165, 36, 0.16);
+  color: #f7c76f;
+}
+
+button.approval-badge,
+button.approval-pill {
+  cursor: pointer;
+}
+
+button.approval-badge.changed:hover {
+  background: rgba(245, 165, 36, 0.28);
+}
+
+button.approval-pill.approved:hover {
+  background: rgba(62, 184, 85, 0.12);
+}
+
+.approval-control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.approve-button {
+  border-color: rgba(62, 184, 85, 0.45);
+  color: #6fd383;
+}
+
+.markdown-diff-labeled {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.markdown-diff-labels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 /* Markdown drawer: a Chats column (CHATS_PANELS 'file') that shrinks to make room for the conversation. */
 .markdown-drawer {
   position: relative;

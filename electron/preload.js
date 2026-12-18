@@ -74,6 +74,18 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} fileName @param {string} text main only writes files opened with readMarkdown */
   saveMarkdown: (fileName, text) => ipcRenderer.invoke('save-markdown', fileName, text),
 
+  /** @param {string} fileName same names as readMarkdown; snapshots the bytes on disk and resolves to { state, approvedAt } or { error } */
+  approveFile: (fileName) => ipcRenderer.invoke('approve-file', fileName),
+
+  /** @param {string} fileName removes the approval and its snapshot; resolves to { state: 'none' } or { error } */
+  unapproveFile: (fileName) => ipcRenderer.invoke('unapprove-file', fileName),
+
+  /** @param {string[]} fileNames resolves to { [fileName]: { state: 'none' | 'approved' | 'changed', approvedAt? } } */
+  approvalStates: (fileNames) => ipcRenderer.invoke('approval-states', fileNames),
+
+  /** @param {string} fileName resolves to { before, after, approvedAt } (approved snapshot, file on disk) or null */
+  approvalDiff: (fileName) => ipcRenderer.invoke('approval-diff', fileName),
+
   /** @param {string} name @param {Uint8Array} bytes main copies the image into attachments/ and returns { path, name, mime } or { error } */
   saveAttachment: (name, bytes) => ipcRenderer.invoke('save-attachment', name, bytes),
 

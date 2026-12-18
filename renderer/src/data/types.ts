@@ -162,7 +162,16 @@ export interface GrokApi {
   saveMarkdown: (fileName: string, text: string) => Promise<{ ok: boolean }>;
   /** Names that aren't ticket/PR files are left out of the result. */
   filesExist: (fileNames: string[]) => Promise<Record<string, FileState>>;
+  approveFile: (fileName: string) => Promise<ApprovalState | { error: string }>;
+  unapproveFile: (fileName: string) => Promise<ApprovalState | { error: string }>;
+  /** Names that aren't drawer Markdown files are left out of the result. */
+  approvalStates: (fileNames: string[]) => Promise<Record<string, ApprovalState> | { error: string }>;
+  /** The approved snapshot (before) and the file on disk (after); null without an approval. */
+  approvalDiff: (fileName: string) => Promise<{ before: string; after: string; approvedAt: number } | { error: string } | null>;
 }
+
+/** A file's approval against its bytes on disk: `changed` once they differ from what Noah approved (or it's gone). */
+export type ApprovalState = { state: 'none' } | { state: 'approved' | 'changed'; approvedAt: number };
 
 declare global {
   interface Window {

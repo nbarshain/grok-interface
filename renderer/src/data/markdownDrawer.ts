@@ -21,6 +21,8 @@ export interface MarkdownDoc {
   backupPath?: string;
   /** Opened from a link's diff chip: start in the diff view (or fetch the backup first). */
   startInDiff?: boolean;
+  /** Opened from a "Changed" approval badge: start in "Diff since approved". */
+  startInApprovalDiff?: boolean;
 }
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';

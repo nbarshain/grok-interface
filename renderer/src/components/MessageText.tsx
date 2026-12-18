@@ -158,7 +158,7 @@ interface OpenFileHandlers {
 }
 
 /** Opens a file link in the drawer, or in Cursor when it isn't a drawer file or there's no drawer. */
-export async function openFileLink(fileName: string, threadId: string, startInDiff: boolean, { onOpenMarkdown, onDiffFallback, setNotice }: OpenFileHandlers) {
+export async function openFileLink(fileName: string, threadId: string, startIn: 'diff' | 'approval-diff' | null, { onOpenMarkdown, onDiffFallback, setNotice }: OpenFileHandlers) {
   // A missing file is requested from the bot and opens here when its reply lands; other failures go through Cursor.
   if (isDrawerFile(fileName) && onOpenMarkdown && window.grok?.readMarkdown) {
     const result = await window.grok.readMarkdown(fileName).catch(() => null);
@@ -170,7 +170,8 @@ export async function openFileLink(fileName: string, threadId: string, startInDi
         text: result.text,
         current: result.current,
         backupPath: result.backupPath,
-        ...(startInDiff && { startInDiff }),
+        ...(startIn === 'diff' && { startInDiff: true }),
+        ...(startIn === 'approval-diff' && { startInApprovalDiff: true }),
       });
     }
     const request = result?.code === OPEN_RESULT.MISSING ? panelFetchMessage(fileName) : null;
@@ -210,7 +211,7 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, on
 
   const components = useMemo<Components>(() => {
     const open = (fileName: string, startInDiff = false) =>
-      openFileLink(fileName, threadId, startInDiff, { onOpenMarkdown: openMarkdownRef.current, onDiffFallback: fallbackRef.current, setNotice });
+      openFileLink(fileName, threadId, startInDiff ? 'diff' : null, { onOpenMarkdown: openMarkdownRef.current, onDiffFallback: fallbackRef.current, setNotice });
     const showMenu = (fileName: string, e: React.MouseEvent) => {
       const copy = copyItems(e);
       setMenu({ fileName, at: menuPosition(e, copy.length + 2), copy });

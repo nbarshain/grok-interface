@@ -65,6 +65,9 @@ import { dragResize } from '../dragResize';
 import { backupFetchMessage, diffRef } from '../data/diffFiles';
 import { BACKUP_WAIT_MS, backupWaits } from '../data/fileWaits';
 import { htmlPlanSrcdoc, KEY_MESSAGE, SCROLL_MESSAGE } from '../data/htmlPlan';
+import { approvedAtLabel, statusAfterApprove } from '../data/fileApprovals';
+import { fileApprovals, useFileApprovals } from '../useFileApprovals';
+import type { TicketFileStatus } from '../data/types';
 
 // Monaco is large; load it only when Noah opens a diff.
 const DiffView = lazy(() => import('./DiffView'));
@@ -109,19 +112,25 @@ interface MarkdownDrawerProps {
   doc: MarkdownDoc;
   /** Bumped by a diff chip clicked while this file is already open. */
   diffRequest: number;
+  /** Bumped by a "Changed" approval badge clicked while this file is already open. */
+  approvalDiffRequest: number;
+  /** The file's status pill in the thread it was opened from; approving moves Draft or Waiting to Ready. */
+  fileStatus: TicketFileStatus;
+  onSetFileStatus: (status: TicketFileStatus) => void;
   /** The file is saved (or Noah chose to discard); unmount. */
   onClose: () => void;
   onDiffFallback: DiffFallback;
 }
 
-export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: MarkdownDrawerProps) {
+export function MarkdownDrawer({ doc, diffRequest, approvalDiffRequest, fileStatus, onSetFileStatus, onClose, onDiffFallback }: MarkdownDrawerProps) {
   const { fileName, threadId } = doc;
   const html = isHtmlFile(fileName);
   const [state, setState] = useState<SaverState>({ dirty: false, saving: false, failed: false });
   const [plain, setPlain] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   // A diff chip opens straight into the diff, or into "Fetching current version…" when the backup is missing.
-  const [diff, setDiff] = useState<{ original: string; modified: string } | null>(() =>
+  // `approvedAt`: "Diff since approved", against the approved snapshot instead of the backup.
+  const [diff, setDiff] = useState<{ original: string; modified: string; approvedAt?: number } | null>(() =>
     doc.startInDiff && doc.current !== undefined ? { original: doc.current, modified: doc.text } : null,
   );
   const [hasBackup, setHasBackup] = useState(doc.current !== undefined);
@@ -172,7 +181,12 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
         doc.text,
         (text) => {
           writtenRef.current = withFinalNewline(text);
-          return window.grok?.saveMarkdown(fileName, writtenRef.current).then((r) => r.ok) ?? Promise.resolve(false);
+          return (
+            window.grok?.saveMarkdown(fileName, writtenRef.current).then((r) => {
+              if (r.ok) void fileApprovals.refresh([fileName]);
+              return r.ok;
+            }) ?? Promise.resolve(false)
+          );
         },
         setState,
       ),
@@ -184,6 +198,7 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
   useEffect(
     () =>
       window.grok?.watchMarkdown?.(fileName, (text) => {
+        void fileApprovals.refresh([fileName]);
         if (text === null) return setNotice(FILE_REMOVED);
         setNotice((n) => (n === FILE_REMOVED ? null : n));
         if (text === writtenRef.current || text === withFinalNewline(saver.text())) return;
@@ -333,6 +348,40 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
       live = false;
     };
   }, [fetchingBackup, fileName, showDiff]);
+  const approval = useFileApprovals(html ? [] : [fileName])(fileName);
+  const [revoking, setRevoking] = useState(false);
+  // Approves the bytes on disk, so unsaved edits are saved first.
+  const approve = useStableCallback(async () => {
+    if (!(await saver.save())) return;
+    const result = await window.grok?.approveFile(fileName).catch(() => null);
+    if (!result || 'error' in result) return setNotice(`Couldn't approve ${fileName}.`);
+    fileApprovals.set(fileName, result);
+    if (!fileName.startsWith('feature-plans/') && statusAfterApprove(fileStatus) !== fileStatus) onSetFileStatus('ready');
+    if (diff?.approvedAt !== undefined) setDiff(null);
+  });
+  const unapprove = useStableCallback(async () => {
+    setRevoking(false);
+    const result = await window.grok?.unapproveFile(fileName).catch(() => null);
+    if (!result || 'error' in result) return setNotice(`Couldn't remove the approval of ${fileName}.`);
+    fileApprovals.set(fileName, result);
+  });
+  const showApprovalDiff = useStableCallback(async () => {
+    if (!(await saver.save())) return;
+    const result = await window.grok?.approvalDiff(fileName).catch(() => null);
+    if (!result || 'error' in result) return setNotice(`Couldn't load what changed since ${fileName} was approved.`);
+    saver.rebase(result.after);
+    setFind(null);
+    setDiff({ original: result.before, modified: result.after, approvedAt: result.approvedAt });
+    setFileView((n) => n + 1);
+  });
+  useEffect(() => {
+    if (doc.startInApprovalDiff) void showApprovalDiff();
+  }, [doc, showApprovalDiff]);
+  const firstApprovalDiffRequest = useRef(approvalDiffRequest);
+  useEffect(() => {
+    if (approvalDiffRequest !== firstApprovalDiffRequest.current) void showApprovalDiff();
+  }, [approvalDiffRequest, showApprovalDiff]);
+
   const showFile = async () => {
     if (!(await saver.save())) return;
     setDiff(null);
@@ -367,6 +416,44 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
           </span>
         )}
         {!html && <DrawerAppearance theme={theme} onChange={changeTheme} />}
+        {approval?.state === 'none' && (
+          <button type="button" className="markdown-drawer-cursor approve-button" title="Mark the file as reviewed, as it is on disk now" onClick={() => void approve()}>
+            Approve
+          </button>
+        )}
+        {approval?.state === 'approved' && (
+          <span className="approval-control">
+            <button
+              type="button"
+              className="approval-pill approved"
+              title={`Approved ${approvedAtLabel(approval.approvedAt)}. Click to revoke.`}
+              aria-expanded={revoking}
+              onClick={() => setRevoking((r) => !r)}
+            >
+              ✓ Approved
+            </button>
+            {revoking && (
+              <button type="button" className="markdown-drawer-cursor" onClick={() => void unapprove()}>
+                Revoke
+              </button>
+            )}
+          </span>
+        )}
+        {approval?.state === 'changed' && (
+          <span className="approval-control">
+            <span className="approval-pill changed" title={`Approved ${approvedAtLabel(approval.approvedAt)}; the file changed after that`}>
+              Changed since approval
+            </span>
+            {diff?.approvedAt === undefined && (
+              <button type="button" className="markdown-drawer-cursor" onClick={() => void showApprovalDiff()}>
+                Diff since approved
+              </button>
+            )}
+            <button type="button" className="markdown-drawer-cursor" title="Approve the file as it is on disk now" onClick={() => void approve()}>
+              Re-approve
+            </button>
+          </span>
+        )}
         {diff ? (
           <button type="button" className="markdown-drawer-cursor" onClick={() => void showFile()}>
             Back to file
@@ -423,7 +510,17 @@ export function MarkdownDrawer({ doc, diffRequest, onClose, onDiffFallback }: Ma
           <HtmlView text={saver.text()} />
         ) : diff ? (
           <Suspense fallback={<div className="markdown-drawer-loading">Loading diff…</div>}>
-            <DiffView key={fileView} original={diff.original} modified={diff.modified} theme={theme} onChange={saver.edit} />
+            <DiffView
+              key={fileView}
+              original={diff.original}
+              modified={diff.modified}
+              theme={theme}
+              onChange={saver.edit}
+              {...(diff.approvedAt !== undefined && {
+                labels: { original: 'Approved', modified: 'Current', title: `Approved ${approvedAtLabel(diff.approvedAt)}` },
+                changesOnly: true,
+              })}
+            />
           </Suspense>
         ) : plain ? (
           <PlainEditor key={fileView} text={saver.text()} onChange={saver.edit} />
