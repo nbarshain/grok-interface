@@ -2757,6 +2757,20 @@ body {
   text-underline-offset: 3px;
 }
 
+/* Same pink pill as the sidebar's Needs attention count. */
+.see-files-count {
+  display: inline-block;
+  margin: 0 5px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--decision);
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-decoration: none;
+}
+
 /* The header's file list: kept short so the chat stays in view; it scrolls past that. */
 .thread-files {
   flex-basis: 100%;

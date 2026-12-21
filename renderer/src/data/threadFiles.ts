@@ -51,6 +51,20 @@ export function threadFiles(
 
 export const ticketStatus = (fileStatuses: Thread['fileStatuses'], fileName: string): TicketFileStatus => fileStatuses?.[fileName]?.status ?? 'draft';
 
+/** Filed and Dropped are done; Draft, Waiting, Ready, and a ticket with no status yet still need attention. */
+export const ticketUnfinished = (status: TicketFileStatus): boolean => status !== 'filed' && status !== 'dropped';
+
+/**
+ * Ticket files in the thread that still need attention. Plans, notes and other files don't count. A ticket with no
+ * saved status is Draft, so it counts. The same files See files lists, without waiting on a disk check.
+ */
+export function unfinishedTicketCount(
+  thread: Pick<Thread, 'fileStatuses'> | null,
+  messages: Pick<Message, 'text'>[],
+): number {
+  return threadFiles(thread, messages, () => 'file').tickets.filter((file) => ticketUnfinished(ticketStatus(thread?.fileStatuses, file))).length;
+}
+
 /** Noah's pick on a status pill; keeps the Linear key. */
 export function withFileStatus(thread: Thread, fileName: string, status: TicketFileStatus, now: number): Thread {
   const entry: FileStatusEntry = { ...thread.fileStatuses?.[fileName], status, updatedAt: now };
