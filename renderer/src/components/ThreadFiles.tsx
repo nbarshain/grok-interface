@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import type { Message, Thread, TicketFileStatus } from '../data/types';
 import type { MarkdownDoc } from '../data/markdownDrawer';
-import { threadFiles, ticketStatus, TICKET_STATUSES, type ThreadFiles } from '../data/threadFiles';
+import { threadFiles, ticketStatus, unfinishedTicketCount, TICKET_STATUSES, type ThreadFiles } from '../data/threadFiles';
 import { fileExistence } from '../useFileExists';
 import { FileLink, openFileLink, type DiffFallback } from './MessageText';
 import { useFileApprovals } from '../useFileApprovals';
@@ -20,6 +20,19 @@ export function useThreadFiles(thread: Thread | null, messages: Message[]): Thre
 }
 
 const statusLabel = (status: TicketFileStatus) => TICKET_STATUSES.find((s) => s.status === status)?.label ?? status;
+
+/** The header's "See files" toggle. A pink count shows while any ticket in the thread is still unfinished. */
+export function SeeFilesButton({ thread, messages, open, onToggle }: { thread: Thread; messages: Message[]; open: boolean; onToggle: () => void }) {
+  const unfinished = unfinishedTicketCount(thread, messages);
+  const title = unfinished === 0 ? undefined : unfinished === 1 ? '1 ticket needs attention' : `${unfinished} tickets need attention`;
+  return (
+    <button type="button" className="see-all-files" aria-expanded={open} title={title} onClick={onToggle}>
+      See files
+      {unfinished > 0 && <span className="see-files-count">{unfinished}</span>}
+      {open ? '▴' : '▾'}
+    </button>
+  );
+}
 
 interface ThreadFilesPanelProps {
   thread: Thread;

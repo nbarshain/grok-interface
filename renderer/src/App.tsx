@@ -103,7 +103,7 @@ export function App() {
 
   // The to-do and follow-up chats live in their tabs, so Chats' list, search and badge leave them out.
   const chatMessages = useMemo(() => state.messages.filter((m) => !PANE_CHATS[m.threadId]), [state.messages]);
-  const counts = useMemo(() => attentionCounts(chatMessages), [chatMessages]);
+  const counts = useMemo(() => attentionCounts(chatMessages, state.threads), [chatMessages, state.threads]);
   const totalDecisions = counts.total;
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 // Run: node scripts/check-thread-files.mjs
 import { createRequire } from 'node:module';
-import { threadFiles, ticketStatus, withFileStatus, withInboxFileStatuses } from '../renderer/src/data/threadFiles.ts';
+import { threadFiles, ticketStatus, ticketUnfinished, unfinishedTicketCount, withFileStatus, withInboxFileStatuses } from '../renderer/src/data/threadFiles.ts';
 
 const { mergeFileStatuses, validateReply } = createRequire(import.meta.url)('../electron/inbox.js');
 
@@ -78,6 +78,15 @@ const cases = [
   ['manual override leaves other files and the thread alone', [reloaded.title, reloaded.fileStatuses['ticket-4444-proposed-rewrite.md'].status, thread.fileStatuses], ['Fake thread', 'ready', undefined]],
   ['a later inbox status overrides the manual one, key kept', laterInbox.fileStatuses['ticket-be-fake-new.md'], { status: 'ready', linearKey: 'ROWS-9999', updatedAt: now + 10 }],
   ['renderer applies main\'s merged statuses to their thread only', withInboxFileStatuses([thread, { ...thread, id: 't2' }], { t2: { 'ticket-1-new.md': { status: 'ready' } } }).map((t) => t.fileStatuses), [undefined, { 'ticket-1-new.md': { status: 'ready' } }]],
+  ['unfinished: Draft, Waiting, Ready and no status count; Filed and Dropped do not', ['draft', 'waiting', 'ready', 'filed', 'dropped'].map(ticketUnfinished), [true, true, true, false, false]],
+  ['unfinished count: tickets only, default Draft, plans and notes ignored', unfinishedTicketCount(
+    { fileStatuses: { 'ticket-fake-ready-new.md': { status: 'ready' }, 'ticket-fake-filed-new.md': { status: 'filed' }, 'pr-fake-drop-body-proposed.md': { status: 'dropped' }, 'feature-plans/fake-plan.md': { status: 'draft' } } },
+    msgs(['See ticket-fake-draft-new.md, ticket-fake-ready-new.md, ticket-fake-filed-new.md, pr-fake-drop-body-proposed.md, ~/rows/grok/feature-plans/fake-plan.md and notes.md.']),
+  ), 2],
+  ['unfinished count is 0 when every ticket is Filed or Dropped', unfinishedTicketCount(
+    { fileStatuses: { 'ticket-fake-a-new.md': { status: 'filed' }, 'ticket-fake-b-new.md': { status: 'dropped' } } },
+    msgs(['ticket-fake-a-new.md and ticket-fake-b-new.md']),
+  ), 0],
 ];
 
 let failures = 0;

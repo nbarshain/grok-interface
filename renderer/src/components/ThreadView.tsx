@@ -23,7 +23,7 @@ import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsRe
 import { unsendText } from '../data/sendHold';
 import { attachFiles, IMAGE_TYPES, type Attachment } from '../data/attachments';
 import { MessageImages } from './MessageImages';
-import { ThreadFilesPanel, useThreadFiles } from './ThreadFiles';
+import { SeeFilesButton, ThreadFilesPanel, useThreadFiles } from './ThreadFiles';
 
 const NEAR_BOTTOM_PX = 80;
 const FLASH_MS = 1600;
@@ -283,9 +283,7 @@ export function ThreadView({
           <div className="thread-header">
             <ThreadTitle key={thread.id} thread={thread} onRename={onRenameThread} />
             {hasFiles && (
-              <button type="button" className="see-all-files" aria-expanded={filesOpen} onClick={() => setFilesOpen((o) => !o)}>
-                See files {filesOpen ? '▴' : '▾'}
-              </button>
+              <SeeFilesButton thread={thread} messages={messages} open={filesOpen} onToggle={() => setFilesOpen((o) => !o)} />
             )}
             {!hasMessages && (
               <button className="thread-delete-btn" onClick={() => onDeleteThread(thread.id)}>

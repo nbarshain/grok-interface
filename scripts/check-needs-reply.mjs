@@ -137,6 +137,33 @@ const cases = [
   ['attentionCounts matches the per-message rule', attentionCounts(mixed).total, mixed.reduce((n, m) => n + attentionCount(m, repliedAfter(mixed, m)), 0)],
 ];
 
+const ticketMsg = (threadId, text, createdAt = 1) => ({ id: `${threadId}-t`, threadId, author: 'bot', kind: 'fyi', text, status: { type: 'fyi' }, createdAt });
+const questionMsg = (threadId) => ({ id: `${threadId}-q`, threadId, author: 'bot', kind: 'chat', text: 'Ship the fake change?', status: { type: 'chat' }, createdAt: 2 });
+const summary = (counts) => JSON.stringify([[...counts.byThread].sort(), counts.total]);
+cases.push(
+  ['attention: unfinished tickets alone put the thread in Needs attention', summary(attentionCounts(
+    [ticketMsg('tickets', 'Fake: ticket-fake-ready-new.md and ticket-fake-draft-new.md.')],
+    [{ id: 'tickets', fileStatuses: { 'ticket-fake-ready-new.md': { status: 'ready' } } }],
+  )), '[[["tickets",2]],2]'],
+  ['attention: open questions alone are unchanged', summary(attentionCounts([questionMsg('q')], [{ id: 'q' }])), '[[["q",1]],1]'],
+  ['attention: questions and unfinished tickets add, without counting a ticket twice', summary(attentionCounts(
+    [ticketMsg('both', 'Fake: ticket-fake-one-new.md.'), questionMsg('both')],
+    [{ id: 'both', fileStatuses: { 'ticket-fake-one-new.md': { status: 'waiting' } } }],
+  )), '[[["both",2]],2]'],
+  ['attention: all tickets Filed or Dropped add nothing', summary(attentionCounts(
+    [ticketMsg('done', 'Fake: ticket-fake-filed-new.md and ticket-fake-dropped-new.md.')],
+    [{ id: 'done', fileStatuses: { 'ticket-fake-filed-new.md': { status: 'filed' }, 'ticket-fake-dropped-new.md': { status: 'dropped' } } }],
+  )), '[[],0]'],
+  ['attention: a deleted thread (not in the list) adds no ticket count', summary(attentionCounts(
+    [ticketMsg('gone', 'Fake: ticket-fake-gone-new.md.')],
+    [],
+  )), '[[],0]'],
+  ['attention: a pane chat left out of the messages adds no ticket count', summary(attentionCounts(
+    [],
+    [{ id: 'todo-chat', fileStatuses: { 'ticket-fake-pane-new.md': { status: 'draft' } } }],
+  )), '[[],0]'],
+);
+
 let failures = 0;
 for (const [name, actual, expected] of cases) {
   const ok = actual === expected;
