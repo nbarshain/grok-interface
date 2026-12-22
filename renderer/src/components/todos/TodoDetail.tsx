@@ -14,6 +14,8 @@ interface TodoDetailProps {
   onOpenThread: (link: ThreadTarget) => void;
   /** Starts a new chat thread about this item. */
   onNewChat: (todo: Todo) => void;
+  /** Asks Chief of Staff in the To-do chat whether this open item is done. */
+  onCheckProgress?: (todo: Todo) => void;
   noun?: string;
   /** Follow-ups: asks Chief of Staff for times to meet about this one. */
   onSchedule?: (todo: Todo) => void;
@@ -24,7 +26,7 @@ export function TodoDetail({ todo, noun = 'to-do', ...props }: TodoDetailProps) 
   return <DetailBody key={todo.id} todo={todo} {...props} />;
 }
 
-function DetailBody({ todo, actions, onOpenThread, onNewChat, onSchedule }: Omit<TodoDetailProps, 'todo' | 'noun'> & { todo: Todo }) {
+function DetailBody({ todo, actions, onOpenThread, onNewChat, onCheckProgress, onSchedule }: Omit<TodoDetailProps, 'todo' | 'noun'> & { todo: Todo }) {
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
   const done = !!todo.done_at;
@@ -69,6 +71,11 @@ function DetailBody({ todo, actions, onOpenThread, onNewChat, onSchedule }: Omit
           <button type="button" className="todo-quick-toggle" title="Start a new chat about this in Chats" onClick={() => onNewChat(todo)}>
             New chat
           </button>
+          {!followup && !done && onCheckProgress && (
+            <button type="button" className="todo-quick-toggle" title="Ask Chief of Staff in the To-do chat whether this is done" onClick={() => onCheckProgress(todo)}>
+              Check Progress
+            </button>
+          )}
           <button type="button" className="todo-detail-drop" onClick={() => actions.drop(todo.id)}>
             Drop
           </button>

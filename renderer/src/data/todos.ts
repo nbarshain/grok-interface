@@ -188,13 +188,16 @@ export function updateTodo(todos: readonly Todo[], id: string, change: Partial<O
   return todos.map((t) => (t.id === id ? { ...t, ...change, updated_at: now.toISOString() } : t));
 }
 
-/** An open to-do untouched this long asks "Still doing this?". */
+/** An open to-do untouched this long asks "Still doing this?". Later waits longer. */
 export const STALE_MS = 3 * 24 * 60 * 60 * 1000;
+export const LATER_STALE_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Open and not updated for STALE_MS; an unreadable updated_at never nudges. */
-export function isStale(todo: Pick<Todo, 'updated_at' | 'done_at' | 'dropped_at'>, now: Date): boolean {
+export const staleAfterMs = (priority?: Todo['priority']) => (priority === 'later' ? LATER_STALE_MS : STALE_MS);
+
+/** Open and not updated for its stale window; an unreadable updated_at never nudges. */
+export function isStale(todo: Pick<Todo, 'updated_at' | 'done_at' | 'dropped_at' | 'priority'>, now: Date): boolean {
   const t = Date.parse(todo.updated_at);
-  return !todo.done_at && !todo.dropped_at && !Number.isNaN(t) && now.getTime() - t >= STALE_MS;
+  return !todo.done_at && !todo.dropped_at && !Number.isNaN(t) && now.getTime() - t >= staleAfterMs(todo.priority);
 }
 
 export function staleCount(todos: readonly Todo[], now: Date): number {

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FORK_INLINE_MAX, forkFileNote, forkThread, needsForkContext, withForkContext } from '../renderer/src/data/fork.ts';
+import { FORK_INLINE_MAX, forkFileNote, forkThread, needsForkContext, startThreadFromMessage, withForkContext } from '../renderer/src/data/fork.ts';
 
 const { writeForkContext } = createRequire(import.meta.url)('../electron/forkContext.js');
 
@@ -70,6 +70,24 @@ const cases = [
   ['file: empty markdown is refused', badBody, { error: 'empty fork context' }],
   ['note: points at the saved file', forkFileNote('Long', '/tmp/fake/attachments/fork-t1000.md'), '[Context: forked from "Long"; full prior conversation saved to /tmp/fake/attachments/fork-t1000.md]'],
 ];
+
+const todoChat = {
+  threads: [],
+  messages: [
+    msg('tc1', 'todo-chat', 'bot', 'Fake: earlier to-do note.', 10),
+    msg('tc2', 'todo-chat', 'me', 'Fake: please add a sample task.', 20),
+    msg('tc3', 'todo-chat', 'bot', 'Fake: added the sample task.', 30),
+  ],
+};
+const todoBefore = JSON.stringify(todoChat);
+const started = startThreadFromMessage(todoChat, 'tc2', 3000, { threadId: 'todo-chat', title: 'To-do chat' });
+cases.push(
+  ['start new thread: copies only the right-clicked To-do chat message', started?.forkedFrom.messages.map((m) => m.id), ['tc2']],
+  ['start new thread: title from the message, origin is To-do chat', [started?.title, started?.forkedFrom.threadId, started?.forkedFrom.title], ['Fake: please add a sample task.', 'todo-chat', 'To-do chat']],
+  ['start new thread: todo-chat messages stay put', JSON.stringify(todoChat) === todoBefore, true],
+  ['start new thread: a message from another thread makes nothing', startThreadFromMessage(todoChat, 'tc2', 1, { threadId: 'followup-chat', title: 'Follow-up chat' }), null],
+  ['start new thread: first send carries only that one copied message', withForkContext('What is the status?', started.forkedFrom).message.includes('Fake: please add a sample task.') && !withForkContext('What is the status?', started.forkedFrom).message.includes('Fake: earlier to-do note.'), true],
+);
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let failures = 0;

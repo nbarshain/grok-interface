@@ -9,7 +9,7 @@ import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
 import { todoFromMessage, type Todo } from './data/todos';
 import { proposedDate, scheduleMessage } from './data/followups';
-import { chatItems, newChatDraft, FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
+import { chatItems, checkProgressText, newChatDraft, FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import type { Attachment } from './data/attachments';
 import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
 import { forkFileNote } from './data/fork';
@@ -24,7 +24,7 @@ import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
 import { pruneStoredQuestionDrafts } from './data/questionDrafts';
 import { isThreadUnread, keepLocalUnread, readReplies, setThreadUnread } from './data/unread';
 import { replyRef } from './data/reply';
-import { forkThread } from './data/fork';
+import { forkThread, startThreadFromMessage } from './data/fork';
 import { formatAnswers, withAnswers, type KeyedAnswer } from './data/questionItems';
 import { draftDiscardText, draftEditBlock, draftSendText, parseDrafts, unsharedDraftEdits, withDraftAction, withDraftEdit, type DraftAction } from './data/messageDrafts';
 import { OPEN_RESULT } from './data/diffFiles';
@@ -397,6 +397,10 @@ export function App() {
     openNewThread({ id, title, createdAt: Date.now() });
   });
   const handleTodoChat = useStableCallback((todo: Todo) => handleNewThread(newChatDraft(todo), todo.title));
+  const handleCheckProgress = useStableCallback((todo: Todo) => {
+    handleSendTodoChat(checkProgressText(todo));
+    openTodoChat();
+  });
 
   const handlePasteNewThread = useStableCallback(async () => {
     const clipboard = (await window.grok?.readClipboardText().catch(() => '')) ?? '';
@@ -446,6 +450,17 @@ export function App() {
     const fork = forkThread(state, messageId, Date.now());
     if (fork) openNewThread(fork);
   });
+  const handleStartNewThread = useStableCallback((messageId: string) => {
+    const thread = startThreadFromMessage(state, messageId, Date.now(), { threadId: TODO_CHAT_ID, title: TODO_CHAT_THREAD.title });
+    if (!thread) return;
+    selectTab('chats');
+    openNewThread(thread);
+  });
+  const openForkOrigin = (threadId: string) => {
+    if (threadId === TODO_CHAT_ID) return openTodoChat();
+    if (threadId === FOLLOWUP_CHAT_ID) return openFollowupChat();
+    handleSelectThread(threadId);
+  };
 
   const postMessage = (threadId: string, text: string, answersDecisions: boolean, replyTo?: ReplyRef, answersFor?: string, schedule?: Message['schedule'], attachments: Attachment[] = []) => {
     const newMessage: Message = {
@@ -755,7 +770,7 @@ export function App() {
         onOpenMarkdown={handleOpenMarkdown}
         onActivate={handleActivate}
         onForkThread={handleForkThread}
-        onOpenThread={handleSelectThread}
+        onOpenThread={openForkOrigin}
         jumpTo={jump}
         onAddTodo={handleAddTodo}
       />
@@ -812,7 +827,8 @@ export function App() {
       onDiffFallback={handleDiffFallback}
       onOpenMarkdown={inChats(handleOpenMarkdown)}
       onActivate={noop}
-      onForkThread={inChats(handleForkThread)}
+      onForkThread={thread.id === TODO_CHAT_ID ? handleStartNewThread : inChats(handleForkThread)}
+      forkMenuLabel={thread.id === TODO_CHAT_ID ? 'Start New Thread' : 'Fork thread'}
       onOpenThread={inChats(handleSelectThread)}
       jumpTo={open.messageId ? { messageId: open.messageId, seq: open.seq } : null}
       onAddTodo={handleAddTodo}
@@ -829,6 +845,7 @@ export function App() {
         detailToggleRequest={detailToggle.todos}
         onOpenThread={openThreadLink}
         onNewChat={handleTodoChat}
+        onCheckProgress={handleCheckProgress}
       />
     ),
     chats,

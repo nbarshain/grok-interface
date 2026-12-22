@@ -117,7 +117,7 @@ function QuickAnswer({ todo, actions }: { todo: Todo; actions: TodoActions }) {
   );
 }
 
-/** "Still doing this?" on an open to-do untouched for 3+ days. */
+/** "Still doing this?" on an open to-do untouched past its stale window. */
 export function TodoNudge({ todo, actions }: { todo: Todo; actions: TodoActions }) {
   if (!isStale(todo, new Date())) return null;
   return (
