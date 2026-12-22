@@ -123,6 +123,10 @@ export interface BotPayload {
   attachments?: Pick<Attachment, 'path' | 'name' | 'mime'>[];
   /** Quick-win feedback (data/todoPane.ts quickFeedbackPayload). */
   feedback?: { type: 'quick-feedback'; todo_id: string; title: string; took_over_10: boolean };
+  /** First send in a forked thread: the thread it was forked from. */
+  forked_from?: { thread_id: string; title: string };
+  /** Set when the copied history was too long to inline: absolute path of the full history under attachments/. */
+  fork_context_file?: string;
 }
 
 export interface GrokApi {
@@ -142,6 +146,8 @@ export interface GrokApi {
   getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
   saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
+  /** Writes the full fork history to attachments/ and returns its absolute path. */
+  saveForkContext: (threadId: string, markdown: string) => Promise<{ path: string } | { error: string }>;
   saveAttachment: (name: string, bytes: Uint8Array) => Promise<Pick<Attachment, 'path' | 'name' | 'mime'> | { error: string }>;
   logError: (where: string, message: string) => void;
   /** false after repeated failed syncs, true after the next successful one. */

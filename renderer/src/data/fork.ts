@@ -1,7 +1,7 @@
 import type { AppState, ForkOrigin, ForkedMessage, Message, Thread } from './types';
 
-/** Keeps a forked thread's first message a sensible size; the oldest turns go first. */
-export const FORK_CONTEXT_MAX = 20000;
+/** Copied history at most this long is inlined after Noah's message; longer history goes to a file, never truncated. */
+export const FORK_INLINE_MAX = 4000;
 
 const copy = (m: Message | ForkedMessage): ForkedMessage => ({
   id: m.id,
@@ -40,15 +40,41 @@ export function needsForkContext(thread: Thread | undefined, messages: Message[]
 
 const speaker = (m: ForkedMessage) => (m.author === 'me' ? 'Noah' : m.from || 'Chief of Staff');
 
-/** The copied history as role-labeled turns ahead of Noah's message, since the fork is a new thread to the bot. */
-export function withForkContext(text: string, origin: ForkOrigin): string {
-  const turns = origin.messages.map((m) => `${speaker(m)}: ${m.text.trim()}`);
-  let dropped = 0;
-  while (turns.length > 1 && turns.join('\n\n').length > FORK_CONTEXT_MAX) {
-    turns.shift();
-    dropped++;
+/** The copied history as role-labeled turns, complete. */
+export function forkHistory(origin: ForkOrigin): string {
+  return origin.messages.map((m) => `${speaker(m)}: ${m.text.trim()}`).join('\n\n');
+}
+
+/** The markdown written to disk when the history is too long to inline. */
+export function forkMarkdown(origin: ForkOrigin): string {
+  return `# Forked from "${origin.title}"\n\n${forkHistory(origin)}\n`;
+}
+
+export interface ForkSend {
+  /** Noah's new message first. Short history follows it; long history is only a note once the file path is known. */
+  message: string;
+  forked_from: { thread_id: string; title: string };
+  /** Set when the history is longer than FORK_INLINE_MAX: the full markdown to save, untruncated. */
+  markdown?: string;
+}
+
+/**
+ * The first send in a forked thread. Noah's message always comes first, so a size cap can't cut it off.
+ * Short history is inlined after it. Long history is returned as markdown for the caller to save.
+ */
+export function withForkContext(text: string, origin: ForkOrigin): ForkSend {
+  const history = forkHistory(origin);
+  const forked_from = { thread_id: origin.threadId, title: origin.title };
+  if (history.length <= FORK_INLINE_MAX) {
+    return {
+      message: `${text}\n\n---\nContext: forked from the thread "${origin.title}"; prior conversation:\n\n${history}`,
+      forked_from,
+    };
   }
-  const head = `Context: forked from the thread "${origin.title}"; prior conversation:`;
-  const note = dropped ? [`(${dropped} earlier message${dropped === 1 ? '' : 's'} left out)`] : [];
-  return [head, ...note, ...turns, `Noah's new message:\n${text}`].join('\n\n');
+  return { message: text, forked_from, markdown: forkMarkdown(origin) };
+}
+
+/** After the long history is saved, the one-line pointer that follows Noah's message. */
+export function forkFileNote(title: string, filePath: string): string {
+  return `[Context: forked from "${title}"; full prior conversation saved to ${filePath}]`;
 }

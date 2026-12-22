@@ -5,6 +5,7 @@ import { formatThreadTime } from '../data/formatThreadTime';
 import { orderThreads } from '../data/orderThreads';
 import { AppearanceButton } from './AppearanceButton';
 import { ThreadSearch } from './ThreadSearch';
+import { TicketCountBadge } from './TicketCountBadge';
 
 const TIME_REFRESH_MS = 30_000;
 
@@ -30,6 +31,7 @@ interface ThreadListProps {
   onDeleteThread: (id: string) => void;
   onOpenSettings?: () => void;
   getDecisionCount: (threadId: string) => number;
+  getTicketCount: (threadId: string) => number;
   isEmpty: (threadId: string) => boolean;
   getLastMessageAt: (threadId: string) => number | undefined;
   getActivity: (threadId: string) => ThreadActivity | undefined;
@@ -49,6 +51,7 @@ export function ThreadList({
   onDeleteThread,
   onOpenSettings,
   getDecisionCount,
+  getTicketCount,
   isEmpty,
   getLastMessageAt,
   getActivity,
@@ -71,9 +74,10 @@ export function ThreadList({
   }, []);
   const now = Date.now();
 
-  const ordered = orderThreads(threads, getDecisionCount, getLastMessageAt);
-  const threadsWithDecisions = ordered.filter((t) => getDecisionCount(t.id) > 0);
-  const threadsWithoutDecisions = ordered.filter((t) => getDecisionCount(t.id) === 0);
+  const ordered = orderThreads(threads, (id) => getDecisionCount(id) + getTicketCount(id), getLastMessageAt);
+  const needsAttention = (id: string) => getDecisionCount(id) > 0 || getTicketCount(id) > 0;
+  const threadsWithDecisions = ordered.filter((t) => needsAttention(t.id));
+  const threadsWithoutDecisions = ordered.filter((t) => !needsAttention(t.id));
 
   const renderItem = (thread: Thread) => (
     <ThreadItem
@@ -83,6 +87,7 @@ export function ThreadList({
       onSelect={onSelectThread}
       onDelete={isEmpty(thread.id) ? onDeleteThread : undefined}
       decisionCount={getDecisionCount(thread.id)}
+      ticketCount={getTicketCount(thread.id)}
       lastMessageAt={getLastMessageAt(thread.id)}
       activity={getActivity(thread.id)}
       draft={hasDraft(thread.id)}
@@ -147,6 +152,7 @@ interface ThreadItemProps {
   onSelect: (id: string) => void;
   onDelete?: (id: string) => void;
   decisionCount: number;
+  ticketCount: number;
   lastMessageAt?: number;
   activity?: ThreadActivity;
   draft: boolean;
@@ -161,6 +167,7 @@ function ThreadItem({
   onSelect,
   onDelete,
   decisionCount,
+  ticketCount,
   lastMessageAt,
   activity,
   draft,
@@ -206,6 +213,7 @@ function ThreadItem({
             {decisionCount}
           </div>
         )}
+        <TicketCountBadge count={ticketCount} />
       </button>
       {onDelete && (
         <button

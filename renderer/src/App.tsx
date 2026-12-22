@@ -12,11 +12,12 @@ import { proposedDate, scheduleMessage } from './data/followups';
 import { chatItems, newChatDraft, FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import type { Attachment } from './data/attachments';
 import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
+import { forkFileNote } from './data/fork';
 import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
 import { useTodos } from './useTodos';
-import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
+import { attentionCounts, createInitialState, getThreadMessages, ticketCounts } from './data/store';
 import type { AppState, BotPayload, Message, ReplyRef, Thread, ThreadActivity, TicketFileStatus } from './data/types';
 import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
@@ -103,7 +104,8 @@ export function App() {
 
   // The to-do and follow-up chats live in their tabs, so Chats' list, search and badge leave them out.
   const chatMessages = useMemo(() => state.messages.filter((m) => !PANE_CHATS[m.threadId]), [state.messages]);
-  const counts = useMemo(() => attentionCounts(chatMessages, state.threads), [chatMessages, state.threads]);
+  const counts = useMemo(() => attentionCounts(chatMessages), [chatMessages]);
+  const tickets = useMemo(() => ticketCounts(chatMessages, state.threads), [chatMessages, state.threads]);
   const totalDecisions = counts.total;
 
   useEffect(() => {
@@ -215,7 +217,17 @@ export function App() {
       const paneChat = PANE_CHATS[threadId];
       const base = batchPayload(paneChat?.thread ?? current.threads.find((t) => t.id === threadId), threadMessages, batch);
       const items = threadId === TODO_CHAT_ID ? chatItems(listsRef.current.todos, false) : threadId === FOLLOWUP_CHAT_ID ? chatItems(listsRef.current.followups, true) : null;
-      const payload: BotPayload = paneChat ? { ...base, context: { ...base.context, ...(items ? { items } : {}) }, topic: paneChat.topic } : base;
+      let payload: BotPayload = paneChat ? { ...base, context: { ...base.context, ...(items ? { items } : {}) }, topic: paneChat.topic } : base;
+      if (base.forkMarkdown) {
+        const saved = await window.grok.saveForkContext?.(threadId, base.forkMarkdown);
+        if (!saved || 'error' in saved) throw new Error(saved && 'error' in saved ? saved.error : 'fork context not saved');
+        const { forkMarkdown: _markdown, ...rest } = payload as BotPayload & { forkMarkdown?: string };
+        payload = {
+          ...rest,
+          message: `${base.message}\n\n${forkFileNote(base.forked_from?.title ?? '', saved.path)}`,
+          fork_context_file: saved.path,
+        };
+      }
       ok = (await window.grok.sendToBot(payload)).ok;
     } catch (err) {
       logError('send', err);
@@ -658,6 +670,8 @@ export function App() {
 
   const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
   const decisionCount = (threadId: string) => counts.byThread.get(threadId) ?? 0;
+  const ticketCount = (threadId: string) => tickets.byThread.get(threadId) ?? 0;
+  const attentionRank = (threadId: string) => decisionCount(threadId) + ticketCount(threadId);
   const threadActivity = (threadId: string): ThreadActivity | undefined => {
     const last = getThreadMessages(state, threadId).reduce<Message | undefined>(
       (latest, m) => (latest === undefined || m.createdAt >= latest.createdAt ? m : latest),
@@ -674,7 +688,7 @@ export function App() {
 
   const handleDeleteThread = useStableCallback((threadId: string) => {
     if (!isThreadEmpty(threadId)) return;
-    const ordered = orderThreads(state.threads, decisionCount, lastMessageAt);
+    const ordered = orderThreads(state.threads, attentionRank, lastMessageAt);
     const index = ordered.findIndex((t) => t.id === threadId);
     const neighbour = ordered[index + 1] ?? ordered[index - 1] ?? null;
     setState((prev) => ({
@@ -707,6 +721,7 @@ export function App() {
         onDeleteThread={handleDeleteThread}
         onOpenSettings={window.grok ? () => setSettingsOpen(true) : undefined}
         getDecisionCount={decisionCount}
+        getTicketCount={ticketCount}
         isEmpty={isThreadEmpty}
         getLastMessageAt={lastMessageAt}
         getActivity={threadActivity}
