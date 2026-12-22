@@ -1,3 +1,4 @@
+import { todoTitleFromText } from './todos.ts';
 import type { AppState, ForkOrigin, ForkedMessage, Message, Thread } from './types';
 
 /** Copied history at most this long is inlined after Noah's message; longer history goes to a file, never truncated. */
@@ -28,6 +29,26 @@ export function forkThread(state: Pick<AppState, 'threads' | 'messages'>, messag
     messages: [...(parent.forkedFrom?.messages ?? []), ...own].map(copy),
   };
   return { id: `t${now}`, title: `${parent.title} (fork)`, createdAt: now, forkedFrom: origin };
+}
+
+/**
+ * A new Chats thread seeded with only this one message, copied read-only above the divider.
+ * Used from the To-do chat, which is not in state.threads. The original chat is left alone.
+ */
+export function startThreadFromMessage(
+  state: Pick<AppState, 'messages'>,
+  messageId: string,
+  now: number,
+  origin: { threadId: string; title: string },
+): Thread | null {
+  const target = state.messages.find((m) => m.id === messageId);
+  if (!target || target.threadId !== origin.threadId) return null;
+  return {
+    id: `t${now}`,
+    title: todoTitleFromText(target.text) || 'New discussion',
+    createdAt: now,
+    forkedFrom: { threadId: origin.threadId, title: origin.title, messages: [copy(target)] },
+  };
 }
 
 /** Until one of Noah's messages in the fork is sending or sent, each send carries the copied history. */

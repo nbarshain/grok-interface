@@ -65,6 +65,8 @@ interface ThreadViewProps {
   onActivate: () => void;
   /** Starts a new thread with the history up to and including this message. */
   onForkThread: (messageId: string) => void;
+  /** Right-click label for that action. The To-do chat uses "Start New Thread". */
+  forkMenuLabel?: string;
   onAddTodo: (message: Message) => void;
   onOpenThread: (threadId: string) => void;
   /** A search result to scroll to and flash; seq changes on every click, even on the same message. */
@@ -97,6 +99,7 @@ export function ThreadView({
   onOpenMarkdown,
   onActivate,
   onForkThread,
+  forkMenuLabel = 'Fork thread',
   onAddTodo,
   onOpenThread,
   jumpTo: jumpRequest,
@@ -354,6 +357,7 @@ export function ThreadView({
                   onReply={startReply}
                   onJumpTo={jumpTo}
                   onFork={onForkThread}
+                  forkMenuLabel={forkMenuLabel}
                   onAddTodo={onAddTodo}
                 />
               ))
@@ -625,6 +629,7 @@ interface MessageItemProps {
   onReply: (message: Message) => void;
   onJumpTo: (messageId: string) => void;
   onFork: (messageId: string) => void;
+  forkMenuLabel: string;
   onAddTodo: (message: Message) => void;
   showDelivered: boolean;
 }
@@ -652,7 +657,7 @@ const ForkedMessageItem = memo(function ForkedMessageItem({ message, threadId, o
 });
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, holdControls, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork, onAddTodo }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, holdControls, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork, forkMenuLabel, onAddTodo }: MessageItemProps) {
   const [menu, setMenu] = useState<{ at: MenuPosition; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -661,7 +666,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
   const menuItems = [
     { label: 'Reply', onSelect: () => onReply(message) },
     ...(isBot ? [{ label: flagLabel, onSelect: toggleFlag }] : []),
-    { label: 'Fork thread', onSelect: () => onFork(message.id) },
+    { label: forkMenuLabel, onSelect: () => onFork(message.id) },
     { label: 'Add to to-dos', onSelect: () => onAddTodo(message) },
   ];
   const isDecision = message.kind === 'decision';

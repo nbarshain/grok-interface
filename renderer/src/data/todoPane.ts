@@ -1,4 +1,4 @@
-import type { Todo } from './todos';
+import { threadLink, type Todo } from './todos.ts';
 import type { BotPayload } from './types';
 
 /** The To-dos tab's Chief of Staff chat: one persistent thread that never shows in Chats. Main has the same id. */
@@ -38,6 +38,13 @@ export function parseThreadHref(href: string): { threadId: string; messageId?: s
   const m = /^grok:\/\/thread\/([^/?#]+)(?:\/([^/?#]+))?$/.exec(href);
   if (!m) return null;
   return m[2] ? { threadId: decodeURIComponent(m[1]), messageId: decodeURIComponent(m[2]) } : { threadId: decodeURIComponent(m[1]) };
+}
+
+/** "Check Progress" in Detail: ask Chief of Staff about this open to-do, by title, id, and source link if it has one. */
+export function checkProgressText(todo: Pick<Todo, 'id' | 'title' | 'links'>): string {
+  const source = threadLink(todo);
+  const link = source ? ` Source: grok://thread/${source.threadId}${source.messageId ? `/${source.messageId}` : ''}.` : '';
+  return `Check progress on this to-do: "${todo.title}" (id: ${todo.id}).${link} Please check whether it's completed or what its current status is.`;
 }
 
 /** "New chat" in Detail: the item quoted, then a blank line for Noah's question. */

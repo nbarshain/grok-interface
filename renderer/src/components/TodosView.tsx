@@ -21,6 +21,7 @@ interface TodosViewProps {
   detailToggleRequest: number;
   onOpenThread: (link: { threadId: string; messageId?: string }) => void;
   onNewChat: (todo: Todo) => void;
+  onCheckProgress?: (todo: Todo) => void;
   /** The Follow-ups tab: the same list grouped by person, without Quick Wins or stale nudges. */
   followups?: boolean;
   /** Follow-ups: asks Chief of Staff for meeting times about these (one, or all of a person's open ones). */
@@ -29,7 +30,7 @@ interface TodosViewProps {
   onOpenCalendar?: () => void;
 }
 
-export function TodosView({ todos, actions, reveal, chat, chatRequest, detailToggleRequest, onOpenThread, onNewChat, followups = false, onSchedule, onOpenCalendar }: TodosViewProps) {
+export function TodosView({ todos, actions, reveal, chat, chatRequest, detailToggleRequest, onOpenThread, onNewChat, onCheckProgress, followups = false, onSchedule, onOpenCalendar }: TodosViewProps) {
   const [text, setText] = useState('');
   const [person, setPerson] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -170,7 +171,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
         )}
         {stale > 0 && (
           <div className="todo-stale-count">
-            {stale} {stale === 1 ? 'to-do' : 'to-dos'} untouched for 3+ days: still doing {stale === 1 ? 'it' : 'them'}?
+            {stale} {stale === 1 ? 'to-do' : 'to-dos'} untouched long enough: still doing {stale === 1 ? 'it' : 'them'}?
           </div>
         )}
         <div className="todo-sections">
@@ -210,7 +211,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
                 {chevron('M6.5 1.5 3 5l3.5 3.5')}
               </button>
             </div>
-            <TodoDetail todo={selected} actions={actions} onOpenThread={onOpenThread} onNewChat={onNewChat} noun={noun} onSchedule={onSchedule && ((t) => onSchedule('item', personName(t), [t]))} />
+            <TodoDetail todo={selected} actions={actions} onOpenThread={onOpenThread} onNewChat={onNewChat} onCheckProgress={onCheckProgress} noun={noun} onSchedule={onSchedule && ((t) => onSchedule('item', personName(t), [t]))} />
           </div>
           {divider('detail', '.todo-detail-column')}
         </>
