@@ -1,6 +1,6 @@
 // Run: node scripts/check-needs-reply.mjs
 import { asksQuestion, attentionCount, autoNotAddressed, isNotAddressed, lastReplyTimes, needsReply, questionCardShown, repliedAfter, repliedSince } from '../renderer/src/data/needsReply.ts';
-import { attentionCounts, ticketCounts } from '../renderer/src/data/store.ts';
+import { attentionCounts, paneTabCount, ticketCounts } from '../renderer/src/data/store.ts';
 
 const bot = (text, extra = {}) => ({ author: 'bot', kind: 'fyi', text, ...extra });
 const chat = (text, extra = {}) => ({ author: 'bot', kind: 'chat', text, status: { type: 'chat' }, ...extra });
@@ -171,6 +171,16 @@ cases.push(
     [],
     [{ id: 'todo-chat', fileStatuses: { 'ticket-fake-pane-new.md': { status: 'draft' } } }],
   )), '[[],0]'],
+  ['pane tab: a not-addressed question counts once', paneTabCount([
+    { id: 'tq', threadId: 'todo-chat', author: 'bot', kind: 'chat', text: 'Ship the fake change?', status: { type: 'chat' }, createdAt: 1 },
+  ]), 1],
+  ['pane tab: an unread statement counts, and a question is not counted twice', paneTabCount([
+    { id: 'tu', threadId: 'todo-chat', author: 'bot', kind: 'chat', text: 'Fake status only.', status: { type: 'chat' }, createdAt: 1, unread: true },
+    { id: 'tq2', threadId: 'todo-chat', author: 'bot', kind: 'chat', text: 'Still waiting?', status: { type: 'chat' }, createdAt: 2, unread: true },
+  ]), 2],
+  ['pane tab: read and addressed messages count nothing', paneTabCount([
+    { id: 'tr', threadId: 'followup-chat', author: 'bot', kind: 'chat', text: 'Fake done.', status: { type: 'chat' }, createdAt: 1 },
+  ]), 0],
 );
 
 let failures = 0;

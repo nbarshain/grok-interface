@@ -38,7 +38,6 @@ interface ThreadListProps {
   hasDraft: (threadId: string) => boolean;
   isUnread: (threadId: string) => boolean;
   onSetUnread: (threadId: string, unread: boolean) => void;
-  totalDecisions: number;
   messages: Message[];
   onOpenResult: (threadId: string, messageId: string) => void;
 }
@@ -58,7 +57,6 @@ export function ThreadList({
   hasDraft,
   isUnread,
   onSetUnread,
-  totalDecisions,
   messages,
   onOpenResult,
 }: ThreadListProps) {
@@ -102,7 +100,6 @@ export function ThreadList({
       <div className="thread-list-header">
         <h2>Conversations</h2>
         <div className="thread-list-header-right">
-          <div className="decision-badge">{totalDecisions} open</div>
           <AppearanceButton />
           {onOpenSettings && (
             <button className="settings-btn" onClick={onOpenSettings} title="Settings" aria-label="Settings">

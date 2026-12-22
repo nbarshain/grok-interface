@@ -127,6 +127,21 @@ export function attentionCounts(messages: Message[]): AttentionCounts {
 }
 
 /**
+ * Left-rail count for one AI pane chat: not-addressed messages, plus unread replies that those don't already count.
+ * Opening the tab clears the unread part; not-addressed messages stay until answered.
+ */
+export function paneTabCount(messages: Message[]): number {
+  const attention = attentionCounts(messages);
+  const replies = lastReplyTimes(messages);
+  let extra = 0;
+  for (const m of messages) {
+    const unread = m.unread === true || (m.kind === 'fyi' && m.status.type === 'fyi' && !m.status.read);
+    if (unread && attentionCount(m, repliedSince(replies, m)) === 0) extra += 1;
+  }
+  return attention.total + extra;
+}
+
+/**
  * Unfinished tickets per thread and in total. Plans and notes don't count. A thread that was deleted, or a pane
  * chat (`todo-chat` / `followup-chat`), adds nothing. The same ticket is never counted twice.
  */

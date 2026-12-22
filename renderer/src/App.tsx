@@ -17,7 +17,7 @@ import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
 import { useTodos } from './useTodos';
-import { attentionCounts, createInitialState, getThreadMessages, ticketCounts } from './data/store';
+import { attentionCounts, createInitialState, getThreadMessages, paneTabCount, ticketCounts } from './data/store';
 import type { AppState, BotPayload, Message, ReplyRef, Thread, ThreadActivity, TicketFileStatus } from './data/types';
 import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
@@ -97,7 +97,13 @@ export function App() {
   });
 
   useEffect(() => {
-    const onFocus = () => setState((prev) => (prev.selectedThreadId ? readReplies(prev, prev.selectedThreadId) : prev));
+    const onFocus = () =>
+      setState((prev) => {
+        let next = prev.selectedThreadId ? readReplies(prev, prev.selectedThreadId) : prev;
+        if (tabRef.current === 'todos') next = setThreadUnread(next, TODO_CHAT_ID, false);
+        if (tabRef.current === 'followups') next = setThreadUnread(next, FOLLOWUP_CHAT_ID, false);
+        return next;
+      });
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, []);
@@ -107,6 +113,8 @@ export function App() {
   const counts = useMemo(() => attentionCounts(chatMessages), [chatMessages]);
   const tickets = useMemo(() => ticketCounts(chatMessages, state.threads), [chatMessages, state.threads]);
   const totalDecisions = counts.total;
+  const todoTabCount = useMemo(() => paneTabCount(state.messages.filter((m) => m.threadId === TODO_CHAT_ID)), [state.messages]);
+  const followupTabCount = useMemo(() => paneTabCount(state.messages.filter((m) => m.threadId === FOLLOWUP_CHAT_ID)), [state.messages]);
 
   useEffect(() => {
     if (!window.grok?.loadState) return;
@@ -136,7 +144,11 @@ export function App() {
       setState((prev) => {
         const threads = withInboxFileStatuses(upsertThreads(prev.threads, update.threads, update.renamed), update.fileStatuses);
         const next = { ...prev, threads, messages: appendNew(prev.messages, update.messages) };
-        return prev.selectedThreadId && document.hasFocus() ? readReplies(next, prev.selectedThreadId) : next;
+        if (!document.hasFocus()) return next;
+        let seen = prev.selectedThreadId ? readReplies(next, prev.selectedThreadId) : next;
+        if (tabRef.current === 'todos') seen = setThreadUnread(seen, TODO_CHAT_ID, false);
+        if (tabRef.current === 'followups') seen = setThreadUnread(seen, FOLLOWUP_CHAT_ID, false);
+        return seen;
       });
       void openFetchedFiles(update.messages);
       // A reply may come with Chief of Staff's edits to an approved file.
@@ -388,7 +400,14 @@ export function App() {
   const selectTab = (id: TabId) => {
     setTab(id);
     saveTab(id);
+    if (id === 'todos') setState((prev) => setThreadUnread(prev, TODO_CHAT_ID, false));
+    if (id === 'followups') setState((prev) => setThreadUnread(prev, FOLLOWUP_CHAT_ID, false));
   };
+  useEffect(() => {
+    if (!loaded) return;
+    if (tab === 'todos') setState((prev) => setThreadUnread(prev, TODO_CHAT_ID, false));
+    if (tab === 'followups') setState((prev) => setThreadUnread(prev, FOLLOWUP_CHAT_ID, false));
+  }, [loaded, tab]);
 
   const handleNewThread = useStableCallback((draft: string = '', title: string = 'New discussion') => {
     selectTab('chats');
@@ -742,7 +761,6 @@ export function App() {
         hasDraft={(threadId) => draftThreads.has(threadId)}
         isUnread={(threadId) => isThreadUnread(state, threadId)}
         onSetUnread={handleSetUnread}
-        totalDecisions={totalDecisions}
         messages={chatMessages}
         onOpenResult={handleOpenResult}
       />
@@ -877,7 +895,7 @@ export function App() {
           </button>
         </div>
       )}
-      <TabRail tabs={TABS} active={tab} onSelect={selectTab} />
+      <TabRail tabs={TABS} active={tab} onSelect={selectTab} badges={{ chats: totalDecisions, todos: todoTabCount, followups: followupTabCount }} />
       {TABS.map((t) => (
         <div key={t.id} className="tab-panel" hidden={t.id !== tab}>
           {views[t.id]}
