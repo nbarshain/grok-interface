@@ -113,6 +113,7 @@ export function ThreadView({
   const forceScrollRef = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showJump, setShowJump] = useState(false);
+  const [showTop, setShowTop] = useState(false);
   const [unseen, setUnseen] = useState(false);
   const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
   const [restore, setRestore] = useState<{ held: Message[]; seq: number } | null>(null);
@@ -184,10 +185,12 @@ export function ThreadView({
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight <= NEAR_BOTTOM_PX;
     nearBottomRef.current = nearBottom;
     setShowJump(!nearBottom);
+    setShowTop(list.scrollTop > NEAR_BOTTOM_PX);
     if (nearBottom) setUnseen(false);
   };
 
   const jumpToLatest = () => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  const jumpToTop = () => listRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
 
   const send = (text: string) => {
     forceScrollRef.current = true;
@@ -367,6 +370,13 @@ export function ThreadView({
               </div>
             )}
           </div>
+          {showTop && (
+            <button className="jump-latest-btn jump-top-btn" onClick={jumpToTop} title="Jump to top" aria-label="Jump to top">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <path d="M7 11.5v-9M3 6.5l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          )}
           {showJump && (
             <button className="jump-latest-btn" onClick={jumpToLatest} title="Jump to latest" aria-label="Jump to latest">
               <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">

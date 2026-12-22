@@ -63,20 +63,25 @@ body {
 }
 
 .tab-rail {
-  width: 30px;
+  width: 42px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 8px 0;
+  overflow: visible;
   background: var(--bg-primary);
   border-right: 1px solid var(--border);
 }
 
 .tab-rail-tab {
+  position: relative;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding: 12px 0;
+  gap: 4px;
+  padding: 10px 0 12px;
   border: none;
   border-left: 2px solid transparent;
   background: none;
@@ -84,6 +89,20 @@ body {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+  overflow: visible;
+}
+
+.tab-rail-badge {
+  flex: none;
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: 8px;
+  background: var(--decision);
+  color: white;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
 }
 
 .tab-rail-tab:hover {
@@ -1275,6 +1294,11 @@ body {
 .jump-latest-btn:hover {
   background: var(--option-hover-bg);
   border-color: var(--option-hover-border);
+}
+
+.jump-top-btn {
+  top: 14px;
+  bottom: auto;
 }
 
 .jump-latest-dot {
