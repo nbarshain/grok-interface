@@ -1,5 +1,11 @@
 // Run: node scripts/check-fork.mjs
-import { FORK_CONTEXT_MAX, forkThread, needsForkContext, withForkContext } from '../renderer/src/data/fork.ts';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { FORK_INLINE_MAX, forkFileNote, forkThread, needsForkContext, withForkContext } from '../renderer/src/data/fork.ts';
+
+const { writeForkContext } = createRequire(import.meta.url)('../electron/forkContext.js');
 
 const msg = (id, threadId, author, text, createdAt, extra = {}) => ({
   id, threadId, author, kind: 'chat', text, createdAt, status: { type: 'chat' }, ...(author === 'bot' ? { from: 'Chief of Staff' } : {}), ...extra,
@@ -23,7 +29,14 @@ const forkOfFork = forkThread(withFork, 'f1', 2000);
 
 const mine = (id, delivery) => msg(id, fork.id, 'me', 'x', 1200, { delivery });
 const out = withForkContext('Can we move it to Monday?\nAnd tell the team.', fork.forkedFrom);
-const long = withForkContext('New', { threadId: 'ta', title: 'Long', messages: Array.from({ length: 30 }, (_, i) => ({ id: `l${i}`, author: 'bot', text: 'w'.repeat(1000), createdAt: i })) });
+const huge = 'H'.repeat(FORK_INLINE_MAX + 50);
+const longOrigin = { threadId: 'ta', title: 'Long', messages: [{ id: 'big', author: 'bot', from: 'Chief of Staff', text: huge, createdAt: 1 }] };
+const long = withForkContext('Can we ship the fake change?', longOrigin);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-check-'));
+const saved = writeForkContext(dir, 't1000', long.markdown);
+const savedText = saved.path ? fs.readFileSync(saved.path, 'utf8') : '';
+const badId = writeForkContext(dir, '../escape', 'nope');
+const badBody = writeForkContext(dir, 't1000', '');
 
 const cases = [
   ['fork: history up to and including the message, in order', ids(fork), ['m1', 'm2', 'm3']],
@@ -38,14 +51,24 @@ const cases = [
   ['context: retrying the failed first send carries it', needsForkContext(fork, [mine('s1', 'failed')], 's1'), true],
   ['context: never for a normal thread', needsForkContext(state.threads[0], state.messages, 'm4'), false],
   ['context: sends in other threads don\'t count', needsForkContext(fork, [msg('o', 'ta', 'me', 'x', 1, { delivery: 'sent' })], 's1'), true],
-  ['outbound: labeled turns, then the new message', out, [
+  ['outbound: Noah\'s message first, then the full short history', out.message, [
+    'Can we move it to Monday?\nAnd tell the team.\n',
+    '---',
     'Context: forked from the thread "Widget launch"; prior conversation:',
+    '',
     'Noah: When do widgets ship?',
+    '',
     'Chief of Staff: Checking.',
+    '',
     'Chief of Staff: Widgets ship Friday.',
-    "Noah's new message:\nCan we move it to Monday?\nAnd tell the team.",
-  ].join('\n\n')],
-  ['outbound: a long history drops the oldest turns', [long.length < FORK_CONTEXT_MAX + 200, long.includes('(11 earlier messages left out)'), long.endsWith("Noah's new message:\nNew")], [true, true, true]],
+  ].join('\n')],
+  ['outbound: short fork names the source thread and inlines nothing to a file', [out.forked_from, out.markdown], [{ thread_id: 'ta', title: 'Widget launch' }, undefined]],
+  ['outbound: one huge copied message stays out of the webhook body', [long.message, long.message.includes(huge), long.markdown?.includes(huge), long.markdown?.includes('…') || long.markdown?.includes('left out')], ['Can we ship the fake change?', false, true, false]],
+  ['outbound: long fork still names the source thread', long.forked_from, { thread_id: 'ta', title: 'Long' }],
+  ['file: written inside the attachments folder, untruncated', [saved.path, path.dirname(saved.path ?? ''), savedText.includes(huge), savedText.startsWith('# Forked from "Long"')], [path.join(dir, 'fork-t1000.md'), dir, true, true]],
+  ['file: a thread id that could leave the folder is refused', badId, { error: 'invalid thread id' }],
+  ['file: empty markdown is refused', badBody, { error: 'empty fork context' }],
+  ['note: points at the saved file', forkFileNote('Long', '/tmp/fake/attachments/fork-t1000.md'), '[Context: forked from "Long"; full prior conversation saved to /tmp/fake/attachments/fork-t1000.md]'],
 ];
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

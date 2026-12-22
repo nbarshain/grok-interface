@@ -11,6 +11,7 @@ const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = requ
 const { applyDoneUpdates, applyTodoUpdates, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, TODO_EDIT_FIELDS, UPDATE_KINDS, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
+const { writeForkContext } = require('./forkContext');
 const { cleanAttachments, extOf, IMAGE_MIME, IMAGE_SCHEME, imagePathFromUrl, isInside, MAX_IMAGE_BYTES, sniffImage } = require('./attachments');
 
 // Images reach the renderer only through this scheme, which serves files inside the attachments and inbox folders.
@@ -198,6 +199,8 @@ function readConfig() {
  * @param {{ thread_id: string, message: string, context: unknown, topic?: string, feedback?: unknown, message_ids?: unknown, continues?: unknown, schedule?: unknown, attachments?: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
  */
 async function sendToBot(payload) {
+  // The renderer saves long fork history itself; never forward the markdown if it is still on the payload.
+  if (payload && typeof payload === 'object' && 'forkMarkdown' in payload) delete payload.forkMarkdown;
   const { webhookUrl, webhookKey } = readConfig();
   const what = !('type' in payload)
     ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}${'attachments' in payload && Array.isArray(payload.attachments) ? `, ${payload.attachments.length} image(s)` : ''}${'schedule' in payload ? `, schedule ${/** @type {any} */ (payload.schedule)?.scope} for ${/** @type {any} */ (payload.schedule)?.person} (${/** @type {any} */ (payload.schedule)?.followup_ids?.length} follow-up(s))` : ''}`
@@ -829,6 +832,8 @@ function start() {
     console.log(`[Electron] config: saved webhookUrl=${next.webhookUrl} hasKey=${next.webhookKey !== ''}`);
     return { webhookUrl: next.webhookUrl, hasKey: next.webhookKey !== '' };
   });
+
+  ipcMain.handle('save-fork-context', (_event, threadId, markdown) => writeForkContext(attachmentsDir(), threadId, markdown));
 
   ipcMain.handle('send-to-bot', async (_event, payload) => {
     const result = await sendToBot(payload);

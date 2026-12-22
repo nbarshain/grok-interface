@@ -39,7 +39,7 @@ export function unansweredMessages(threadMessages: Message[], exclude: ReadonlyS
  * One POST for the held messages of a thread (oldest first): their texts joined by a blank line, every id in
  * message_ids, and `continues` with the earlier messages the bot hasn't answered yet.
  */
-export function batchPayload(thread: Thread | undefined, threadMessages: Message[], batch: Message[]): BotPayload {
+export function batchPayload(thread: Thread | undefined, threadMessages: Message[], batch: Message[]): BotPayload & { forkMarkdown?: string } {
   const ids = new Set(batch.map((m) => m.id));
   const first = batch[0];
   const text = batch.map((m) => outboundMessage(m.text, m.replyTo)).filter(Boolean).join('\n\n');
@@ -52,10 +52,14 @@ export function batchPayload(thread: Thread | undefined, threadMessages: Message
   const earlier = unansweredMessages(threadMessages, ids);
   // Two schedule requests held together: the later one wins.
   const schedule = [...batch].reverse().find((m) => m.schedule)?.schedule;
+  const fork = needsForkContext(thread, threadMessages, first.id) ? withForkContext(text, thread!.forkedFrom!) : null;
   return {
     thread_id: first.threadId,
-    message: needsForkContext(thread, threadMessages, first.id) ? withForkContext(text, thread!.forkedFrom!) : text,
+    message: fork ? fork.message : text,
     message_ids: batch.map((m) => m.id),
+    ...(fork ? { forked_from: fork.forked_from } : {}),
+    // Long history isn't in the webhook body. The sender saves it and fills in fork_context_file.
+    ...(fork?.markdown ? { forkMarkdown: fork.markdown } : {}),
     context: { thread_title: thread?.title ?? '', recent, ...(schedule ? { followups: schedule.followups } : {}) },
     ...(schedule ? { schedule: { person: schedule.person, followup_ids: schedule.followup_ids, scope: schedule.scope } } : {}),
     ...(replyTo ? { reply_to: replyTo } : {}),

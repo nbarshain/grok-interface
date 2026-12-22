@@ -12,6 +12,7 @@ import { proposedDate, scheduleMessage } from './data/followups';
 import { chatItems, newChatDraft, FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import type { Attachment } from './data/attachments';
 import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
+import { forkFileNote } from './data/fork';
 import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
@@ -212,7 +213,17 @@ export function App() {
       const paneChat = PANE_CHATS[threadId];
       const base = batchPayload(paneChat?.thread ?? current.threads.find((t) => t.id === threadId), threadMessages, batch);
       const items = threadId === TODO_CHAT_ID ? chatItems(listsRef.current.todos, false) : threadId === FOLLOWUP_CHAT_ID ? chatItems(listsRef.current.followups, true) : null;
-      const payload: BotPayload = paneChat ? { ...base, context: { ...base.context, ...(items ? { items } : {}) }, topic: paneChat.topic } : base;
+      let payload: BotPayload = paneChat ? { ...base, context: { ...base.context, ...(items ? { items } : {}) }, topic: paneChat.topic } : base;
+      if (base.forkMarkdown) {
+        const saved = await window.grok.saveForkContext?.(threadId, base.forkMarkdown);
+        if (!saved || 'error' in saved) throw new Error(saved && 'error' in saved ? saved.error : 'fork context not saved');
+        const { forkMarkdown: _markdown, ...rest } = payload as BotPayload & { forkMarkdown?: string };
+        payload = {
+          ...rest,
+          message: `${base.message}\n\n${forkFileNote(base.forked_from?.title ?? '', saved.path)}`,
+          fork_context_file: saved.path,
+        };
+      }
       ok = (await window.grok.sendToBot(payload)).ok;
     } catch (err) {
       logError('send', err);
