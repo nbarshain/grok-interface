@@ -7,7 +7,7 @@ Desktop app for managing Grok Bot conversations. A front end that organizes conv
 ## What it does
 
 - Two-pane layout: thread queue on the left, conversation on the right
-- Threads that need you appear first under "Needs attention". A pink badge is the number of "Not addressed" messages in the thread. A darker-blue badge with a document icon, to its right, is the number of unfinished tickets (see "See files" below). A thread with only unfinished tickets still appears under Needs attention, with just the blue badge. Opening the thread doesn't clear either badge
+- Threads with "Not addressed" messages appear first under "Needs attention". A pink badge is the number of those messages in the thread. A darker-blue badge with a document icon, to its right, is the number of unfinished tickets (see "See files" below). A thread with only unfinished tickets stays under "Other threads", still showing the blue badge. Opening the thread doesn't clear either badge
 - "Not addressed" bot messages show an amber pill and their own bubble colors, and count once each toward the pink badges (thread badge, "N open", Dock badge). Unfinished tickets are not included in those counts. A message is not addressed when either:
   - Automatically: it's an open decision (until answered), or it asks you something (`needs_reply`, or a line ending in `?` outside code) and you haven't sent a message later in that thread. Your next message in the thread addresses it; nothing is written to the message for this
   - Manually: you chose "Mark not addressed" (hover bar next to Reply, or right-click). It stays until you choose "Mark addressed", even after you reply

@@ -667,7 +667,6 @@ export function App() {
   const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
   const decisionCount = (threadId: string) => counts.byThread.get(threadId) ?? 0;
   const ticketCount = (threadId: string) => tickets.byThread.get(threadId) ?? 0;
-  const attentionRank = (threadId: string) => decisionCount(threadId) + ticketCount(threadId);
   const threadActivity = (threadId: string): ThreadActivity | undefined => {
     const last = getThreadMessages(state, threadId).reduce<Message | undefined>(
       (latest, m) => (latest === undefined || m.createdAt >= latest.createdAt ? m : latest),
@@ -684,7 +683,7 @@ export function App() {
 
   const handleDeleteThread = useStableCallback((threadId: string) => {
     if (!isThreadEmpty(threadId)) return;
-    const ordered = orderThreads(state.threads, attentionRank, lastMessageAt);
+    const ordered = orderThreads(state.threads, decisionCount, lastMessageAt);
     const index = ordered.findIndex((t) => t.id === threadId);
     const neighbour = ordered[index + 1] ?? ordered[index - 1] ?? null;
     setState((prev) => ({

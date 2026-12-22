@@ -144,6 +144,9 @@ cases.push(
   ['attention: unfinished tickets alone add nothing to the pink count', summary(attentionCounts(
     [ticketMsg('tickets', 'Fake: ticket-fake-ready-new.md and ticket-fake-draft-new.md.')],
   )), '[[],0]'],
+  ['grouping: Needs attention is attentionCount > 0, so ticket-only threads stay in Other threads', attentionCounts(
+    [ticketMsg('tickets', 'Fake: ticket-fake-ready-new.md and ticket-fake-draft-new.md.')],
+  ).byThread.get('tickets') ?? 0, 0],
   ['tickets: unfinished tickets alone still count for the blue pill', summary(ticketCounts(
     [ticketMsg('tickets', 'Fake: ticket-fake-ready-new.md and ticket-fake-draft-new.md.')],
     [{ id: 'tickets', fileStatuses: { 'ticket-fake-ready-new.md': { status: 'ready' } } }],

@@ -87,7 +87,7 @@ const cases = [
     { fileStatuses: { 'ticket-fake-a-new.md': { status: 'filed' }, 'ticket-fake-b-new.md': { status: 'dropped' } } },
     msgs(['ticket-fake-a-new.md and ticket-fake-b-new.md']),
   ), 0],
-  ['unfinished count is the See files and sidebar blue-pill number, separate from not-addressed messages', unfinishedTicketCount(
+  ['unfinished count is the See files and sidebar blue-pill number; it does not put a ticket-only thread in Needs attention', unfinishedTicketCount(
     { fileStatuses: { 'ticket-fake-wait-new.md': { status: 'waiting' }, 'ticket-fake-ready-new.md': { status: 'ready' } } },
     msgs(['Fake: ticket-fake-wait-new.md and ticket-fake-ready-new.md. Ship the fake change?']),
   ), 2],

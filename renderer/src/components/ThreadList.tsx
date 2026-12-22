@@ -74,8 +74,8 @@ export function ThreadList({
   }, []);
   const now = Date.now();
 
-  const ordered = orderThreads(threads, (id) => getDecisionCount(id) + getTicketCount(id), getLastMessageAt);
-  const needsAttention = (id: string) => getDecisionCount(id) > 0 || getTicketCount(id) > 0;
+  const ordered = orderThreads(threads, getDecisionCount, getLastMessageAt);
+  const needsAttention = (id: string) => getDecisionCount(id) > 0;
   const threadsWithDecisions = ordered.filter((t) => needsAttention(t.id));
   const threadsWithoutDecisions = ordered.filter((t) => !needsAttention(t.id));
 
