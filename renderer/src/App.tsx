@@ -17,7 +17,7 @@ import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
 import { useTodos } from './useTodos';
-import { attentionCounts, createInitialState, getThreadMessages } from './data/store';
+import { attentionCounts, createInitialState, getThreadMessages, ticketCounts } from './data/store';
 import type { AppState, BotPayload, Message, ReplyRef, Thread, ThreadActivity, TicketFileStatus } from './data/types';
 import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
@@ -103,7 +103,8 @@ export function App() {
 
   // The to-do and follow-up chats live in their tabs, so Chats' list, search and badge leave them out.
   const chatMessages = useMemo(() => state.messages.filter((m) => !PANE_CHATS[m.threadId]), [state.messages]);
-  const counts = useMemo(() => attentionCounts(chatMessages, state.threads), [chatMessages, state.threads]);
+  const counts = useMemo(() => attentionCounts(chatMessages), [chatMessages]);
+  const tickets = useMemo(() => ticketCounts(chatMessages, state.threads), [chatMessages, state.threads]);
   const totalDecisions = counts.total;
 
   useEffect(() => {
@@ -665,6 +666,8 @@ export function App() {
 
   const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
   const decisionCount = (threadId: string) => counts.byThread.get(threadId) ?? 0;
+  const ticketCount = (threadId: string) => tickets.byThread.get(threadId) ?? 0;
+  const attentionRank = (threadId: string) => decisionCount(threadId) + ticketCount(threadId);
   const threadActivity = (threadId: string): ThreadActivity | undefined => {
     const last = getThreadMessages(state, threadId).reduce<Message | undefined>(
       (latest, m) => (latest === undefined || m.createdAt >= latest.createdAt ? m : latest),
@@ -681,7 +684,7 @@ export function App() {
 
   const handleDeleteThread = useStableCallback((threadId: string) => {
     if (!isThreadEmpty(threadId)) return;
-    const ordered = orderThreads(state.threads, decisionCount, lastMessageAt);
+    const ordered = orderThreads(state.threads, attentionRank, lastMessageAt);
     const index = ordered.findIndex((t) => t.id === threadId);
     const neighbour = ordered[index + 1] ?? ordered[index - 1] ?? null;
     setState((prev) => ({
@@ -714,6 +717,7 @@ export function App() {
         onDeleteThread={handleDeleteThread}
         onOpenSettings={window.grok ? () => setSettingsOpen(true) : undefined}
         getDecisionCount={decisionCount}
+        getTicketCount={ticketCount}
         isEmpty={isThreadEmpty}
         getLastMessageAt={lastMessageAt}
         getActivity={threadActivity}

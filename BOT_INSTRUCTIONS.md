@@ -189,7 +189,7 @@ The app links these names anywhere in a message (clicking one opens it in the si
 
 ### `file_statuses`
 
-Each thread's header lists the files it mentions under "See files", with a status pill per ticket. A ticket that isn't Filed or Dropped counts toward the thread's Needs attention badge, so mark it Filed or Dropped once it's done. Add `file_statuses` to a reply (`chat`, `decision` or `fyi`) whenever you create, update, mark waiting or ready, file, or drop a tracked file:
+Each thread's header lists the files it mentions under "See files", with a status pill per ticket. A ticket that isn't Filed or Dropped shows on a darker-blue document badge (sidebar and See files), separate from the pink not-addressed count, so mark it Filed or Dropped once it's done. Add `file_statuses` to a reply (`chat`, `decision` or `fyi`) whenever you create, update, mark waiting or ready, file, or drop a tracked file:
 
 ```json
 "file_statuses": [

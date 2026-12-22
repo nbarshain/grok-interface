@@ -111,28 +111,40 @@ export interface AttentionCounts {
 
 /**
  * Not addressed messages (manual or automatic) per thread and in total; a shown question card counts once per open
- * box. Each unfinished ticket in a thread that is still in the list adds one more. A thread that was deleted, or a
- * pane chat whose messages were left out, adds nothing. The same ticket is never counted twice.
+ * box. Unfinished tickets are counted separately by ticketCounts.
  */
-export function attentionCounts(messages: Message[], threads: Pick<Thread, 'id' | 'fileStatuses'>[] = []): AttentionCounts {
+export function attentionCounts(messages: Message[]): AttentionCounts {
   const replies = lastReplyTimes(messages);
   const byThread = new Map<string, number>();
   let total = 0;
-  const add = (threadId: string, n: number) => {
-    if (!n) return;
-    byThread.set(threadId, (byThread.get(threadId) ?? 0) + n);
+  for (const m of messages) {
+    const n = attentionCount(m, repliedSince(replies, m));
+    if (!n) continue;
+    byThread.set(m.threadId, (byThread.get(m.threadId) ?? 0) + n);
     total += n;
-  };
-  for (const m of messages) add(m.threadId, attentionCount(m, repliedSince(replies, m)));
+  }
+  return { byThread, total };
+}
+
+/**
+ * Unfinished tickets per thread and in total. Plans and notes don't count. A thread that was deleted, or a pane
+ * chat (`todo-chat` / `followup-chat`), adds nothing. The same ticket is never counted twice.
+ */
+export function ticketCounts(messages: Message[], threads: Pick<Thread, 'id' | 'fileStatuses'>[] = []): AttentionCounts {
   const byId = new Map<string, Pick<Message, 'threadId' | 'text'>[]>();
   for (const m of messages) {
     const list = byId.get(m.threadId);
     if (list) list.push(m);
     else byId.set(m.threadId, [m]);
   }
+  const byThread = new Map<string, number>();
+  let total = 0;
   for (const thread of threads) {
     if (thread.id === 'todo-chat' || thread.id === 'followup-chat') continue;
-    add(thread.id, unfinishedTicketCount(thread, byId.get(thread.id) ?? []));
+    const n = unfinishedTicketCount(thread, byId.get(thread.id) ?? []);
+    if (!n) continue;
+    byThread.set(thread.id, n);
+    total += n;
   }
   return { byThread, total };
 }
