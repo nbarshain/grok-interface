@@ -680,7 +680,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
   const flagLabel = flagged ? 'Mark addressed' : 'Mark not addressed';
   const menuItems = [
     { label: 'Reply', onSelect: () => onReply(message) },
-    { label: '/bro', onSelect: () => onBro(message) },
+    { label: 'bro', onSelect: () => onBro(message) },
     ...(isBot ? [{ label: flagLabel, onSelect: toggleFlag }] : []),
     { label: forkMenuLabel, onSelect: () => onFork(message.id) },
     { label: 'Add to to-dos', onSelect: () => onAddTodo(message) },

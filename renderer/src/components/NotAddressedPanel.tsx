@@ -149,7 +149,7 @@ export function NotAddressedPanel({ threadId, messages, onJump, onReply, onBro, 
           items={[
             ...menu.copy,
             { label: 'Reply', onSelect: () => onReply(menu.message) },
-            { label: '/bro', onSelect: () => onBro(menu.message) },
+            { label: 'bro', onSelect: () => onBro(menu.message) },
             menu.addressed
               ? { label: 'Mark not addressed', onSelect: () => onSetNotAddressed(menu.message.id, true) }
               : { label: 'Mark addressed', onSelect: () => onSetNotAddressed(menu.message.id, false) },
