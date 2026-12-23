@@ -33,7 +33,7 @@ export function forkThread(state: Pick<AppState, 'threads' | 'messages'>, messag
 
 /**
  * A new Chats thread seeded with only this one message, copied read-only above the divider.
- * Used from the To-do chat, which is not in state.threads. The original chat is left alone.
+ * Used from the To-do and Follow-up chats, which are not in state.threads. The original chat is left alone.
  */
 export function startThreadFromMessage(
   state: Pick<AppState, 'messages'>,

@@ -65,7 +65,7 @@ interface ThreadViewProps {
   onActivate: () => void;
   /** Starts a new thread with the history up to and including this message. */
   onForkThread: (messageId: string) => void;
-  /** Right-click label for that action. The To-do chat uses "Start New Thread". */
+  /** Right-click label for that action. The To-do and Follow-up chats use "Start a new chat". */
   forkMenuLabel?: string;
   onAddTodo: (message: Message) => void;
   onOpenThread: (threadId: string) => void;
