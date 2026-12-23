@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Message } from '../data/types';
-import { choiceAnswer, OTHER_COMMENTS_KEY, OTHER_COMMENTS_LABEL, questionItems, showSendAll, type KeyedAnswer, type QuestionItem } from '../data/questionItems';
+import { choiceAnswer, OTHER_COMMENTS_KEY, OTHER_COMMENTS_LABEL, questionItems, type KeyedAnswer, type QuestionItem } from '../data/questionItems';
 import { clearQuestionDrafts, questionDraft, setQuestionDraft } from '../data/questionDrafts';
 import { continueList } from './continueList';
 
@@ -184,7 +184,7 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
                 return;
               }
               e.preventDefault();
-              (showSendAll(items.length) ? sendAllRef.current : null)?.focus();
+              sendAllRef.current?.focus();
             }}
           />
           <button type="button" className="question-send" disabled={!otherText} onClick={() => send([], true)}>
@@ -192,11 +192,9 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
           </button>
         </div>
       </div>
-      {showSendAll(items.length) && (
-        <button ref={sendAllRef} type="button" className="question-send-all" disabled={!open.some(filled) && !otherText} onClick={() => send(open, true)}>
-          Send all
-        </button>
-      )}
+      <button ref={sendAllRef} type="button" className="question-send-all" disabled={!open.some(filled) && !otherText} onClick={() => send(open, true)}>
+        Send all
+      </button>
     </div>
   );
 }

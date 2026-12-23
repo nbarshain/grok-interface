@@ -320,11 +320,6 @@ export function openQuestions(message: CardFields & Pick<Message, 'answers'>): Q
 export const OTHER_COMMENTS_KEY = 'other-comments';
 export const OTHER_COMMENTS_LABEL = 'Other Comments';
 
-/** Send all is only for cards with more than one question. */
-export function showSendAll(questionCount: number): boolean {
-  return questionCount > 1;
-}
-
 /** Outbound text for one or more answers, numbered like the bot's list; bold labels, since markdown would renumber a list. */
 export function formatAnswers(answers: Answer[]): string {
   const questions = answers.filter((a) => a.label !== OTHER_COMMENTS_LABEL);
