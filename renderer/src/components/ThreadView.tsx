@@ -44,7 +44,7 @@ interface ThreadViewProps {
   onSetFileStatus?: (threadId: string, fileName: string, status: TicketFileStatus) => void;
   onDeleteThread: (threadId: string) => void;
   /** False when the message didn't make it into the thread; the composer then keeps its text. */
-  onSendMessage: (text: string, replyTo?: ReplyRef, attachments?: Attachment[]) => boolean;
+  onSendMessage: (text: string, replyTo?: ReplyRef, attachments?: Attachment[], keepDraft?: boolean) => boolean;
   /** The open thread's saved draft; read when the thread opens, the composer owns it after that. */
   draft: string;
   onDraftChange: (threadId: string, text: string) => void;
@@ -219,6 +219,9 @@ export function ThreadView({
     setReplyTo(replyRef(message));
     inputRef.current?.focus();
   });
+  const sendBro = useStableCallback((message: Message) => {
+    onSendMessage('/bro', replyRef(message), undefined, true);
+  });
 
   const jumpTo = useStableCallback((messageId: string) => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`);
@@ -266,7 +269,7 @@ export function ThreadView({
   return (
     <div className="thread-area" onMouseDown={onActivate} onFocus={onActivate}>
       {thread && !embedded && (
-        <NotAddressedPanel threadId={thread.id} messages={messages} onJump={jumpTo} onReply={startReply} onSetNotAddressed={onSetNotAddressed} />
+        <NotAddressedPanel threadId={thread.id} messages={messages} onJump={jumpTo} onReply={startReply} onBro={sendBro} onSetNotAddressed={onSetNotAddressed} />
       )}
       <div
         className={`thread-view${dropping ? ' dropping-images' : ''}`}
@@ -358,6 +361,7 @@ export function ThreadView({
                   onDiffFallback={onDiffFallback}
                   onOpenMarkdown={onOpenMarkdown}
                   onReply={startReply}
+                  onBro={sendBro}
                   onJumpTo={jumpTo}
                   onFork={onForkThread}
                   forkMenuLabel={forkMenuLabel}
@@ -637,6 +641,7 @@ interface MessageItemProps {
   onDiffFallback: (threadId: string, text: string) => void;
   onOpenMarkdown: (doc: MarkdownDoc) => void;
   onReply: (message: Message) => void;
+  onBro: (message: Message) => void;
   onJumpTo: (messageId: string) => void;
   onFork: (messageId: string) => void;
   forkMenuLabel: string;
@@ -667,7 +672,7 @@ const ForkedMessageItem = memo(function ForkedMessageItem({ message, threadId, o
 });
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, holdControls, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onJumpTo, onFork, forkMenuLabel, onAddTodo }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, holdControls, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onBro, onJumpTo, onFork, forkMenuLabel, onAddTodo }: MessageItemProps) {
   const [menu, setMenu] = useState<{ at: MenuPosition; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -675,6 +680,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
   const flagLabel = flagged ? 'Mark addressed' : 'Mark not addressed';
   const menuItems = [
     { label: 'Reply', onSelect: () => onReply(message) },
+    { label: '/bro', onSelect: () => onBro(message) },
     ...(isBot ? [{ label: flagLabel, onSelect: toggleFlag }] : []),
     { label: forkMenuLabel, onSelect: () => onFork(message.id) },
     { label: 'Add to to-dos', onSelect: () => onAddTodo(message) },
