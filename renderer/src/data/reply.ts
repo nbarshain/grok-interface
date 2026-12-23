@@ -1,18 +1,17 @@
 import { draftPreviewText } from './messageDrafts.ts';
+import { FORK_INLINE_MAX } from './fork.ts';
 import type { Message, ReplyRef } from './types';
 
-/** Cap on the replied-to text, both in reply_to.text and in the quote, which is built from it. */
-export const REPLY_TEXT_MAX = 8000;
-export const TRUNCATED_MARK = '…(truncated)';
-
-const capped = (text: string) =>
-  text.length > REPLY_TEXT_MAX ? `${text.slice(0, REPLY_TEXT_MAX - TRUNCATED_MARK.length - 1)}\n${TRUNCATED_MARK}` : text;
+/** Same inline budget as fork history: the whole outbound text, quote included. */
+export const REPLY_INLINE_MAX = FORK_INLINE_MAX;
+/** `reply_to.text` preview when the full message is in `reply_context_file`. */
+export const REPLY_PREVIEW_MAX = 300;
 
 export function replyRef(message: Pick<Message, 'id' | 'author' | 'from' | 'text'>): ReplyRef {
   return {
     id: message.id,
     from: message.author === 'me' ? 'Noah' : message.from || 'Bot',
-    text: capped(message.text),
+    text: message.text,
   };
 }
 
@@ -44,6 +43,39 @@ export function quoteBlock(ref: ReplyRef): string {
   return [`${ref.from} wrote:`, ...lines].map((line) => (line.trim() ? `> ${line}` : '>')).join('\n');
 }
 
+/** Noah's text, then the quote after a divider. */
+export function replyInline(text: string, ref: ReplyRef): string {
+  return `${text}\n\n---\n${quoteBlock(ref)}`;
+}
+
+export function replyNeedsFile(text: string, ref: ReplyRef): boolean {
+  return replyInline(text, ref).length > REPLY_INLINE_MAX;
+}
+
+/** Full replied-to message written when the inline quote would pass the budget. */
+export function replyMarkdown(ref: ReplyRef): string {
+  return `${draftPreviewText(ref.text)}\n`;
+}
+
+export function replyFileNote(from: string): string {
+  return `(Replying to ${from}'s message; full text in reply_context_file)`;
+}
+
+export function replyPreview(text: string): string {
+  return text.length <= REPLY_PREVIEW_MAX ? text : text.slice(0, REPLY_PREVIEW_MAX);
+}
+
+/** `reply_to` for the webhook: full text when the quote is inlined, otherwise a short preview plus the file path. */
+export function payloadReplyTo(ref: ReplyRef, filePath?: string): ReplyRef {
+  if (!filePath) return { id: ref.id, from: ref.from, text: ref.text };
+  return { id: ref.id, from: ref.from, text: `${replyPreview(ref.text)}\n\n${filePath}` };
+}
+
+/**
+ * Noah's text always comes first, so a size cap can't cut it off. A short quote follows after `---`.
+ * A long quote is left out here; the caller saves the full message and adds the file note.
+ */
 export function outboundMessage(text: string, ref?: ReplyRef): string {
-  return ref ? `${quoteBlock(ref)}\n\n${text}` : text;
+  if (!ref) return text;
+  return replyNeedsFile(text, ref) ? text : replyInline(text, ref);
 }

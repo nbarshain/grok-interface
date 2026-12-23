@@ -39,6 +39,9 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} threadId @param {string} markdown writes attachments/fork-<threadId>.md and resolves to { path } or { error } */
   saveForkContext: (threadId, markdown) => ipcRenderer.invoke('save-fork-context', threadId, markdown),
 
+  /** @param {string} messageId @param {string} markdown writes attachments/reply-<messageId>.md and resolves to { path } or { error } */
+  saveReplyContext: (messageId, markdown) => ipcRenderer.invoke('save-reply-context', messageId, markdown),
+
   /** @param {string} fileName bare ticket or PR file name; main re-validates it */
   openDiff: (fileName) => ipcRenderer.invoke('open-diff', fileName),
 

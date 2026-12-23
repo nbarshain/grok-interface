@@ -77,7 +77,7 @@ const cases = [
     const source = { id: 'b1', author: 'bot', from: 'Chief of Staff', text: one.rest.replace('Want changes?', '') + '\n\n```slack-draft\nto: @maria\nchannel: #widget-team\n\nHi team, the *export* fix ships Friday.\n\n- CSV first\n```\n\nWant changes?' };
     const out = outboundMessage(draftSendText(parseDrafts(source.text).drafts[0], 'Hi team, the *export* fix ships Friday.\n\n- CSV first'), replyRef(source));
     return [out.split('ships Friday').length - 1, out.includes('slack-draft'), out];
-  })(), [1, false, '> Chief of Staff wrote:\n> Here is the update for the channel:\n>\n> Want changes?\n\nSend this exact Slack message to @maria in #widget-team:\n\n> Hi team, the *export* fix ships Friday.\n>\n> - CSV first']],
+  })(), [1, false, 'Send this exact Slack message to @maria in #widget-team:\n\n> Hi team, the *export* fix ships Friday.\n>\n> - CSV first\n\n---\n> Chief of Staff wrote:\n> Here is the update for the channel:\n>\n> Want changes?']],
   ['draft-only message quotes its one-line summary', quoteBlock({ from: 'Chief of Staff', text: '```slack-draft\nto: @maria\nHi\n```' }), '> Chief of Staff wrote:\n> Slack draft to @maria'],
   ['reply quote skips the fence lines', quoteBlock({ from: 'Chief of Staff', text: 'Send it?\n\n```slack-draft\nto: @maria\nHi\n```' }), '> Chief of Staff wrote:\n> Send it?'],
   ['edit: saved, original body kept', [edited.draftEdits, edited.text === msg.text], [{ d1: { text: 'A, edited' } }, true]],

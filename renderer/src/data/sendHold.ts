@@ -1,7 +1,7 @@
 import { needsForkContext, withForkContext } from './fork.ts';
 import { payloadAttachments } from './attachments.ts';
-import { outboundMessage } from './reply.ts';
-import type { BotPayload, Message, Thread } from './types';
+import { outboundMessage, payloadReplyTo, replyMarkdown, replyNeedsFile, replyPreview } from './reply.ts';
+import type { BotPayload, Message, ReplyRef, Thread } from './types';
 
 /** A send waits this long, restarted by each keystroke in that thread's composer, so back-to-back messages go as one. */
 export const SEND_HOLD_MS = 10_000;
@@ -39,16 +39,33 @@ export function unansweredMessages(threadMessages: Message[], exclude: ReadonlyS
  * One POST for the held messages of a thread (oldest first): their texts joined by a blank line, every id in
  * message_ids, and `continues` with the earlier messages the bot hasn't answered yet.
  */
-export function batchPayload(thread: Thread | undefined, threadMessages: Message[], batch: Message[]): BotPayload & { forkMarkdown?: string } {
+export function batchPayload(thread: Thread | undefined, threadMessages: Message[], batch: Message[]): BotPayload & { forkMarkdown?: string; replyMarkdown?: string } {
   const ids = new Set(batch.map((m) => m.id));
   const first = batch[0];
-  const text = batch.map((m) => outboundMessage(m.text, m.replyTo)).filter(Boolean).join('\n\n');
+  const fullRef = (ref: ReplyRef): ReplyRef => {
+    const original = threadMessages.find((m) => m.id === ref.id);
+    return original ? { ...ref, text: original.text } : ref;
+  };
+  let savedReply: ReplyRef | undefined;
+  const text = batch
+    .map((m) => {
+      if (!m.replyTo) return m.text;
+      const ref = fullRef(m.replyTo);
+      if (replyNeedsFile(m.text, ref)) {
+        savedReply = ref;
+        return m.text;
+      }
+      return outboundMessage(m.text, ref);
+    })
+    .filter(Boolean)
+    .join('\n\n');
   const attachments = payloadAttachments(batch);
   const recent = threadMessages
     .filter((m) => !ids.has(m.id) && m.createdAt <= first.createdAt)
     .slice(-RECENT_CONTEXT)
     .map((m) => ({ role: m.author === 'me' ? ('user' as const) : ('assistant' as const), text: m.text }));
   const replyTo = batch.find((m) => m.replyTo)?.replyTo;
+  const replyRefFull = replyTo ? fullRef(replyTo) : undefined;
   const earlier = unansweredMessages(threadMessages, ids);
   // Two schedule requests held together: the later one wins.
   const schedule = [...batch].reverse().find((m) => m.schedule)?.schedule;
@@ -60,9 +77,11 @@ export function batchPayload(thread: Thread | undefined, threadMessages: Message
     ...(fork ? { forked_from: fork.forked_from } : {}),
     // Long history isn't in the webhook body. The sender saves it and fills in fork_context_file.
     ...(fork?.markdown ? { forkMarkdown: fork.markdown } : {}),
+    // Long replied-to text isn't inlined. The sender saves it and fills in reply_context_file.
+    ...(savedReply ? { replyMarkdown: replyMarkdown(savedReply) } : {}),
     context: { thread_title: thread?.title ?? '', recent, ...(schedule ? { followups: schedule.followups } : {}) },
     ...(schedule ? { schedule: { person: schedule.person, followup_ids: schedule.followup_ids, scope: schedule.scope } } : {}),
-    ...(replyTo ? { reply_to: replyTo } : {}),
+    ...(replyRefFull ? { reply_to: savedReply ? { id: replyRefFull.id, from: replyRefFull.from, text: replyPreview(replyRefFull.text) } : payloadReplyTo(replyRefFull) } : {}),
     ...(attachments.length ? { attachments } : {}),
     ...(earlier.length ? { continues: { message_ids: earlier.map((m) => m.id), text: earlier.map((m) => m.text).join('\n\n') } } : {}),
   };
