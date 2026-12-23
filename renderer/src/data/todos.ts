@@ -30,6 +30,12 @@ export interface Todo {
   took_over_10?: boolean | null;
   /** Follow-ups only (data/followups.ts): who to raise it with. */
   person?: string;
+  /** Follow-ups only: where a mention came from, like Linear or Slack. Separate from `source`. */
+  origin?: string;
+  /** Follow-ups only: someone tagged Noah and it still needs a look. */
+  needs_attention?: boolean;
+  /** Follow-ups only: when that mention arrived. Falls back to created_at. */
+  mentioned_at?: string;
   /** Set when Noah drags it within its section: its place there, on the created_at (ms) scale (see orderKey). */
   order?: number;
   /** ISO time Noah dropped it: it shows only under Dropped until restored, and main removes it 30 days later. */
@@ -137,7 +143,8 @@ export function reorder(items: readonly Todo[], id: string, index: number, desce
 export const needsQuickAnswer = (t: Pick<Todo, 'quick' | 'done_at' | 'took_over_10'>) => !!t.quick && !!t.done_at && t.took_over_10 === undefined;
 
 /** Drop marks it, so Undo and Restore put it back exactly where it was. */
-export const dropTodo = (todos: readonly Todo[], id: string, now: Date): Todo[] => todos.map((t) => (t.id === id ? { ...t, dropped_at: now.toISOString() } : t));
+export const dropTodo = (todos: readonly Todo[], id: string, now: Date): Todo[] =>
+  todos.map((t) => (t.id === id ? { ...t, dropped_at: now.toISOString(), ...(t.needs_attention ? { needs_attention: false } : {}) } : t));
 export const restoreTodo = (todos: readonly Todo[], id: string): Todo[] =>
   todos.map((t) => {
     if (t.id !== id) return t;

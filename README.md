@@ -450,6 +450,8 @@ A follow-up is something to raise with a person next time Noah meets them. Chief
 - `person` (required): the person's display name, e.g. `"Alex Example"`; follow-ups are grouped by it (ignoring case and extra spaces).
 - `title` (required): non-empty text. `created_at` (required): ISO 8601; ordering is newest first by it.
 - `why`, `description`, `from`, `thread_id`, `links`, `priority`, `due`: optional, exactly as for to-dos (`description` in the same Chief of Staff Markdown format; `from` defaults to `Bot`; `thread_id` adds a link back to that chat; `priority` is `unsorted`, `urgent`, `medium` or `later`, default `unsorted`; `due` is `YYYY-MM-DD`). A follow-up file is a to-do file plus `person`, and shows the same way. `quick` is ignored (Quick Wins are to-dos only).
+- `origin` (optional string): where a mention came from, like `Linear`, `Slack` or `GitHub`. Shown as a tag on the row. Separate from `source` / `from`.
+- `needs_attention` (optional boolean) and `mentioned_at` (optional ISO time): when someone tagged Noah. The row shows a pink time bubble (`2:01 PM` today, otherwise `Dec 21, 2:01 PM`) until Noah clicks Mark addressed, checks it off, or drops it. Opening the row does not clear it. If `mentioned_at` is omitted, the bubble uses `created_at`. The Follow-ups rail badge counts these open items plus unread / not-addressed follow-up chat messages.
 - A missing or badly shaped field moves the file to `inbox/rejected/`. Logs: `inbox: accepted follow-up <id> for <person> from <from>` or `inbox: updated follow-up <id> …`.
 
 ### Checking off and editing to-dos and follow-ups (inbox)
@@ -485,7 +487,7 @@ When Noah asks Chief of Staff to check off (or reopen) a to-do or follow-up, or 
 
 - `kind` (required): `"todo_update"` for a to-do, `"followup_update"` for a follow-up.
 - `id` (required): the item's `id`.
-- `followup_update`: `done` (required) is the only field.
+- `followup_update`: at least one of `done` or `needs_attention` (booleans). `done: true` checks it off and clears `needs_attention`; `needs_attention: false` marks the mention addressed without checking it off.
 - `todo_update`: at least one of these, and only the ones present change:
   - `done`: `true` checks it off exactly like Noah's checkbox (it moves to Done with `done_at` set to now; a quick win then asks "Took more than 10 min?" in Quick Wins); `false` reopens it (`done_at: null`).
   - `title`: non-empty string (trimmed).

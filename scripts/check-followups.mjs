@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { groupFollowups, newFollowup, proposedDate, scheduleMessage } from '../renderer/src/data/followups.ts';
 import { batchPayload } from '../renderer/src/data/sendHold.ts';
 import { chatItems, newChatDraft } from '../renderer/src/data/todoPane.ts';
-import { parseTodos, reorder } from '../renderer/src/data/todos.ts';
+import { dropTodo, parseTodos, reorder } from '../renderer/src/data/todos.ts';
 
 const require = createRequire(import.meta.url);
 const { applyDoneUpdates, DROPPED_KEEP_MS, mergeInboxFollowups, mergeInboxTodos, purgeDropped, validateReply } = require('../electron/inbox.js');
@@ -93,8 +93,12 @@ const cases = [
   ['inbox resend replaces the fields but keeps the manual order', [resent.title, resent.order], ['Fake f1, resent', 123]],
   ['reorder a person (newest first): dragging the oldest to the top', [alexMove.length, alexAfter], [1, ['n1', 'n3', 'n2']]],
   ['reorder a person: a newer follow-up still goes on top', alexNew, ['n4', 'n1', 'n3', 'n2']],
-  ['update: valid todo_update / followup_update', [validateReply(upd('x', true)), validateReply({ kind: 'followup_update', id: 'x', done: false, thread_id: 'followup-chat' })], [null, null]],
-  ['update: rejects a missing id or a non-boolean done', [validateReply(upd(' ', true)), validateReply(upd('x', 'yes')), validateReply({ kind: 'followup_update', id: 'x' })], ['missing id', 'done must be true or false', 'done must be true or false']],
+  ['update: valid todo_update / followup_update', [validateReply(upd('x', true)), validateReply({ kind: 'followup_update', id: 'x', done: false, thread_id: 'followup-chat' }), validateReply({ kind: 'followup_update', id: 'x', needs_attention: false })], [null, null, null]],
+  ['mention: origin, needs_attention and mentioned_at are kept; omitted mentioned_at falls back to created_at', (() => { const m = mergeInboxFollowups(empty, [file('fake-m1', { origin: 'Linear', needs_attention: true, mentioned_at: '2026-12-21T19:01:00.000Z', from: 'Chief of Staff' }), file('fake-m2', { origin: 'Slack', needs_attention: true })], now).list.items; return m.map((x) => [x.origin, x.needs_attention, x.mentioned_at, x.source]); })(), [['Linear', true, '2026-12-21T19:01:00.000Z', 'Chief of Staff'], ['Slack', true, at(0), 'Bot']]],
+  ['mention: rejects a bad origin, needs_attention or mentioned_at', [validateReply(file('x', { origin: 1 })), validateReply(file('x', { needs_attention: 'yes' })), validateReply(file('x', { mentioned_at: 'soon' }))], ['origin must be a string', 'needs_attention must be true or false', 'invalid mentioned_at']],
+  ['mention: needs_attention false clears it; done true also clears it', (() => { const list = mergeInboxFollowups(empty, [file('fake-m3', { origin: 'GitHub', needs_attention: true })], now).list; const cleared = applyDoneUpdates(list, [{ kind: 'followup_update', id: 'fake-m3', needs_attention: false }], later).list.items[0]; const checked = applyDoneUpdates(list, [{ kind: 'followup_update', id: 'fake-m3', done: true }], later).list.items[0]; return [cleared.needs_attention, cleared.done_at, checked.needs_attention, checked.done_at]; })(), [false, null, false, later.toISOString()]],
+  ['mention: dropping clears needs_attention', dropTodo([f('fake-m4', 'Alex Example', 1, { needs_attention: true })], 'fake-m4', later)[0].needs_attention, false],
+  ['update: rejects a missing id or a non-boolean done', [validateReply(upd(' ', true)), validateReply(upd('x', 'yes')), validateReply({ kind: 'followup_update', id: 'x' })], ['missing id', 'done must be true or false', 'done or needs_attention is required']],
   ['update: done checks off a hand-added and a bot to-do like the checkbox (done_at and updated_at now)', [applied.changed.map((t) => t.id), applied.list.items[0].done_at, applied.list.items[0].updated_at, applied.list.items[1].done_at, applied.list.items[1].quick], [[handAdded.id, botTodo.id, doneTodo.id], later.toISOString(), later.toISOString(), later.toISOString(), true]],
   ['update: done false reopens', [applied.list.items[2].done_at, applied.list.items[2].updated_at], [null, later.toISOString()]],
   ['update: applying it again changes nothing (keeps the first done_at)', [twice.changed, twice.unchanged, twice.list.items[0].done_at, twice.list.items[0].updated_at], [[], [handAdded.id, doneTodo.id], later.toISOString(), later.toISOString()]],

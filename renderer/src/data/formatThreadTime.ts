@@ -27,3 +27,17 @@ export function formatMessageTime(timestamp: number): string {
   const date = new Date(timestamp);
   return date.toDateString() === new Date().toDateString() ? formatClock(date) : formatDateTime(timestamp);
 }
+
+/** Mention time on a follow-up row: "2:01 PM" today, otherwise "Dec 21, 2:01 PM". */
+export function formatMentionTime(timestamp: number, now = Date.now()): string {
+  const date = new Date(timestamp);
+  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (date.toDateString() === new Date(now).toDateString()) return time;
+  return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
+}
+
+/** When a needs-attention follow-up's mention arrived. */
+export function mentionTime(todo: { mentioned_at?: string; created_at: string }): number {
+  const mentioned = todo.mentioned_at ? Date.parse(todo.mentioned_at) : NaN;
+  return Number.isNaN(mentioned) ? Date.parse(todo.created_at) : mentioned;
+}

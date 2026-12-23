@@ -1,3 +1,4 @@
+import { formatMentionTime, mentionTime } from '../../data/formatThreadTime';
 import { DUE_LABEL, dueFlag, isStale, needsQuickAnswer, PRIORITIES, PRIORITY_LABEL, sourceBadge, type Todo } from '../../data/todos';
 import { useState } from 'react';
 import type { TodoActions } from '../../useTodos';
@@ -48,6 +49,10 @@ export function TodoRow({ todo, actions, selected, overLimit, inQuickWins = fals
         <TodoCheck todo={todo} actions={actions} />
         <span className="todo-title">{todo.title}</span>
         <TodoSource todo={todo} />
+        {followup && todo.origin && <span className="todo-origin">{todo.origin}</span>}
+        {followup && todo.needs_attention && !done && !todo.dropped_at && (
+          <span className="todo-mention-time" title="Needs attention">{formatMentionTime(mentionTime(todo))}</span>
+        )}
         {flag && <span className={`todo-due-flag ${flag}`}>⚑ {DUE_LABEL[flag]}</span>}
         {overLimit && <span className="todo-over-note">over limit</span>}
         {inQuickWins ? (

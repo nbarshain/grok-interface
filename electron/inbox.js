@@ -62,7 +62,12 @@ const LINKS_SHAPE = 'an array of { label, url } or { threadId, messageId? }';
 function validateUpdate(r) {
   if (!nonEmpty(r.id)) return 'missing id';
   if (r.thread_id !== undefined && typeof r.thread_id !== 'string') return 'thread_id must be a string';
-  if (r.kind === 'followup_update') return typeof r.done === 'boolean' ? null : 'done must be true or false';
+  if (r.kind === 'followup_update') {
+    if (r.done !== undefined && typeof r.done !== 'boolean') return 'done must be true or false';
+    if (r.needs_attention !== undefined && typeof r.needs_attention !== 'boolean') return 'needs_attention must be true or false';
+    if (r.done === undefined && r.needs_attention === undefined) return 'done or needs_attention is required';
+    return null;
+  }
   if (!TODO_EDIT_FIELDS.some((k) => r[k] !== undefined)) return `nothing to update (${TODO_EDIT_FIELDS.join(', ')})`;
   if (r.done !== undefined && typeof r.done !== 'boolean') return 'done must be true or false';
   if (r.title !== undefined && !nonEmpty(r.title)) return 'title must be a non-empty string';
@@ -90,6 +95,9 @@ function validateFollowup(r) {
   if (!nonEmpty(r.person)) return 'missing person';
   if (!nonEmpty(r.title)) return 'missing title';
   if (!nonEmpty(r.created_at) || Number.isNaN(Date.parse(r.created_at))) return 'invalid created_at';
+  if (r.origin !== undefined && typeof r.origin !== 'string') return 'origin must be a string';
+  if (r.needs_attention !== undefined && typeof r.needs_attention !== 'boolean') return 'needs_attention must be true or false';
+  if (r.mentioned_at !== undefined && (typeof r.mentioned_at !== 'string' || Number.isNaN(Date.parse(r.mentioned_at)))) return 'invalid mentioned_at';
   return validateDetails(r);
 }
 
@@ -194,7 +202,14 @@ function mergeInboxTodos(todos, replies, now) {
  * @param {Date} now
  */
 function inboxFollowup(r, now) {
-  return { ...inboxTodo({ ...r, quick: undefined }, now), person: r.person.trim() };
+  const mentioned = r.needs_attention === true ? new Date(r.mentioned_at || r.created_at).toISOString() : r.mentioned_at ? new Date(r.mentioned_at).toISOString() : undefined;
+  return {
+    ...inboxTodo({ ...r, quick: undefined }, now),
+    person: r.person.trim(),
+    ...(nonEmpty(r.origin) ? { origin: r.origin.trim() } : {}),
+    ...(r.needs_attention === true ? { needs_attention: true } : {}),
+    ...(mentioned ? { mentioned_at: mentioned } : {}),
+  };
 }
 
 /**
@@ -241,7 +256,7 @@ function mergeInboxFollowups(list, replies, now) {
  * `updated_at`) to now, not done clears it. One already in that state is left alone, so a resend changes nothing.
  * An id not in the list (never there, or deleted) is `unknown`, and nothing is created for it.
  * @param {{ items: any[], received: { id: string, at: string }[] }} list
- * @param {{ id: string, done: boolean }[]} updates
+ * @param {{ id: string, done?: boolean, needs_attention?: boolean }[]} updates
  * @param {Date} now
  */
 function applyDoneUpdates(list, updates, now) {
@@ -255,10 +270,21 @@ function applyDoneUpdates(list, updates, now) {
   for (const u of updates) {
     const index = items.findIndex((t) => t.id === u.id);
     if (index === -1) unknown.push(u.id);
-    else if (!!items[index].done_at === u.done) unchanged.push(u.id);
     else {
-      items[index] = { ...items[index], done_at: u.done ? now.toISOString() : null, updated_at: now.toISOString() };
-      changed.set(u.id, items[index]);
+      const cur = items[index];
+      const doneSame = u.done === undefined || !!cur.done_at === u.done;
+      const attentionSame = u.needs_attention === undefined || !!cur.needs_attention === u.needs_attention;
+      if (doneSame && attentionSame && !(u.done === true && cur.needs_attention)) unchanged.push(u.id);
+      else {
+        const done = u.done === undefined ? !!cur.done_at : u.done;
+        items[index] = {
+          ...cur,
+          ...(u.done !== undefined ? { done_at: u.done ? now.toISOString() : null } : {}),
+          ...(done || u.needs_attention === false ? { needs_attention: false } : u.needs_attention === true ? { needs_attention: true } : {}),
+          updated_at: now.toISOString(),
+        };
+        changed.set(u.id, items[index]);
+      }
     }
   }
   return { list: { ...list, items }, changed: [...changed.values()], unchanged, unknown };
