@@ -453,7 +453,9 @@ export function App() {
     if (fork) openNewThread(fork);
   });
   const handleStartNewThread = useStableCallback((messageId: string) => {
-    const thread = startThreadFromMessage(state, messageId, Date.now(), { threadId: TODO_CHAT_ID, title: TODO_CHAT_THREAD.title });
+    const origin = PANE_CHATS[state.messages.find((m) => m.id === messageId)?.threadId ?? ''];
+    if (!origin) return;
+    const thread = startThreadFromMessage(state, messageId, Date.now(), { threadId: origin.thread.id, title: origin.thread.title });
     if (!thread) return;
     selectTab('chats');
     openNewThread(thread);
@@ -862,8 +864,8 @@ export function App() {
       onDiffFallback={handleDiffFallback}
       onOpenMarkdown={inChats(handleOpenMarkdown)}
       onActivate={noop}
-      onForkThread={thread.id === TODO_CHAT_ID ? handleStartNewThread : inChats(handleForkThread)}
-      forkMenuLabel={thread.id === TODO_CHAT_ID ? 'Start New Thread' : 'Fork thread'}
+      onForkThread={handleStartNewThread}
+      forkMenuLabel="Start a new chat"
       onOpenThread={inChats(handleSelectThread)}
       jumpTo={open.messageId ? { messageId: open.messageId, seq: open.seq } : null}
       onAddTodo={handleAddTodo}

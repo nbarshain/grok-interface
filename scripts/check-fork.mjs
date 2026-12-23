@@ -82,11 +82,24 @@ const todoChat = {
 const todoBefore = JSON.stringify(todoChat);
 const started = startThreadFromMessage(todoChat, 'tc2', 3000, { threadId: 'todo-chat', title: 'To-do chat' });
 cases.push(
-  ['start new thread: copies only the right-clicked To-do chat message', started?.forkedFrom.messages.map((m) => m.id), ['tc2']],
-  ['start new thread: title from the message, origin is To-do chat', [started?.title, started?.forkedFrom.threadId, started?.forkedFrom.title], ['Fake: please add a sample task.', 'todo-chat', 'To-do chat']],
-  ['start new thread: todo-chat messages stay put', JSON.stringify(todoChat) === todoBefore, true],
-  ['start new thread: a message from another thread makes nothing', startThreadFromMessage(todoChat, 'tc2', 1, { threadId: 'followup-chat', title: 'Follow-up chat' }), null],
-  ['start new thread: first send carries only that one copied message', withForkContext('What is the status?', started.forkedFrom).message.includes('Fake: please add a sample task.') && !withForkContext('What is the status?', started.forkedFrom).message.includes('Fake: earlier to-do note.'), true],
+  ['start a new chat: copies only the right-clicked To-do chat message', started?.forkedFrom.messages.map((m) => m.id), ['tc2']],
+  ['start a new chat: title from the message, origin is To-do chat', [started?.title, started?.forkedFrom.threadId, started?.forkedFrom.title], ['Fake: please add a sample task.', 'todo-chat', 'To-do chat']],
+  ['start a new chat: todo-chat messages stay put', JSON.stringify(todoChat) === todoBefore, true],
+  ['start a new chat: a message from another thread makes nothing', startThreadFromMessage(todoChat, 'tc2', 1, { threadId: 'followup-chat', title: 'Follow-up chat' }), null],
+  ['start a new chat: first send carries only that one copied message', withForkContext('What is the status?', started.forkedFrom).message.includes('Fake: please add a sample task.') && !withForkContext('What is the status?', started.forkedFrom).message.includes('Fake: earlier to-do note.'), true],
+);
+
+const followupChat = {
+  threads: [],
+  messages: [
+    msg('fc1', 'followup-chat', 'bot', 'Fake: earlier follow-up note.', 10),
+    msg('fc2', 'followup-chat', 'bot', 'Fake: ask Alex about the sample retro.', 20),
+  ],
+};
+const followupStarted = startThreadFromMessage(followupChat, 'fc2', 4000, { threadId: 'followup-chat', title: 'Follow-up chat' });
+cases.push(
+  ['start a new chat: copies only the right-clicked Follow-up chat message', followupStarted?.forkedFrom.messages.map((m) => m.id), ['fc2']],
+  ['start a new chat: origin is Follow-up chat', [followupStarted?.forkedFrom.threadId, followupStarted?.forkedFrom.title], ['followup-chat', 'Follow-up chat']],
 );
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
