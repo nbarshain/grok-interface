@@ -12,7 +12,7 @@ const { applyDoneUpdates, applyTodoUpdates, mergeFileStatuses, mergeInboxFollowu
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 const { createApprovals } = require('./approvals');
-const { writeForkContext } = require('./forkContext');
+const { writeForkContext, writeReplyContext } = require('./forkContext');
 const { cleanAttachments, extOf, IMAGE_MIME, IMAGE_SCHEME, imagePathFromUrl, isInside, MAX_IMAGE_BYTES, sniffImage } = require('./attachments');
 
 // Images reach the renderer only through this scheme, which serves files inside the attachments and inbox folders.
@@ -202,6 +202,7 @@ function readConfig() {
 async function sendToBot(payload) {
   // The renderer saves long fork history itself; never forward the markdown if it is still on the payload.
   if (payload && typeof payload === 'object' && 'forkMarkdown' in payload) delete payload.forkMarkdown;
+  if (payload && typeof payload === 'object' && 'replyMarkdown' in payload) delete payload.replyMarkdown;
   const { webhookUrl, webhookKey } = readConfig();
   const what = !('type' in payload)
     ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}${'attachments' in payload && Array.isArray(payload.attachments) ? `, ${payload.attachments.length} image(s)` : ''}${'schedule' in payload ? `, schedule ${/** @type {any} */ (payload.schedule)?.scope} for ${/** @type {any} */ (payload.schedule)?.person} (${/** @type {any} */ (payload.schedule)?.followup_ids?.length} follow-up(s))` : ''}`
@@ -894,6 +895,7 @@ function start() {
   });
 
   ipcMain.handle('save-fork-context', (_event, threadId, markdown) => writeForkContext(attachmentsDir(), threadId, markdown));
+  ipcMain.handle('save-reply-context', (_event, messageId, markdown) => writeReplyContext(attachmentsDir(), messageId, markdown));
 
   ipcMain.handle('send-to-bot', async (_event, payload) => {
     const result = await sendToBot(payload);

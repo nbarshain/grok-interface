@@ -80,7 +80,7 @@ export interface Message {
 export interface ReplyRef {
   id: string;
   from: string;
-  /** Truncated copy, so the reference still reads if the original is long. */
+  /** The replied-to text. The webhook keeps it in full when the quote is inlined. */
   text: string;
 }
 
@@ -127,6 +127,8 @@ export interface BotPayload {
   forked_from?: { thread_id: string; title: string };
   /** Set when the copied history was too long to inline: absolute path of the full history under attachments/. */
   fork_context_file?: string;
+  /** Set when the replied-to message was too long to inline: absolute path of the full message under attachments/. */
+  reply_context_file?: string;
 }
 
 export interface GrokApi {
@@ -148,6 +150,8 @@ export interface GrokApi {
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
   /** Writes the full fork history to attachments/ and returns its absolute path. */
   saveForkContext: (threadId: string, markdown: string) => Promise<{ path: string } | { error: string }>;
+  /** Writes the full replied-to message to attachments/ and returns its absolute path. */
+  saveReplyContext: (messageId: string, markdown: string) => Promise<{ path: string } | { error: string }>;
   saveAttachment: (name: string, bytes: Uint8Array) => Promise<Pick<Attachment, 'path' | 'name' | 'mime'> | { error: string }>;
   logError: (where: string, message: string) => void;
   /** false after repeated failed syncs, true after the next successful one. */
