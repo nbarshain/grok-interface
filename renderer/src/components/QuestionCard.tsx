@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Message } from '../data/types';
-import { choiceAnswer, questionItems, type KeyedAnswer, type QuestionItem } from '../data/questionItems';
+import { choiceAnswer, OTHER_COMMENTS_KEY, OTHER_COMMENTS_LABEL, questionItems, type KeyedAnswer, type QuestionItem } from '../data/questionItems';
 import { clearQuestionDrafts, questionDraft, setQuestionDraft } from '../data/questionDrafts';
 import { continueList } from './continueList';
 
@@ -15,7 +15,7 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
   const items = useMemo(() => questionItems(message.text), [message.text]);
   const draftKey = (key: string) => `${message.id}:${key}`;
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(items.map((q) => [q.key, questionDraft(draftKey(q.key)).text ?? ''])),
+    Object.fromEntries([...items.map((q) => [q.key, questionDraft(draftKey(q.key)).text ?? ''] as const), [OTHER_COMMENTS_KEY, questionDraft(draftKey(OTHER_COMMENTS_KEY)).text ?? '']]),
   );
   const [picks, setPicks] = useState<Record<string, string | null>>(() =>
     Object.fromEntries(items.map((q) => [q.key, questionDraft(draftKey(q.key)).pick ?? null])),
@@ -46,12 +46,17 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
     setValue(key, value);
   };
 
-  const send = (questions: QuestionItem[]) => {
+  const otherText = (values[OTHER_COMMENTS_KEY] ?? '').trim();
+  const otherAnswer = (): KeyedAnswer => ({ key: OTHER_COMMENTS_KEY, label: OTHER_COMMENTS_LABEL, question: OTHER_COMMENTS_LABEL, answer: otherText });
+
+  const send = (questions: QuestionItem[], includeOther = false) => {
     const answers = questions
       .filter(filled)
       .map((q) => ({ key: q.key, label: q.label, question: q.question, answer: answerFor(q), ...(isChoice(q) ? { choice: true } : {}) }));
+    if (includeOther && otherText) answers.push(otherAnswer());
     if (!answers.length) return;
     clearQuestionDrafts(answers.map((a) => draftKey(a.key)));
+    if (includeOther && otherText) setValues((prev) => ({ ...prev, [OTHER_COMMENTS_KEY]: '' }));
     onSend(message.id, answers);
   };
 
@@ -63,7 +68,7 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
     }
     e.preventDefault();
     const next = open[index + 1];
-    (next ? boxes.current.get(next.key) : sendAllRef.current)?.focus();
+    (next ? boxes.current.get(next.key) : boxes.current.get(OTHER_COMMENTS_KEY) ?? sendAllRef.current)?.focus();
   };
 
   const boxRef = (key: string) => (el: HTMLTextAreaElement | null) => {
@@ -159,7 +164,35 @@ export function QuestionCard({ message, onSend }: QuestionCardProps) {
           </div>
         ),
       )}
-      <button ref={sendAllRef} type="button" className="question-send-all" disabled={!open.some(filled)} onClick={() => send(open)}>
+      <div className="question-row">
+        <label className="question-label" htmlFor={`${message.id}-${OTHER_COMMENTS_KEY}`}>
+          {OTHER_COMMENTS_LABEL}
+        </label>
+        <div className="question-input-row">
+          <textarea
+            id={`${message.id}-${OTHER_COMMENTS_KEY}`}
+            ref={boxRef(OTHER_COMMENTS_KEY)}
+            className="question-input"
+            rows={2}
+            placeholder="Other comments… (Enter: next box, Shift+Enter: new line)"
+            value={values[OTHER_COMMENTS_KEY] ?? ''}
+            onChange={(e) => setValue(OTHER_COMMENTS_KEY, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              if (e.shiftKey) {
+                if (continueList(e.currentTarget)) e.preventDefault();
+                return;
+              }
+              e.preventDefault();
+              sendAllRef.current?.focus();
+            }}
+          />
+          <button type="button" className="question-send" disabled={!otherText} onClick={() => send([], true)}>
+            Send
+          </button>
+        </div>
+      </div>
+      <button ref={sendAllRef} type="button" className="question-send-all" disabled={!open.some(filled) && !otherText} onClick={() => send(open, true)}>
         Send all
       </button>
     </div>
