@@ -317,10 +317,25 @@ export function openQuestions(message: CardFields & Pick<Message, 'answers'>): Q
   return questionItems(message.text).filter((q) => !message.answers?.[q.key]);
 }
 
+export const OTHER_COMMENTS_KEY = 'other-comments';
+export const OTHER_COMMENTS_LABEL = 'Other Comments';
+
+/** Send all is only for cards with more than one question. */
+export function showSendAll(questionCount: number): boolean {
+  return questionCount > 1;
+}
+
 /** Outbound text for one or more answers, numbered like the bot's list; bold labels, since markdown would renumber a list. */
 export function formatAnswers(answers: Answer[]): string {
-  const head = answers.length === 1 ? 'Answer to your question:' : 'Answers to your questions:';
-  return [head, ...answers.map((a) => (a.choice ? `**${a.label}.** ${a.answer.trim()}` : `**${a.label}.** ${a.question}\n${a.answer.trim()}`))].join('\n\n');
+  const questions = answers.filter((a) => a.label !== OTHER_COMMENTS_LABEL);
+  const other = answers.find((a) => a.label === OTHER_COMMENTS_LABEL)?.answer.trim();
+  const parts: string[] = [];
+  if (questions.length) {
+    const head = questions.length === 1 ? 'Answer to your question:' : 'Answers to your questions:';
+    parts.push([head, ...questions.map((a) => (a.choice ? `**${a.label}.** ${a.answer.trim()}` : `**${a.label}.** ${a.question}\n${a.answer.trim()}`))].join('\n\n'));
+  }
+  if (other) parts.push(questions.length ? `**${OTHER_COMMENTS_LABEL}.**\n${other}` : `Other comments:\n\n**${OTHER_COMMENTS_LABEL}.**\n${other}`);
+  return parts.join('\n\n');
 }
 
 /** The stored and sent answer for a multiple-choice item: the typed "Other" wins over a pick. */

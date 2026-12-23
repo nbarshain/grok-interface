@@ -114,7 +114,6 @@ export function App() {
   const tickets = useMemo(() => ticketCounts(chatMessages, state.threads), [chatMessages, state.threads]);
   const totalDecisions = counts.total;
   const todoTabCount = useMemo(() => paneTabCount(state.messages.filter((m) => m.threadId === TODO_CHAT_ID)), [state.messages]);
-  const followupTabCount = useMemo(() => paneTabCount(state.messages.filter((m) => m.threadId === FOLLOWUP_CHAT_ID)), [state.messages]);
 
   useEffect(() => {
     if (!window.grok?.loadState) return;
@@ -360,6 +359,10 @@ export function App() {
   tabRef.current = tab;
   const [todos, baseTodoActions] = useTodos();
   const [followups, baseFollowupActions] = useTodos('followups');
+  const followupTabCount = useMemo(
+    () => paneTabCount(state.messages.filter((m) => m.threadId === FOLLOWUP_CHAT_ID)) + followups.filter((f) => f.needs_attention && !f.done_at && !f.dropped_at).length,
+    [state.messages, followups],
+  );
   // A held send goes out from a timer; it reads the lists as they are then.
   const listsRef = useRef({ todos, followups });
   listsRef.current = { todos, followups };

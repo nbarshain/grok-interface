@@ -676,6 +676,27 @@ body {
   overflow-wrap: anywhere;
 }
 
+.todo-origin {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--link-on-bot);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.todo-mention-time {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--decision);
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .todo-source {
   flex-shrink: 0;
   padding: 1px 7px;

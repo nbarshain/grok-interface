@@ -1,5 +1,5 @@
 // Run: TZ=America/New_York node scripts/check-format-thread-time.mjs
-import { formatClock, formatDateTime, formatMessageTime, formatThreadTime } from '../renderer/src/data/formatThreadTime.ts';
+import { formatClock, formatDateTime, formatMentionTime, formatMessageTime, formatThreadTime, mentionTime } from '../renderer/src/data/formatThreadTime.ts';
 
 if (process.env.TZ !== 'America/New_York') {
   console.error('Run with TZ=America/New_York so the expected clock times are deterministic.');
@@ -62,6 +62,10 @@ const dateTimeCases = [
   ['formatDateTime: today keeps the date', formatDateTime(today.getTime()), `${todayDate}, 15:29`],
   ['formatDateTime: another day', formatDateTime(at(2026, 12, 2, 9, 5)), 'Dec 2, 09:05'],
   ['formatMessageTime ("Added"): today is just the time', formatMessageTime(today.getTime()), '15:29'],
+  ['formatMentionTime: today is 12-hour local', formatMentionTime(at(2026, 12, 2, 14, 1), at(2026, 12, 2, 15, 42)), '2:01 PM'],
+  ['formatMentionTime: earlier day includes the date', formatMentionTime(at(2026, 12, 21, 14, 1), at(2026, 12, 22, 9, 0)), 'Dec 21, 2:01 PM'],
+  ['mentionTime: mentioned_at wins', mentionTime({ mentioned_at: '2026-12-21T19:01:00.000Z', created_at: '2026-12-20T00:00:00.000Z' }), Date.parse('2026-12-21T19:01:00.000Z')],
+  ['mentionTime: omitted mentioned_at uses created_at', mentionTime({ created_at: '2026-12-20T00:00:00.000Z' }), Date.parse('2026-12-20T00:00:00.000Z')],
 ];
 for (const [name, actual, expected] of dateTimeCases) {
   const ok = actual === expected;

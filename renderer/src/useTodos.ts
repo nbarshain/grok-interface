@@ -8,7 +8,7 @@ export interface TodoActions {
   insert: (todo: Todo) => void;
   setPriority: (id: string, priority: Priority) => void;
   setDone: (id: string, done: boolean) => void;
-  edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due' | 'quick' | 'took_over_10' | 'person' | 'comments'>>) => void;
+  edit: (id: string, change: Partial<Pick<Todo, 'title' | 'description' | 'due' | 'quick' | 'took_over_10' | 'person' | 'comments' | 'needs_attention'>>) => void;
   /** "Still doing this?" → Keep: bumps updated_at only. */
   keep: (id: string) => void;
   /** Moves it to Dropped (dropped_at); App wraps this to offer Undo. */
@@ -70,7 +70,7 @@ export function useTodos(list: 'todos' | 'followups' = 'todos'): [Todo[], TodoAc
       },
       insert: (todo) => setTodos((prev) => [...prev, todo]),
       setPriority: (id, priority) => change(id, { priority }),
-      setDone: (id, done) => change(id, { done_at: done ? new Date().toISOString() : null }),
+      setDone: (id, done) => change(id, { done_at: done ? new Date().toISOString() : null, ...(done ? { needs_attention: false } : {}) }),
       edit: (id, c) => change(id, c),
       keep: (id) => change(id, {}),
       drop: (id) => setTodos((prev) => dropTodo(prev, id, new Date())),

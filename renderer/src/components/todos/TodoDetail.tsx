@@ -71,6 +71,11 @@ function DetailBody({ todo, actions, onOpenThread, onNewChat, onCheckProgress, o
           <button type="button" className="todo-quick-toggle" title="Start a new chat about this in Chats" onClick={() => onNewChat(todo)}>
             New chat
           </button>
+          {followup && todo.needs_attention && !done && (
+            <button type="button" className="todo-quick-toggle" title="Clear needs attention" onClick={() => actions.edit(todo.id, { needs_attention: false })}>
+              Mark addressed
+            </button>
+          )}
           {!followup && !done && onCheckProgress && (
             <button type="button" className="todo-quick-toggle" title="Ask Chief of Staff in the To-do chat whether this is done" onClick={() => onCheckProgress(todo)}>
               Check Progress

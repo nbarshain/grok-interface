@@ -276,5 +276,7 @@ A follow-up is something to raise with a person next time the user meets them:
 ```
 
 - The app requires `id`, `person`, `title` and `created_at`; always include `why`, `description`, `links`, `from` and `thread_id` too.
+- Optional mention fields: `origin` (where the conversation happened, like `"Linear"`, `"Slack"`, `"GitHub"`, or any other source string; this is separate from `from` / `source`, which name the author or bot), `needs_attention` (`true` when someone tagged the user and it still needs a look), and `mentioned_at` (ISO time that mention came through). If `needs_attention` is `true` and `mentioned_at` is omitted, the app uses `created_at`.
+- When someone tags the user in a conversation (Linear, Slack, GitHub, or anywhere else), store it as a `kind: "followup"` under that person's name with `origin`, `needs_attention: true`, and `mentioned_at`.
 - A later `followup` file with the same `id` replaces all its fields (a field left out is removed), so send every field again. A follow-up the user deleted stays deleted.
-- To check one off or reopen it without touching anything else: `{ "kind": "followup_update", "id": "fake-followup-0001", "done": true, "created_at": "2026-12-18T06:20:00Z" }`. `done` is its only field.
+- To check one off, reopen it, or clear needs attention without touching anything else: `{ "kind": "followup_update", "id": "fake-followup-0001", "done": true, "created_at": "2026-12-18T06:20:00Z" }` or `{ "kind": "followup_update", "id": "fake-followup-0001", "needs_attention": false }`. At least one of `done` or `needs_attention` is required. Checking off (`done: true`) or dropping a follow-up also clears `needs_attention`. Opening the follow-up does not.

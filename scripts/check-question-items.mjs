@@ -1,6 +1,6 @@
 // Run: node scripts/check-question-items.mjs
 import { createRequire } from 'node:module';
-import { choiceAnswer, formatAnswers, openQuestions, questionItems, withAnswers } from '../renderer/src/data/questionItems.ts';
+import { choiceAnswer, formatAnswers, openQuestions, questionItems, showSendAll, withAnswers } from '../renderer/src/data/questionItems.ts';
 import { isNotAddressed } from '../renderer/src/data/needsReply.ts';
 
 const require = createRequire(new URL('../renderer/package.json', import.meta.url));
@@ -165,6 +165,10 @@ const cases = [
   ['no boxes on Noah\'s messages', openQuestions({ author: 'me', kind: 'chat', text: sixItems }).length, 0],
   ['no boxes on decision cards', openQuestions({ author: 'bot', kind: 'decision', text: sixItems }).length, 0],
   ['format one answer', formatAnswers([{ label: '4', question: 'Ship before the freeze?', answer: ' Yes, Dec 12. ' }]), 'Answer to your question:\n\n**4.** Ship before the freeze?\nYes, Dec 12.'],
+  ['Other Comments alone sends like a single reply', formatAnswers([{ label: 'Other Comments', question: 'Other Comments', answer: ' Fake extra note ' }]), 'Other comments:\n\n**Other Comments.**\nFake extra note'],
+  ['Send all includes Other Comments and does not count it as a question', formatAnswers([{ label: '1', question: 'A?', answer: 'Yes' }, { label: '2', question: 'B?', answer: 'No' }, { label: 'Other Comments', question: 'Other Comments', answer: 'Also this' }]), 'Answers to your questions:\n\n**1.** A?\nYes\n\n**2.** B?\nNo\n\n**Other Comments.**\nAlso this'],
+  ['Other Comments does not change the open-question count', openQuestions({ author: 'bot', kind: 'chat', text: '1. Ship it?\n2. When?' }).length, 2],
+  ['Send all shows only when there is more than one question', [showSendAll(1), showSendAll(2), showSendAll(0)], [false, true, false]],
   ['format several answers', formatAnswers([{ label: '4', question: 'A?', answer: 'Yes' }, { label: '6', question: 'B?', answer: 'EX-100\nbecause it is older' }]),
     'Answers to your questions:\n\n**4.** A?\nYes\n\n**6.** B?\nEX-100\nbecause it is older'],
   ['Send all on 1, 4, 5 renders 1, 4, 5', rendered(formatAnswers(rolloutAnswers)), { lists: 0, labels: ['1.', '4.', '5.'] }],
