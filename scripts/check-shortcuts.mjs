@@ -23,6 +23,7 @@ const cases = [
   ['pasted draft: inner lines and leading text kept', pastedDraft('  line one\nline two\n'), '  line one\nline two\n'],
   ['pasted draft: empty or blank clipboard is no draft', [pastedDraft(''), pastedDraft(' \n ')], ['', '']],
   ['Cmd+K, Cmd+F and Cmd+S are not taken', [appShortcut(k('k', cmd)), appShortcut(k('f', cmd)), appShortcut(k('s', cmd))], [null, null, null]],
+  ['Cmd+B / Ctrl+B: send /bro; Shift or Alt variants are left alone', [appShortcut(k('b', cmd, 'KeyB')), appShortcut(k('b', ctrl, 'KeyB')), appShortcut(k('B', { ...cmd, shiftKey: true }, 'KeyB')), appShortcut(k('b'))], ['send-bro', 'send-bro', null, null]],
   ['Cmd+1 / Cmd+2 pick To-dos / Chats', [tabForKey(digitShortcut(k('1', cmd, 'Digit1')))?.id, tabForKey(digitShortcut(k('2', ctrl, 'Digit2')))?.id], ['todos', 'chats']],
   ['tab digit by code when the layout needs Shift for digits', digitShortcut(k('&', cmd, 'Digit1')), '1'],
   ['plain 1, Cmd+Shift+1, Cmd+Alt+1 and Cmd+0 are not tab keys', [digitShortcut(k('1')), digitShortcut(k('!', { ...cmd, shiftKey: true }, 'Digit1')), digitShortcut(k('1', { ...cmd, altKey: true }, 'Digit1')), digitShortcut(k('0', cmd, 'Digit0'))], [null, null, null, null]],

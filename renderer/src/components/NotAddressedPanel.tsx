@@ -18,12 +18,13 @@ interface NotAddressedPanelProps {
   messages: Message[];
   onJump: (messageId: string) => void;
   onReply: (message: Message) => void;
+  onBro: (message: Message) => void;
   onSetNotAddressed: (messageId: string, flagged: boolean) => void;
 }
 
 type Linger = 'addressed' | 'fading';
 
-export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNotAddressed }: NotAddressedPanelProps) {
+export function NotAddressedPanel({ threadId, messages, onJump, onReply, onBro, onSetNotAddressed }: NotAddressedPanelProps) {
   const [collapsed, setCollapsed] = useState(loadPanelCollapsed);
   const [lingering, setLingering] = useState<Map<string, Linger>>(() => new Map());
   const [menu, setMenu] = useState<{ at: MenuPosition; message: Message; addressed: boolean; copy: MenuItem[] } | null>(null);
@@ -148,6 +149,7 @@ export function NotAddressedPanel({ threadId, messages, onJump, onReply, onSetNo
           items={[
             ...menu.copy,
             { label: 'Reply', onSelect: () => onReply(menu.message) },
+            { label: '/bro', onSelect: () => onBro(menu.message) },
             menu.addressed
               ? { label: 'Mark not addressed', onSelect: () => onSetNotAddressed(menu.message.id, true) }
               : { label: 'Mark addressed', onSelect: () => onSetNotAddressed(menu.message.id, false) },

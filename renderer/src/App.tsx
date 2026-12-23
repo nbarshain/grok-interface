@@ -451,35 +451,6 @@ export function App() {
     handleOpenMarkdown({ ...last, text: result.text, current: result.current, backupPath: result.backupPath });
   });
 
-  // Capture phase, so these work from the composer and the drawer's editors too (Cmd+] is the drawer's own).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tabDef = tabForKey(digitShortcut(e));
-      if (tabDef) {
-        e.preventDefault();
-        e.stopPropagation();
-        selectTab(tabDef.id);
-        return;
-      }
-      const shortcut = appShortcut(e);
-      if (!shortcut || shortcut === 'close-file') return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (shortcut === 'new-thread') handleNewThread();
-      else if (shortcut === 'paste-new-thread') void handlePasteNewThread();
-      else if (shortcut === 'message-to-todo') addTodoFromActiveMessage();
-      // On the Follow-ups tab it opens that tab's chat instead.
-      else if (shortcut === 'todo-chat') (tabRef.current === 'followups' ? openFollowupChat : openTodoChat)();
-      else if (shortcut === 'toggle-detail') {
-        const tab = tabRef.current;
-        if (tab === 'todos' || tab === 'followups') setDetailToggle((t) => ({ ...t, [tab]: t[tab] + 1 }));
-      }
-      else void openLastFile();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [handleNewThread, handlePasteNewThread, addTodoFromActiveMessage, openLastFile]);
-
   const handleForkThread = useStableCallback((messageId: string) => {
     const fork = forkThread(state, messageId, Date.now());
     if (fork) openNewThread(fork);
@@ -536,10 +507,10 @@ export function App() {
   };
 
   /** True once the message is in state (held); the composer clears only then, so a failure keeps the text. */
-  const sendIn = (threadId: string, text: string, replyTo?: ReplyRef, attachments: Attachment[] = []): boolean => {
+  const sendIn = (threadId: string, text: string, replyTo?: ReplyRef, attachments: Attachment[] = [], keepDraft?: boolean): boolean => {
     if (!text.trim() && !attachments.length) return false;
     try {
-      const edits = unsharedDraftEdits(state.messages, threadId);
+      const edits = keepDraft ? [] : unsharedDraftEdits(state.messages, threadId);
       if (edits.length) {
         setState((prev) => ({
           ...prev,
@@ -548,23 +519,61 @@ export function App() {
       }
       const blocks = edits.map((e) => `${draftEditBlock(e.text)}\n\n`).join('');
       postMessage(threadId, blocks + text.trim(), true, replyTo, undefined, undefined, attachments);
-      setDraft(threadId, '');
+      if (!keepDraft) setDraft(threadId, '');
       return true;
     } catch (err) {
       logError('send', err);
       return false;
     }
   };
-  const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef, attachments?: Attachment[]) => {
+  const handleSendMessage = useStableCallback((text: string, replyTo?: ReplyRef, attachments?: Attachment[], keepDraft?: boolean) => {
     const target = sendTarget(state.threads, state.selectedThreadId, Date.now());
     if (target.newThread) {
       openNewThread(target.newThread);
       persistNow([], [target.newThread]);
     }
-    return sendIn(target.threadId, text, replyTo, attachments);
+    return sendIn(target.threadId, text, replyTo, attachments, keepDraft);
   });
-  const handleSendTodoChat = useStableCallback((text: string, replyTo?: ReplyRef, attachments?: Attachment[]) => sendIn(TODO_CHAT_ID, text, replyTo, attachments));
-  const handleSendFollowupChat = useStableCallback((text: string, replyTo?: ReplyRef, attachments?: Attachment[]) => sendIn(FOLLOWUP_CHAT_ID, text, replyTo, attachments));
+  const handleSendTodoChat = useStableCallback((text: string, replyTo?: ReplyRef, attachments?: Attachment[], keepDraft?: boolean) => sendIn(TODO_CHAT_ID, text, replyTo, attachments, keepDraft));
+  const handleSendFollowupChat = useStableCallback((text: string, replyTo?: ReplyRef, attachments?: Attachment[], keepDraft?: boolean) => sendIn(FOLLOWUP_CHAT_ID, text, replyTo, attachments, keepDraft));
+  const sendBro = useStableCallback(() => {
+    const tab = tabRef.current;
+    if (tab === 'todos') return handleSendTodoChat('/bro', undefined, undefined, true);
+    if (tab === 'followups') return handleSendFollowupChat('/bro', undefined, undefined, true);
+    if (!stateRef.current.selectedThreadId) return false;
+    return handleSendMessage('/bro', undefined, undefined, true);
+  });
+  // Capture phase, so these work from the composer and the drawer's editors too (Cmd+] is the drawer's own).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tabDef = tabForKey(digitShortcut(e));
+      if (tabDef) {
+        e.preventDefault();
+        e.stopPropagation();
+        selectTab(tabDef.id);
+        return;
+      }
+      const shortcut = appShortcut(e);
+      if (!shortcut || shortcut === 'close-file') return;
+      // Drawer editors keep Cmd+B for bold.
+      if (shortcut === 'send-bro' && document.activeElement?.closest('.markdown-drawer')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (shortcut === 'new-thread') handleNewThread();
+      else if (shortcut === 'paste-new-thread') void handlePasteNewThread();
+      else if (shortcut === 'message-to-todo') addTodoFromActiveMessage();
+      // On the Follow-ups tab it opens that tab's chat instead.
+      else if (shortcut === 'todo-chat') (tabRef.current === 'followups' ? openFollowupChat : openTodoChat)();
+      else if (shortcut === 'send-bro') sendBro();
+      else if (shortcut === 'toggle-detail') {
+        const tab = tabRef.current;
+        if (tab === 'todos' || tab === 'followups') setDetailToggle((t) => ({ ...t, [tab]: t[tab] + 1 }));
+      }
+      else void openLastFile();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [handleNewThread, handlePasteNewThread, addTodoFromActiveMessage, openLastFile, sendBro]);
   // "Schedule call" / "Schedule meeting": a normal send in the follow-up chat (hold, retry, Not sent), shown there.
   const handleSchedule = useStableCallback((scope: 'item' | 'person', person: string, items: Todo[]) => {
     if (!items.length) return;

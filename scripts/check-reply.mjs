@@ -51,6 +51,7 @@ const cases = [
   ['quote keeps long lines whole', quoteBlock(replyRef({ id: 'b5', author: 'bot', text: 'y'.repeat(400) })).split('\n')[1].length, 2 + 400],
   ['quote drops edge blank lines, keeps indentation', quoteBlock(replyRef({ id: 'b9', author: 'bot', from: 'Bot', text: '\n\n  code()\n \nend\n\n' })), '> Bot wrote:\n>   code()\n>\n> end'],
   ['outbound with reply: Noah first, then the quote', shortOut, 'No, keep them out.\n\n---\n> Bot wrote:\n> One?'],
+  ['/bro reply: same payload, user text first', outboundMessage('/bro', replyRef({ id: 'b4', author: 'bot', from: 'Bot', text: 'One?' })), '/bro\n\n---\n> Bot wrote:\n> One?'],
   ['outbound without reply is unchanged', outboundMessage('Plain message'), 'Plain message'],
   ['short reply stays under the inline budget', [shortOut.length <= REPLY_INLINE_MAX, shortOut.startsWith('No, keep them out.')], [true, true]],
   ['long quote plus long answers: Noah\'s text is first and complete', [longOut, longOut.startsWith(answers), longOut.includes(quote)], [answers, true, false]],
