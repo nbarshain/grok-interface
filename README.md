@@ -4,7 +4,7 @@ Desktop app that gathers Grok Bot conversations in one place so you can see what
 
 ## The problem
 
-Noah runs many Grok Bots. Their messages, decisions, questions, to-dos, follow-ups, and ticket drafts get scattered across chats and are easy to lose track of. A thread that still needs an answer can sit next to one that is already done, and a ticket draft or an outgoing Slack reply can disappear into a long conversation.
+If you run several Grok Bots, their messages, decisions, questions, to-dos, follow-ups, and ticket drafts get scattered across chats and are easy to lose track of. A thread that still needs an answer can sit next to one that is already done, and a ticket draft or an outgoing Slack reply can disappear into a long conversation.
 
 ## The solution
 
@@ -27,6 +27,14 @@ The app runs on your desktop. What you send goes out through Chief of Staff, and
 **Follow-ups.** The same kind of list, grouped by person, for things to raise next time you meet them. Its chat can ask the bot to schedule a call.
 
 **Files and tickets.** Ticket, PR, and plan names in a chat open in a side panel. You can edit them, compare a rewrite with the current version, and see which tickets are still unfinished.
+
+## How it's built
+
+Grok Interface is a desktop app. Electron runs the window and the main process. The screens are React, built with Vite.
+
+There is no app server and no cloud database. Threads, to-dos, follow-ups, settings, and images stay on this computer as files in the app's user data folder, mostly JSON.
+
+When you send a message, the app posts it to Chief of Staff's webhook. The bot writes replies as files in an inbox folder in that same data folder, and the app picks them up. If a reply never arrived, the app can ask Chief of Staff to send missed ones again.
 
 ## Features by pane
 
@@ -67,14 +75,22 @@ The app runs on your desktop. What you send goes out through Chief of Staff, and
 
 You can also change message colors and chat width from the Aa button, and the dock badge shows how many messages still need you.
 
-## Getting started
+## Installation
+
+You need Node.js and npm. This repo does not pin a Node version. The Spotlight launcher and the menu-bar rename are macOS-only.
 
 ```bash
+git clone https://github.com/nbarshain/grok-interface.git
+cd grok-interface
 npm run setup
 npm run dev
 ```
 
-Full setup, where data lives, and how the bot connects are in [AGENTS.md](AGENTS.md). On a Mac you can also install a Spotlight launcher from that file.
+`npm run setup` installs dependencies and builds the UI. `npm run dev` starts the app. There is no script that packages a standalone app; `npm run build:renderer` only builds the UI.
+
+On a Mac, `npm run install-launcher` adds a Spotlight launcher that starts the app from this repo.
+
+For the bot, create a webhook routine on Chief of Staff and save its URL and secret in the app's Settings. Copy [BOT_INSTRUCTIONS.md](BOT_INSTRUCTIONS.md) into the bot. The full setup is in [AGENTS.md](AGENTS.md).
 
 ## For bots
 
