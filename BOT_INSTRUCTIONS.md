@@ -1,6 +1,6 @@
 # Bot instructions for grok-interface
 
-Copy this file into your Grok Bot's instructions (and its webhook routine's prompt). It's the contract between the bot and the app: what the app sends, what the bot writes back, and how to format replies so the app's cards work. [README.md](README.md) has the full technical reference; everything here matches it and the code (`electron/inbox.js`, `electron/main.js`, `renderer/src/data/questionItems.ts`).
+Copy this file into your Grok Bot's instructions (and its webhook routine's prompt). It's the contract between the bot and the app: what the app sends, what the bot writes back, and how to format replies so the app's cards work. [AGENTS.md](AGENTS.md) has the full technical reference; everything here matches it and the code (`electron/inbox.js`, `electron/main.js`, `renderer/src/data/questionItems.ts`).
 
 All examples use fake values. `<userData>` is the app's data folder: on macOS, `~/Library/Application Support/Grok Interface/`.
 
