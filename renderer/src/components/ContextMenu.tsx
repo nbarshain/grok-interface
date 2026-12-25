@@ -1,6 +1,6 @@
 import { useEffect, type MouseEvent } from 'react';
 
-const MENU_WIDTH = 170;
+const MENU_WIDTH = 220;
 const ITEM_HEIGHT = 32;
 
 export interface MenuPosition {

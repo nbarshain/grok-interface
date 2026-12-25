@@ -19,6 +19,8 @@ interface TodoDetailProps {
   noun?: string;
   /** Follow-ups: asks Chief of Staff for times to meet about this one. */
   onSchedule?: (todo: Todo) => void;
+  /** True on the Follow-ups tab. A to-do with a person is still a to-do on the To-dos tab. */
+  followups?: boolean;
 }
 
 export function TodoDetail({ todo, noun = 'to-do', ...props }: TodoDetailProps) {
@@ -26,11 +28,11 @@ export function TodoDetail({ todo, noun = 'to-do', ...props }: TodoDetailProps) 
   return <DetailBody key={todo.id} todo={todo} {...props} />;
 }
 
-function DetailBody({ todo, actions, onOpenThread, onNewChat, onCheckProgress, onSchedule }: Omit<TodoDetailProps, 'todo' | 'noun'> & { todo: Todo }) {
+function DetailBody({ todo, actions, onOpenThread, onNewChat, onCheckProgress, onSchedule, followups = false }: Omit<TodoDetailProps, 'todo' | 'noun'> & { todo: Todo }) {
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
   const done = !!todo.done_at;
-  const followup = todo.person !== undefined;
+  const followup = followups;
   const links = extraLinks(todo);
   const stopEditing = () => {
     setEditing(false);
@@ -52,6 +54,7 @@ function DetailBody({ todo, actions, onOpenThread, onNewChat, onCheckProgress, o
           <input type="date" value={todo.due ?? ''} onChange={(e) => actions.edit(todo.id, { due: e.target.value || undefined })} />
         </label>
         <TodoSource todo={todo} />
+        {!followup && todo.person && <span className="todo-origin">{todo.person}</span>}
         {!Number.isNaN(Date.parse(todo.created_at)) && (
           <span className="todo-detail-due" title={todo.created_at}>
             Added {formatMessageTime(Date.parse(todo.created_at))}

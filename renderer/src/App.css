@@ -3699,6 +3699,12 @@ button.approval-pill.approved:hover {
   min-width: 0;
 }
 
+.todo-person-pick {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px 8px;
+}
+
 .todo-detail-person {
   width: 180px;
   padding: 4px 8px;

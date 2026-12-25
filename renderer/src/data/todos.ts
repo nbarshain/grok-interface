@@ -28,7 +28,7 @@ export interface Todo {
   quick?: boolean;
   /** Asked when a quick win is checked off; null if he skipped the question, absent until asked. */
   took_over_10?: boolean | null;
-  /** Follow-ups only (data/followups.ts): who to raise it with. */
+  /** Who to raise it with. Required on a follow-up; optional on a to-do, which then also shows on Follow-ups. */
   person?: string;
   /** Follow-ups only: where a mention came from, like Linear or Slack. Separate from `source`. */
   origin?: string;
@@ -191,8 +191,17 @@ export function dueFlag(todo: Pick<Todo, 'due' | 'done_at'>, now: Date): DueFlag
 }
 
 /** Returns todos with that item changed and updated_at set. */
-export function updateTodo(todos: readonly Todo[], id: string, change: Partial<Omit<Todo, 'id' | 'created_at'>>, now: Date): Todo[] {
-  return todos.map((t) => (t.id === id ? { ...t, ...change, updated_at: now.toISOString() } : t));
+export function updateTodo(todos: readonly Todo[], id: string, change: Partial<Omit<Todo, 'id' | 'created_at' | 'person'>> & { person?: string | null }, now: Date): Todo[] {
+  return todos.map((t) => {
+    if (t.id !== id) return t;
+    const { person, ...rest } = change;
+    const next: Todo = { ...t, ...rest, updated_at: now.toISOString() };
+    if ('person' in change) {
+      if (person?.trim()) next.person = person.trim().replace(/\s+/g, ' ');
+      else delete next.person;
+    }
+    return next;
+  });
 }
 
 /** An open to-do untouched this long asks "Still doing this?". Later waits longer. */

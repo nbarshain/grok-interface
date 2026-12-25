@@ -50,7 +50,7 @@ function validateTodo(r) {
 }
 
 /** What a `todo_update` can change; at least one is required. */
-const TODO_EDIT_FIELDS = ['done', 'title', 'description', 'why', 'priority', 'due', 'quick', 'links', 'add_links'];
+const TODO_EDIT_FIELDS = ['done', 'title', 'description', 'why', 'priority', 'due', 'quick', 'person', 'links', 'add_links'];
 const LINKS_SHAPE = 'an array of { label, url } or { threadId, messageId? }';
 
 /**
@@ -77,6 +77,7 @@ function validateUpdate(r) {
   if (r.priority !== undefined && !TODO_PRIORITIES.includes(r.priority)) return `invalid priority ${JSON.stringify(r.priority)}`;
   if (r.due !== undefined && r.due !== null && r.due !== '' && !validDate(r.due)) return `invalid due ${JSON.stringify(r.due)} (YYYY-MM-DD, "" or null)`;
   if (r.quick !== undefined && typeof r.quick !== 'boolean') return 'quick must be a boolean';
+  if (r.person !== undefined && r.person !== null && (typeof r.person !== 'string' || !r.person.trim())) return 'person must be a non-empty string or null';
   if (r.links !== undefined && r.add_links !== undefined) return 'links and add_links can\'t both be set';
   for (const key of ['links', 'add_links']) {
     if (r[key] !== undefined && (!Array.isArray(r[key]) || !r[key].every(validLink))) return `${key} must be ${LINKS_SHAPE}`;
@@ -112,6 +113,7 @@ function validateDetails(r) {
   for (const key of ['why', 'description', 'from', 'thread_id']) {
     if (r[key] !== undefined && typeof r[key] !== 'string') return `${key} must be a string`;
   }
+  if (r.person !== undefined && (typeof r.person !== 'string' || !r.person.trim())) return 'person must be a non-empty string';
   if (r.links !== undefined && (!Array.isArray(r.links) || !r.links.every(validLink))) {
     return `links must be ${LINKS_SHAPE}`;
   }
@@ -154,6 +156,7 @@ function inboxTodo(r, now) {
     ...(nonEmpty(r.why) ? { why: r.why.trim() } : {}),
     ...(links.length ? { links } : {}),
     ...(r.quick === true ? { quick: true } : {}),
+    ...(nonEmpty(r.person) ? { person: r.person.trim().replace(/\s+/g, ' ') } : {}),
   };
 }
 
@@ -313,6 +316,7 @@ function editTodo(todo, u, now) {
   if (u.due !== undefined) set('due', u.due || undefined);
   // Like Noah's toggle: an explicit false rather than a dropped key; absent already means not quick.
   if (u.quick !== undefined && !!todo.quick !== u.quick) next.quick = u.quick;
+  if (u.person !== undefined) set('person', u.person === null ? undefined : u.person.trim().replace(/\s+/g, ' '));
   if (u.links !== undefined) set('links', u.links.length ? u.links : undefined);
   if (u.add_links !== undefined) {
     const have = new Set((todo.links ?? []).map(linkKey));

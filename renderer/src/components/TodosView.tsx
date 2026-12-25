@@ -28,9 +28,13 @@ interface TodosViewProps {
   onSchedule?: (scope: 'item' | 'person', person: string, items: Todo[]) => void;
   /** Follow-ups: opens Google Calendar next to the chat. */
   onOpenCalendar?: () => void;
+  /** To-do ids currently shown on Follow-ups, for the To-do tag. */
+  todoIds?: ReadonlySet<string>;
+  /** People already on the Follow-ups board. */
+  people?: string[];
 }
 
-export function TodosView({ todos, actions, reveal, chat, chatRequest, detailToggleRequest, onOpenThread, onNewChat, onCheckProgress, followups = false, onSchedule, onOpenCalendar }: TodosViewProps) {
+export function TodosView({ todos, actions, reveal, chat, chatRequest, detailToggleRequest, onOpenThread, onNewChat, onCheckProgress, followups = false, onSchedule, onOpenCalendar, todoIds, people: peopleNames = [] }: TodosViewProps) {
   const [text, setText] = useState('');
   const [person, setPerson] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -129,7 +133,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
   );
   const noun = followups ? 'follow-up' : 'to-do';
 
-  const sectionProps = { actions, selectedId, onSelect: select, onOpen: open };
+  const sectionProps = { actions, selectedId, onSelect: select, onOpen: open, todoIds, people: peopleNames };
 
   return (
     <div className="todos-view" ref={viewRef}>
@@ -211,7 +215,7 @@ export function TodosView({ todos, actions, reveal, chat, chatRequest, detailTog
                 {chevron('M6.5 1.5 3 5l3.5 3.5')}
               </button>
             </div>
-            <TodoDetail todo={selected} actions={actions} onOpenThread={onOpenThread} onNewChat={onNewChat} onCheckProgress={onCheckProgress} noun={noun} onSchedule={onSchedule && ((t) => onSchedule('item', personName(t), [t]))} />
+            <TodoDetail todo={selected} actions={actions} onOpenThread={onOpenThread} onNewChat={onNewChat} onCheckProgress={onCheckProgress} noun={noun} followups={followups} onSchedule={onSchedule && ((t) => onSchedule('item', personName(t), [t]))} />
           </div>
           {divider('detail', '.todo-detail-column')}
         </>
