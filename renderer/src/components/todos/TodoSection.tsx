@@ -20,10 +20,13 @@ interface TodoSectionProps {
   header?: boolean;
   /** A person's section: asks Chief of Staff for times to meet about all of these. */
   onSchedule?: () => void;
+  /** To-do ids, so a shared to-do on Follow-ups can show a To-do tag. */
+  todoIds?: ReadonlySet<string>;
+  people?: string[];
 }
 
 /** One section of the list; self-contained so a view can show any section alone (e.g. Urgent as a column). */
-export function TodoSection({ kind, person, items, actions, selectedId, onSelect, onOpen, open = true, onToggleOpen, header = true, onSchedule }: TodoSectionProps) {
+export function TodoSection({ kind, person, items, actions, selectedId, onSelect, onOpen, open = true, onToggleOpen, header = true, onSchedule, todoIds, people }: TodoSectionProps) {
   const [dropping, setDropping] = useState(false);
   // A row of this section dragged within it: the drop line sits before the row at this index (items.length: after the last).
   const [dropAt, setDropAt] = useState<number | null>(null);
@@ -101,7 +104,9 @@ export function TodoSection({ kind, person, items, actions, selectedId, onSelect
                 dropLine={dropAt === i ? 'before' : dropAt === items.length && i === items.length - 1 ? 'after' : undefined}
                 overLimit={kind !== 'quick' && kind !== 'person' && !isDone && isOverLimit(kind, i)}
                 inQuickWins={kind === 'quick'}
-                followup={kind === 'person' || !!t.person}
+                followup={kind === 'person'}
+                sharedTodo={kind === 'person' && !!todoIds?.has(t.id)}
+                people={people}
                 onSelect={() => onSelect(t.id)}
                 onOpen={() => onOpen(t.id)}
               />

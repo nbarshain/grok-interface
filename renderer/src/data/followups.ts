@@ -10,6 +10,34 @@ export function newFollowup(person: string, title: string, now: Date): Todo | nu
 
 export const personName = (f: Pick<Todo, 'person'>) => f.person?.trim().replace(/\s+/g, ' ') || 'No person';
 
+/** To-dos that also belong on the Follow-ups board. */
+export const sharedTodos = (todos: readonly Todo[]) => todos.filter((t) => !!t.person?.trim());
+
+/** Follow-ups plus to-dos that have a person. Same records, never copies. */
+export const followupBoard = (followups: readonly Todo[], todos: readonly Todo[]) => [...followups, ...sharedTodos(todos)];
+
+/** Open items on the Follow-ups board that still need a look, counted once per id. */
+export function followupAttentionCount(followups: readonly Todo[], todos: readonly Todo[]): number {
+  const seen = new Set<string>();
+  let n = 0;
+  for (const item of followupBoard(followups, todos)) {
+    if (seen.has(item.id) || !item.needs_attention || item.done_at || item.dropped_at) continue;
+    seen.add(item.id);
+    n++;
+  }
+  return n;
+}
+
+/** Display names already used on the Follow-ups board, ignoring case. */
+export function followupPeople(followups: readonly Todo[], todos: readonly Todo[]): string[] {
+  const names = new Map<string, string>();
+  for (const item of followupBoard(followups, todos)) {
+    const name = personName(item);
+    if (name !== 'No person' && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  }
+  return [...names.values()];
+}
+
 const time = (iso: string | null | undefined) => {
   const t = iso ? Date.parse(iso) : NaN;
   return Number.isNaN(t) ? -Infinity : t;

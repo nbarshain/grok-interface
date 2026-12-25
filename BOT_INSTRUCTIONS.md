@@ -234,6 +234,7 @@ All of these are inbox files too, written the same way (`<id>.json.tmp` then `<i
 - Always include `why` (one line) and the relevant `links` (`{ label, url }` with an http(s) URL, or `{ threadId, messageId? }`).
 - `due`: `YYYY-MM-DD`, only for an explicit date.
 - `quick: true` for tasks of 10 minutes or less (they go to Quick Wins).
+- `person`: set this when the to-do is about connecting with or raising something with a specific person, so it also shows under them in Follow-ups. It is the same to-do, not a second follow-up.
 - `description`: Markdown in this shape: `Ask:`, `Context:`, `Who's waiting:`, `Where it came from:`, `Next step:`.
 
 ### Editing or checking off a to-do (`kind: "todo_update"`)
@@ -252,8 +253,8 @@ Never resend `kind: "todo"` to change a to-do. Send a partial edit; only the fie
 }
 ```
 
-- `id` (required) plus at least one of: `done` (true checks it off, false reopens), `title`, `description`, `why`, `priority`, `due`, `quick`, `links` (replaces all), `add_links` (appends ones it doesn't have).
-- `""` or `null` clears `description`, `why` or `due`; `links: []` removes the links.
+- `id` (required) plus at least one of: `done` (true checks it off, false reopens), `title`, `description`, `why`, `priority`, `due`, `quick`, `person`, `links` (replaces all), `add_links` (appends ones it doesn't have).
+- `""` or `null` clears `description`, `why` or `due`; `person: null` removes it from Follow-ups; `links: []` removes the links.
 - Never send `links` and `add_links` together (the file is rejected).
 - An `id` that isn't in the list is rejected; nothing is created.
 

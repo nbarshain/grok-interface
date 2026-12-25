@@ -8,7 +8,7 @@ import { loadLastFile, saveLastFile, type MarkdownDoc } from './data/markdownDra
 import { appShortcut, digitShortcut, pastedDraft } from './data/shortcuts';
 import { CHATS_PANELS, loadTab, saveTab, TABS, tabForKey, type ChatsPanelId, type TabId } from './data/tabs';
 import { todoFromMessage, type Todo } from './data/todos';
-import { proposedDate, scheduleMessage } from './data/followups';
+import { followupAttentionCount, followupBoard, followupPeople, proposedDate, scheduleMessage } from './data/followups';
 import { chatItems, checkProgressText, newChatDraft, FOLLOWUP_CHAT_ID, FOLLOWUP_CHAT_TOPIC, quickFeedbackPayload, TODO_CHAT_ID, TODO_CHAT_TOPIC } from './data/todoPane';
 import type { Attachment } from './data/attachments';
 import { batchPayload, retryDelayMs, SEND_HOLD_MS, sendTarget } from './data/sendHold';
@@ -225,7 +225,7 @@ export function App() {
     try {
       const paneChat = PANE_CHATS[threadId];
       const base = batchPayload(paneChat?.thread ?? current.threads.find((t) => t.id === threadId), threadMessages, batch);
-      const items = threadId === TODO_CHAT_ID ? chatItems(listsRef.current.todos, false) : threadId === FOLLOWUP_CHAT_ID ? chatItems(listsRef.current.followups, true) : null;
+      const items = threadId === TODO_CHAT_ID ? chatItems(listsRef.current.todos, false) : threadId === FOLLOWUP_CHAT_ID ? chatItems(listsRef.current.followupItems, true) : null;
       let payload: BotPayload = paneChat ? { ...base, context: { ...base.context, ...(items ? { items } : {}) }, topic: paneChat.topic } : base;
       if (base.replyMarkdown && payload.reply_to) {
         const saved = await window.grok.saveReplyContext?.(payload.reply_to.id, base.replyMarkdown);
@@ -369,12 +369,15 @@ export function App() {
   const [todos, baseTodoActions] = useTodos();
   const [followups, baseFollowupActions] = useTodos('followups');
   const followupTabCount = useMemo(
-    () => paneTabCount(state.messages.filter((m) => m.threadId === FOLLOWUP_CHAT_ID)) + followups.filter((f) => f.needs_attention && !f.done_at && !f.dropped_at).length,
-    [state.messages, followups],
+    () => paneTabCount(state.messages.filter((m) => m.threadId === FOLLOWUP_CHAT_ID)) + followupAttentionCount(followups, todos),
+    [state.messages, followups, todos],
   );
+  const followupItems = useMemo(() => followupBoard(followups, todos), [followups, todos]);
+  const todoIds = useMemo(() => new Set(todos.map((t) => t.id)), [todos]);
+  const people = useMemo(() => followupPeople(followups, todos), [followups, todos]);
   // A held send goes out from a timer; it reads the lists as they are then.
-  const listsRef = useRef({ todos, followups });
-  listsRef.current = { todos, followups };
+  const listsRef = useRef({ todos, followups, followupItems });
+  listsRef.current = { todos, followups, followupItems };
   const [toast, setToast] = useState<{ text: string; seq: number; undo?: () => void } | null>(null);
   const showToast = (text: string, undo?: () => void) => setToast((prev) => ({ text, undo, seq: (prev?.seq ?? 0) + 1 }));
   const todoActions = useMemo(
@@ -393,16 +396,30 @@ export function App() {
     }),
     [baseTodoActions, todos],
   );
-  const followupActions = useMemo(
-    () => ({
+  const followupActions = useMemo(() => {
+    const onTodo = (id: string) => listsRef.current.todos.some((t) => t.id === id);
+    const pick = (id: string) => (onTodo(id) ? todoActions : baseFollowupActions);
+    return {
       ...baseFollowupActions,
+      setPriority: (id: string, priority: Parameters<typeof baseFollowupActions.setPriority>[1]) => pick(id).setPriority(id, priority),
+      setDone: (id: string, done: boolean) => pick(id).setDone(id, done),
+      edit: (id: string, change: Parameters<typeof baseFollowupActions.edit>[1]) => pick(id).edit(id, change),
+      keep: (id: string) => pick(id).keep(id),
+      restore: (id: string) => pick(id).restore(id),
+      answerQuick: (id: string, tookOver10: boolean | null) => pick(id).answerQuick(id, tookOver10),
+      setOrder: (changes: { id: string; order: number }[]) => {
+        const todoChanges = changes.filter((c) => onTodo(c.id));
+        const followupChanges = changes.filter((c) => !onTodo(c.id));
+        if (todoChanges.length) todoActions.setOrder(todoChanges);
+        if (followupChanges.length) baseFollowupActions.setOrder(followupChanges);
+      },
       drop: (id: string) => {
+        if (onTodo(id)) return todoActions.drop(id);
         baseFollowupActions.drop(id);
         showToast('Follow-up dropped', () => baseFollowupActions.restore(id));
       },
-    }),
-    [baseFollowupActions],
-  );
+    };
+  }, [baseFollowupActions, todoActions]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), toast.undo ? 5000 : 2000);
@@ -883,14 +900,17 @@ export function App() {
         onOpenThread={openThreadLink}
         onNewChat={handleTodoChat}
         onCheckProgress={handleCheckProgress}
+        people={people}
       />
     ),
     chats,
     followups: (
       <TodosView
         followups
-        todos={followups}
+        todos={followupItems}
         actions={followupActions}
+        todoIds={todoIds}
+        people={people}
         reveal={null}
         chat={paneChatView(FOLLOWUP_CHAT_THREAD, followupChatMessages, handleSendFollowupChat, followupChat, 'Ask Chief of Staff to add, change or explain follow-ups')}
         chatRequest={followupChat.seq}
