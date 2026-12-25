@@ -1,7 +1,7 @@
 // Run: node scripts/check-inbox.mjs
 import { createRequire } from 'node:module';
 
-const { mergeInboxTodos, replyTitle, validateReply } = createRequire(import.meta.url)('../electron/inbox.js');
+const { isSourceTitle, mergeInboxTodos, replyTitle, validateReply } = createRequire(import.meta.url)('../electron/inbox.js');
 
 const reply = (extra = {}) => ({ id: 'fake-r1', thread_id: 't1', kind: 'chat', text: 'Fake text.', created_at: '2026-12-10T04:00:00Z', ...extra });
 const custom = { title: 'My custom name', named: true };
@@ -44,6 +44,23 @@ const cases = [
   ['rename: true replaces any name, trimmed', replyTitle({ title: 'Earlier auto title' }, { title: '  Fake renamed thread ', rename: true }), 'Fake renamed thread'],
   ['rename: true without a usable title does nothing', [replyTitle(custom, { rename: true }), replyTitle(custom, { title: '   ', rename: true })], [null, null]],
   ['rename: true to the same name is no change', replyTitle(custom, { title: 'My custom name', rename: true }), null],
+  ['source title: flagged', [
+    "Brachie's Slack thread question",
+    'Slack thread',
+    'Slack question',
+    'Linear ticket',
+    'Pasted link',
+    'Question',
+    "Ari's Slack message",
+    'GitHub PR link',
+  ].map(isSourceTitle), [true, true, true, true, true, true, true, true]],
+  ['source title: allowed', [
+    'Carry-over icon removal and punch clearing',
+    'Punch request gaps on timecards',
+    'Slack follow-ups routine schedule',
+    'Slack draft card colors',
+    "Angelo's remote punch acknowledge",
+  ].map(isSourceTitle), [false, false, false, false, false]],
 ];
 
 let failures = 0;
