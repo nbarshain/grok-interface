@@ -365,6 +365,22 @@ function replyTitle(thread, reply) {
   return reply.title && !thread.named && DEFAULT_THREAD_TITLES.includes(thread.title) ? reply.title : null;
 }
 
+const SOURCE_WORD = 'slack|linear|github|gmail|email|wispr|meeting';
+const FORMAT_WORD = 'thread|message|msg|question|link|ticket|post|dm|ask|note|mention|reply';
+/** Source, then a format word within the next two words: "Slack thread", "GitHub PR link". */
+const SOURCE_THEN_FORMAT = new RegExp(`\\b(?:${SOURCE_WORD})\\b(?:[^\\w]+[\\w'-]+){0,2}[^\\w]+(?:${FORMAT_WORD})\\b`, 'i');
+const BARE_SOURCE_TITLE = /^(?:question|pasted link|new question|quick question|.+['’]s question)$/i;
+
+/**
+ * True when a thread title names a source or format instead of a subject.
+ * @param {unknown} title
+ */
+function isSourceTitle(title) {
+  if (typeof title !== 'string') return false;
+  const text = title.trim();
+  return BARE_SOURCE_TITLE.test(text) || SOURCE_THEN_FORMAT.test(text);
+}
+
 const FILE_STATUSES = ['draft', 'waiting', 'ready', 'filed', 'dropped'];
 const LINEAR_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 
@@ -418,4 +434,4 @@ function purgeDropped(list, now) {
   return { list: { ...list, items: list.items.filter((t) => !old(t)) }, purged: list.items.filter(old).map((t) => t.id) };
 }
 
-module.exports = { applyDoneUpdates, applyTodoUpdates, DROPPED_KEEP_MS, TODO_EDIT_FIELDS, mergeFileStatuses, purgeDropped, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply };
+module.exports = { applyDoneUpdates, applyTodoUpdates, DROPPED_KEEP_MS, TODO_EDIT_FIELDS, isSourceTitle, mergeFileStatuses, purgeDropped, mergeInboxFollowups, mergeInboxTodos, replyTitle, UPDATE_KINDS, validateReply };

@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
-const { applyDoneUpdates, applyTodoUpdates, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, TODO_EDIT_FIELDS, UPDATE_KINDS, validateReply } = require('./inbox');
+const { applyDoneUpdates, applyTodoUpdates, isSourceTitle, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, TODO_EDIT_FIELDS, UPDATE_KINDS, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 const { writeForkContext, writeReplyContext } = require('./forkContext');
@@ -360,16 +360,23 @@ function processInbox() {
     }
     const index = threads.findIndex((t) => t.id === reply.thread_id);
     if (index === -1 && !PANE_CHAT_IDS.includes(reply.thread_id)) {
+      let title = reply.title || 'New thread';
+      if (reply.title && isSourceTitle(reply.title)) {
+        console.log(`[inbox] rejected source-style title: ${JSON.stringify(reply.title)}`);
+        title = 'New thread';
+      }
       const thread = {
         id: reply.thread_id,
-        title: reply.title || 'New thread',
+        title,
         createdAt: Date.parse(reply.created_at),
       };
       threads.push(thread);
       changedThreads.set(thread.id, thread);
     } else if (index !== -1) {
       const title = replyTitle(threads[index], reply);
-      if (title !== null) {
+      if (title !== null && isSourceTitle(title)) {
+        console.log(`[inbox] rejected source-style title: ${JSON.stringify(title)}`);
+      } else if (title !== null) {
         threads[index] = { ...threads[index], title, ...(reply.rename === true ? { named: true } : {}) };
         changedThreads.set(reply.thread_id, threads[index]);
         if (reply.rename === true) renamed.push(reply.thread_id);
