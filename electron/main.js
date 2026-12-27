@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { diffTarget, filesExist, findCursorCli, OPEN_RESULT } = require('./diffTargets');
 const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
+const { createRetitleGuard, requestRetitle } = require('./retitle');
 const { applyDoneUpdates, applyTodoUpdates, isSourceTitle, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, TODO_EDIT_FIELDS, UPDATE_KINDS, validateReply } = require('./inbox');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
@@ -69,6 +70,21 @@ function listFile(name) {
 }
 const todoList = listFile('todos.json');
 const followupList = listFile('followups.json');
+const retitleGuard = createRetitleGuard();
+
+/** @param {string} threadId @param {string} title @param {unknown} text */
+function askForTitle(threadId, title, text) {
+  const { webhookKey } = readConfig();
+  void requestRetitle({
+    threadId,
+    title,
+    text,
+    configured: webhookKey !== '',
+    guard: retitleGuard,
+    send: sendToBot,
+    log: (line) => console.log(line),
+  });
+}
 
 // Replies CoS wrote while the Mac couldn't receive them never reached the inbox; ask it to resend them.
 // Resent replies arrive as ordinary inbox files, and ids already in the store are skipped there.
@@ -197,7 +213,7 @@ function readConfig() {
 
 /**
  * A chat message, a sync request (see sync.js) or a to-do backup (see backup.js) on the same webhook.
- * @param {{ thread_id: string, message: string, context: unknown, topic?: string, feedback?: unknown, message_ids?: unknown, continues?: unknown, schedule?: unknown, attachments?: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload>} payload
+ * @param {{ thread_id: string, message: string, context: unknown, topic?: string, feedback?: unknown, message_ids?: unknown, continues?: unknown, schedule?: unknown, attachments?: unknown } | ReturnType<typeof import('./sync').syncPayload> | ReturnType<typeof import('./backup').backupPayload> | ReturnType<typeof import('./retitle').retitlePayload>} payload
  */
 async function sendToBot(payload) {
   // The renderer saves long fork history itself; never forward the markdown if it is still on the payload.
@@ -206,9 +222,11 @@ async function sendToBot(payload) {
   const { webhookUrl, webhookKey } = readConfig();
   const what = !('type' in payload)
     ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}${'attachments' in payload && Array.isArray(payload.attachments) ? `, ${payload.attachments.length} image(s)` : ''}${'schedule' in payload ? `, schedule ${/** @type {any} */ (payload.schedule)?.scope} for ${/** @type {any} */ (payload.schedule)?.person} (${/** @type {any} */ (payload.schedule)?.followup_ids?.length} follow-up(s))` : ''}`
-    : 'reason' in payload
-      ? `send: sync (${payload.reason})`
-      : `backup: todos (${/** @type {any} */ (payload.todos)?.items?.length ?? 0} items), followups (${/** @type {any} */ (payload.followups)?.items?.length ?? 0} items)`;
+    : payload.type === 'retitle' && 'thread_id' in payload
+      ? `send: retitle (${payload.thread_id})`
+      : 'reason' in payload
+        ? `send: sync (${payload.reason})`
+        : `backup: todos (${'todos' in payload ? payload.todos?.items?.length ?? 0 : 0} items), followups (${'followups' in payload ? payload.followups?.items?.length ?? 0 : 0} items)`;
   if (!webhookKey) {
     console.log(`[Electron] ${what} not sent (no webhook key)`);
     return { ok: false, error: 'No webhook key configured' };
@@ -365,6 +383,7 @@ function processInbox() {
       if (reply.title && isSourceTitle(reply.title)) {
         console.log(`[inbox] rejected source-style title: ${JSON.stringify(reply.title)}`);
         title = 'New thread';
+        askForTitle(reply.thread_id, reply.title, reply.text);
       }
       const thread = {
         id: reply.thread_id,
@@ -377,6 +396,7 @@ function processInbox() {
       const title = replyTitle(threads[index], reply);
       if (title !== null && isSourceTitle(title)) {
         console.log(`[inbox] rejected source-style title: ${JSON.stringify(title)}`);
+        askForTitle(reply.thread_id, title, reply.text);
       } else if (title !== null) {
         threads[index] = { ...threads[index], title, ...(reply.rename === true ? { named: true } : {}) };
         changedThreads.set(reply.thread_id, threads[index]);

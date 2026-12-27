@@ -382,7 +382,7 @@ const BARE_SOURCE_TITLE = /^(?:question|pasted link|new question|quick question|
 function isSourceTitle(title) {
   if (typeof title !== 'string') return false;
   const text = title.trim();
-  return BARE_SOURCE_TITLE.test(text) || SOURCE_THEN_FORMAT.test(text);
+  return /slack\s+thread/i.test(text) || BARE_SOURCE_TITLE.test(text) || SOURCE_THEN_FORMAT.test(text);
 }
 
 const FILE_STATUSES = ['draft', 'waiting', 'ready', 'filed', 'dropped'];
