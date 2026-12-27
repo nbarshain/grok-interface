@@ -46,6 +46,8 @@ const cases = [
   ['rename: true to the same name is no change', replyTitle(custom, { title: 'My custom name', rename: true }), null],
   ['source title: flagged', [
     "Brachie's Slack thread question",
+    'Carry-over Slack thread',
+    'Slack thread about punches',
     'Slack thread',
     'Slack question',
     'Linear ticket',
@@ -53,7 +55,7 @@ const cases = [
     'Question',
     "Ari's Slack message",
     'GitHub PR link',
-  ].map(isSourceTitle), [true, true, true, true, true, true, true, true]],
+  ].map(isSourceTitle), [true, true, true, true, true, true, true, true, true, true]],
   ['source title: allowed', [
     'Carry-over icon removal and punch clearing',
     'Punch request gaps on timecards',

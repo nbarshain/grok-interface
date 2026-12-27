@@ -14,7 +14,7 @@ All examples use fake values. `<userData>` is the app's data folder: on macOS, `
 
 ## 2. What the webhook receives
 
-Tell POSTs apart by their fields. A body with no `type` is a chat message.
+Tell POSTs apart by their fields. A body with no `type` is a chat message. A body with `"type": "retitle"` means the app rejected a thread title: use `thread_id`, the rejected `title`, and the `text` snippet to choose a 2-6 word subject title, then update that thread through the inbox with `"rename": true`.
 
 ### Chat messages
 
@@ -112,7 +112,7 @@ Write one JSON file per reply into `<userData>/inbox/`: write `<id>.json.tmp`, t
 - `options`: decisions only, an array of strings (one button each). `multi: true` lets the user pick several.
 - `needs_reply: true`: any non-decision kind; the message counts as waiting on the user until they reply.
 - `status`: `"building"` or `"researching"` on interim progress updates; leave it off the final reply (that clears the indicator).
-- `title`: names a new thread, or renames one still called "New discussion" / "New thread". A title names the thread's subject: what the user is asking about or deciding, e.g. "Angelo's remote punch acknowledge ticket" or "Timecard acknowledge button". Keep it short (about 2-6 words). Never name a thread after the input's format or source. Don't use generic words like "Slack thread", "Slack question", "Linear ticket", "Pasted link" or "Question" as the title or its opening, since many threads start with the user pasting a Slack link. Read what the link or paste is about and name that. The app now rejects source-style titles and keeps the old title, so name the subject, for example 'Carry-over removal and punch clearing' rather than "Brachie's Slack thread question". Threads the user renamed are left alone unless the user asked the bot to rename it; then add `"rename": true`.
+- `title`: names a new thread, or renames one still called "New discussion" / "New thread". A title names the thread's subject: what the user is asking about or deciding, e.g. "Angelo's remote punch acknowledge ticket" or "Timecard acknowledge button". Keep it short (about 2-6 words). A title can never include "Slack thread" or other source/format labels such as "Slack question", "Linear ticket", "Pasted link" or "Question". Read what the link or paste is about and name that subject, for example 'Carry-over removal and punch clearing' rather than "Brachie's Slack thread question". If a rejected title arrives, the app keeps the old title and POSTs a webhook ping with `"type": "retitle"`, `thread_id`, the rejected `title`, and a short `text` snippet; reply by updating that thread through the inbox with a subject title and `"rename": true`. Threads the user renamed are left alone unless the user asked the bot to rename it; then add `"rename": true`.
 - `attachments`: images to show in the message, `[{ "path": "<absolute path>", "name": "Fake chart.png" }]`. Put the file in `<userData>/inbox/` (any name not ending in `.json`) or `<userData>/attachments/`; png, jpg, gif or webp only.
 - `file_statuses`: see section 5.
 - Replies in `todo-chat` and `followup-chat` show only in those tabs' chats.
