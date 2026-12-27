@@ -1,5 +1,5 @@
 // Run: node scripts/check-message-drafts.mjs
-import { draftDestination, draftDiscardText, draftEditBlock, draftPreviewText, draftSendText, parseDrafts, parseSentSlackDraft, unsharedDraftEdits, withDraftAction, withDraftEdit } from '../renderer/src/data/messageDrafts.ts';
+import { draftDestination, draftDiscardText, draftEditBlock, draftPreviewText, draftSendText, parseDrafts, parseSentSlackDraft, shareCommentAction, unsharedDraftEdits, withDraftAction, withDraftEdit } from '../renderer/src/data/messageDrafts.ts';
 import { outboundMessage, previewLines, quoteBlock, replyRef } from '../renderer/src/data/reply.ts';
 
 const one = parseDrafts([
@@ -89,6 +89,14 @@ const cases = [
   ['unshared: this thread, bot cards, not shared or sent', unsharedDraftEdits(thread, 't1').map((e) => [e.messageId, e.key, e.text]), [['b1', 'd1', 'A, edited'], ['b2', 'd2', 'B2']]],
   ['unshared: shared and sent edits are skipped', [unsharedDraftEdits([shared], 't1').length, unsharedDraftEdits([sent], 't1').length], [0, 0]],
   ['block: header, then the exact text fenced', draftEditBlock('Hi\n\n- one'), 'Current edited version of the draft card, not approved to send yet:\n\n```\nHi\n\n- one\n```'],
+  ['block: empty or blank comment stays the edited draft only', [draftEditBlock('Hi', ''), draftEditBlock('Hi', '  \n')], [draftEditBlock('Hi'), draftEditBlock('Hi')]],
+  ['block: comment follows as feedback to review and re-present', draftEditBlock('Hi\n\n- one', '  Make it shorter.  '), 'Current edited version of the draft card, not approved to send yet:\n\n```\nHi\n\n- one\n```\n\nReview this edit, incorporate this feedback, and re-present the updated draft card:\nMake it shorter.'],
+  ['share keys: Cmd/Ctrl+Enter sends, Escape cancels, Enter alone does nothing', [
+    shareCommentAction('Enter', true, false),
+    shareCommentAction('Enter', false, true),
+    shareCommentAction('Escape', false, false),
+    shareCommentAction('Enter', false, false),
+  ], ['send', 'send', 'cancel', null]],
   ['block: fence outgrows backticks in the text', draftEditBlock('run:\n```\nnpm ci\n```').split('\n')[2], '````'],
   ['acting on the last clears the manual flag', [Object.keys(afterBoth.draftActions), 'notAddressed' in afterBoth], [['d1', 'd2'], false]],
 ];

@@ -720,14 +720,14 @@ export function App() {
   });
 
   // Only shows Chief of Staff the edit; never a send.
-  const handleShareDraftEdit = useStableCallback((messageId: string, key: string, text: string) => {
+  const handleShareDraftEdit = useStableCallback((messageId: string, key: string, text: string, comment: string) => {
     const source = state.messages.find((m) => m.id === messageId);
     if (!source || source.draftActions?.[key]?.action === 'send') return;
     setState((prev) => ({
       ...prev,
       messages: prev.messages.map((m) => (m.id === messageId ? withDraftEdit(m, key, text, true) : m)),
     }));
-    postMessage(source.threadId, draftEditBlock(text), false);
+    postMessage(source.threadId, draftEditBlock(text, comment), false);
   });
 
   const handleRenameThread = useStableCallback((threadId: string, title: string) => {

@@ -58,7 +58,7 @@ interface ThreadViewProps {
   onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
   onDraftAction: (messageId: string, key: string, action: DraftAction) => void;
   onDraftEdit: (messageId: string, key: string, text: string) => void;
-  onShareDraftEdit: (messageId: string, key: string, text: string) => void;
+  onShareDraftEdit: (messageId: string, key: string, text: string, comment: string) => void;
   onDiffFallback: (threadId: string, text: string) => void;
   onOpenMarkdown: (doc: MarkdownDoc) => void;
   /** Noah clicked or tabbed into the open thread. */
@@ -635,7 +635,7 @@ interface MessageItemProps {
   onAnswerQuestions: (messageId: string, answers: KeyedAnswer[]) => void;
   onDraftAction: (messageId: string, key: string, action: DraftAction) => void;
   onDraftEdit: (messageId: string, key: string, text: string) => void;
-  onShareDraftEdit: (messageId: string, key: string, text: string) => void;
+  onShareDraftEdit: (messageId: string, key: string, text: string, comment: string) => void;
   /** See questionCardShown. */
   showQuestions: boolean;
   onDiffFallback: (threadId: string, text: string) => void;
@@ -767,7 +767,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           edit={message.draftEdits?.[d.key]}
           onAct={(action) => onDraftAction(message.id, d.key, action)}
           onEdit={(text) => onDraftEdit(message.id, d.key, text)}
-          onShare={(text) => onShareDraftEdit(message.id, d.key, text)}
+          onShare={(text, comment) => onShareDraftEdit(message.id, d.key, text, comment)}
         />
       ))}
       {isBot && !isDecision && showQuestions && <QuestionCard message={message} onSend={onAnswerQuestions} />}

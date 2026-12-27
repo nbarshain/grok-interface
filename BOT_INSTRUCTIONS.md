@@ -168,6 +168,7 @@ Hi, the *export* fix ships Friday.
 - If the body contains a ```` ``` ```` line, use a longer fence (```` ````slack-draft ```` … ```` ```` ````).
 - For email or other channels use `message-draft` with a `via:` field (for example `via: Email`).
 - Never send a draft until the user presses Send. Send posts back `Send this exact Slack message to …:` with the body quoted line by line (`> `); send exactly that text, which is the user's edited version if they edited it. Discard posts `Discard this draft.`
+- **Send and Share Edit** is not a send. The user opens Share edit, may type feedback, then posts the edited draft as `Current edited version of the draft card, not approved to send yet:` plus the edited text in a fenced block. If they wrote feedback, a blank line follows, then `Review this edit, incorporate this feedback, and re-present the updated draft card:` and the comment. An empty comment posts the edited draft only, with no extra blank section. Review the edit, incorporate the feedback, and reply with a new draft card of the updated text. Do not send that draft to Slack or email until the user presses Send.
 
 ### Code
 

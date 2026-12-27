@@ -111,10 +111,22 @@ export function withDraftEdit<M extends DraftMessage>(message: M, key: string, t
 
 export const DRAFT_EDIT_HEADER = 'Current edited version of the draft card, not approved to send yet:';
 
-/** The header and the text in a fence longer than any backtick run in it, so the text comes back exactly. */
-export function draftEditBlock(text: string): string {
+export const DRAFT_EDIT_FEEDBACK =
+  'Review this edit, incorporate this feedback, and re-present the updated draft card:';
+
+/** The header and the text in a fence longer than any backtick run in it, so the text comes back exactly. A non-empty comment follows as feedback for Chief of Staff. */
+export function draftEditBlock(text: string, comment = ''): string {
   const fence = '`'.repeat(Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length)) + 1);
-  return `${DRAFT_EDIT_HEADER}\n\n${fence}\n${text}\n${fence}`;
+  const block = `${DRAFT_EDIT_HEADER}\n\n${fence}\n${text}\n${fence}`;
+  const note = comment.trim();
+  return note ? `${block}\n\n${DRAFT_EDIT_FEEDBACK}\n${note}` : block;
+}
+
+/** Cmd/Ctrl+Enter sends the share comment; Escape cancels. */
+export function shareCommentAction(key: string, metaKey: boolean, ctrlKey: boolean): 'send' | 'cancel' | null {
+  if (key === 'Escape') return 'cancel';
+  if (key === 'Enter' && (metaKey || ctrlKey)) return 'send';
+  return null;
 }
 
 /** Edits in the thread that are neither sent nor already shared, oldest first. */
