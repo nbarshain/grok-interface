@@ -16,7 +16,7 @@ import { isFindShortcut, type FindOptions } from '../data/findText';
 import { QuestionCard } from './QuestionCard';
 import { clearQuestionDrafts, questionDraft, setQuestionDraft } from '../data/questionDrafts';
 import { DraftCard } from './DraftCard';
-import { parseDrafts, parseSentSlackDraft, type DraftAction } from '../data/messageDrafts';
+import { parseDrafts, parseSentSlackDraft, resolveDraftThreadUrl, type DraftAction } from '../data/messageDrafts';
 import { SentSlackDraft } from './SlackMrkdwn';
 import type { KeyedAnswer } from '../data/questionItems';
 import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsReply';
@@ -357,6 +357,8 @@ export function ThreadView({
                   onDraftAction={onDraftAction}
                   onDraftEdit={onDraftEdit}
                   onShareDraftEdit={onShareDraftEdit}
+                  threadMessages={messages}
+                  forkMessages={fork?.messages}
                   showQuestions={questionCardShown(msg, repliedSince(replies, msg))}
                   onDiffFallback={onDiffFallback}
                   onOpenMarkdown={onOpenMarkdown}
@@ -636,6 +638,8 @@ interface MessageItemProps {
   onDraftAction: (messageId: string, key: string, action: DraftAction) => void;
   onDraftEdit: (messageId: string, key: string, text: string) => void;
   onShareDraftEdit: (messageId: string, key: string, text: string, comment: string) => void;
+  threadMessages: Message[];
+  forkMessages?: ForkedMessage[];
   /** See questionCardShown. */
   showQuestions: boolean;
   onDiffFallback: (threadId: string, text: string) => void;
@@ -672,7 +676,7 @@ const ForkedMessageItem = memo(function ForkedMessageItem({ message, threadId, o
 });
 
 // Memoized: typing, scrolling and other threads' updates must not re-parse every message's markdown.
-const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, holdControls, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onBro, onJumpTo, onFork, forkMenuLabel, onAddTodo }: MessageItemProps) {
+const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer, onRetry, holdControls, notAddressed: flagged, onSetNotAddressed, onAnswerQuestions, onDraftAction, onDraftEdit, onShareDraftEdit, threadMessages, forkMessages, showQuestions, onDiffFallback, onOpenMarkdown, onReply, onBro, onJumpTo, onFork, forkMenuLabel, onAddTodo }: MessageItemProps) {
   const [menu, setMenu] = useState<{ at: MenuPosition; copy: MenuItem[] } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const isBot = message.author === 'bot';
@@ -768,6 +772,7 @@ const MessageItem = memo(function MessageItem({ message, showDelivered, onAnswer
           onAct={(action) => onDraftAction(message.id, d.key, action)}
           onEdit={(text) => onDraftEdit(message.id, d.key, text)}
           onShare={(text, comment) => onShareDraftEdit(message.id, d.key, text, comment)}
+          threadUrl={resolveDraftThreadUrl(d, [...(forkMessages ?? []), ...threadMessages])}
         />
       ))}
       {isBot && !isDecision && showQuestions && <QuestionCard message={message} onSend={onAnswerQuestions} />}

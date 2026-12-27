@@ -549,6 +549,7 @@ Here's the reply for the widget thread:
 to: @maria
 channel: #widget-team
 thread: 1712345678.000100
+url: https://example.slack.com/archives/C01FAKECHAN/p1712345678000100
 
 Hi Maria, the *export* fix ships Friday.
 
@@ -558,7 +559,8 @@ Hi Maria, the *export* fix ships Friday.
 ````
 
 - Open the block with ```` ```slack-draft ```` on its own line and close it with ```` ``` ````. If the body itself contains a ```` ``` ```` line, use a longer fence (```` ````slack-draft ```` … ```` ```` ````); the block ends at the first line that is exactly the opening fence. `~~~` fences work too.
-- Fields come first, one per line: `to:` (person), `channel:`, `thread:` (thread timestamp or link). All are optional; give at least `to:` or `channel:`. Unknown lines end the fields, so the body may start right after them; a blank line after the fields is optional and not part of the body.
+- Fields come first, one per line: `to:` (person), `channel:`, `thread:` (thread timestamp or link), and optional `url:` (aliases `link:` and `thread_url:`) as the Slack thread permalink. All are optional; give at least `to:` or `channel:`. Unknown lines end the fields, so the body may start right after them; a blank line after the fields is optional and not part of the body. Only `http://` or `https://` values are kept for `url:`.
+- When the card has `thread:`, the header's `thread <timestamp>` is a link if a URL can be resolved: `url:` first, then `thread:` if it is already an http(s) URL, then a Slack archive permalink in the same conversation (`https://<host>.slack.com/archives/<channel>/p<digits>`, including a `thread_ts=` match). A matching permalink is normalized to `…/p<timestamp without the dot>`. If none of those exist, the timestamp stays plain text. The app never invents a workspace.
 - Everything after the fields is the body, sent exactly as written (Slack formatting included). Leading and trailing blank lines are dropped. The card shows it formatted the way Slack would: `<https://url|label>`, `<https://url>`, `[label](https://url)` and plain URLs as links (http, https and mailto only; anything else stays as typed), `*bold*`, `_italic_` (not inside words like `foo_bar`), `~strike~`, `` `code` ``, ```` ``` ```` code blocks, `•` / `-` / `*` bullets and `>` quotes. Edit shows, and Send sends, the raw text. The sent message in the chat ("Send this exact Slack message to …:" with the body quoted) shows the body the same way, in a quote under that line; its stored and sent text is unchanged.
 - For other channels use `message-draft` with a `via:` field, for example `via: Email` and `to: ops@example.com`. Without `via:` it reads "outgoing".
 - A message can hold several drafts, plus normal text around them. The text renders as usual and the cards follow it, in order. Previews (the "Not addressed" panel, reply quotes) show that text, or "Slack draft to @maria" when the message is only drafts.
