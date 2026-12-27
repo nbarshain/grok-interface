@@ -1,5 +1,5 @@
 // Run: node scripts/check-message-drafts.mjs
-import { draftDestination, draftDiscardText, draftEditBlock, draftPreviewText, draftSendText, parseDrafts, parseSentSlackDraft, shareCommentAction, unsharedDraftEdits, withDraftAction, withDraftEdit } from '../renderer/src/data/messageDrafts.ts';
+import { draftDestination, draftDiscardText, draftEditBlock, draftPreviewText, draftSendText, parseDrafts, parseSentSlackDraft, resolveDraftThreadUrl, shareCommentAction, unsharedDraftEdits, withDraftAction, withDraftEdit } from '../renderer/src/data/messageDrafts.ts';
 import { outboundMessage, previewLines, quoteBlock, replyRef } from '../renderer/src/data/reply.ts';
 
 const one = parseDrafts([
@@ -39,7 +39,40 @@ const thread = [edited, { ...withDraftEdit(card, 'd2', 'B2'), id: 'b2' }, { ...e
 const unquote = (text) => text.split('\n\n').slice(1).join('\n\n').split('\n').map((l) => l.replace(/^> ?/, '')).join('\n');
 
 const cases = [
-  ['fields parsed', [d.key, d.via, d.to, d.channel, d.thread], ['d1', 'Slack', '@maria', '#widget-team', '1712345678.000100']],
+  ['fields parsed', [d.key, d.via, d.to, d.channel, d.thread, d.url], ['d1', 'Slack', '@maria', '#widget-team', '1712345678.000100', undefined]],
+  ['url:, link:, and thread_url: parse as url', [
+    parseDrafts('```slack-draft\nchannel: #eng\nurl: https://example.slack.com/archives/C01FAKECHAN/p1700000000123456\nHi\n```').drafts[0].url,
+    parseDrafts('```slack-draft\nchannel: #eng\nlink: https://example.slack.com/archives/C01FAKECHAN/p1700000000123456\nHi\n```').drafts[0].url,
+    parseDrafts('```slack-draft\nchannel: #eng\nthread_url: https://example.slack.com/archives/C01FAKECHAN/p1700000000123456\nHi\n```').drafts[0].url,
+  ], [
+    'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456',
+    'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456',
+    'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456',
+  ]],
+  ['non-http(s) url fields are dropped', [
+    parseDrafts('```slack-draft\nchannel: #eng\nurl: javascript:alert(1)\nHi\n```').drafts[0].url,
+    parseDrafts('```slack-draft\nchannel: #eng\nlink: ftp://example.slack.com/archives/C01FAKECHAN/p1\nHi\n```').drafts[0].url,
+  ], [undefined, undefined]],
+  ['resolve: explicit url wins', resolveDraftThreadUrl({ url: 'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456', thread: '1700000000.123456' }, []), 'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456'],
+  ['resolve: thread that is already an https URL', resolveDraftThreadUrl({ thread: 'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456' }, []), 'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456'],
+  ['resolve: exact p-timestamp match in thread text', resolveDraftThreadUrl(
+    { thread: '1700000000.123456' },
+    [{ text: 'See https://example.slack.com/archives/C01FAKECHAN/p1700000000123456' }],
+  ), 'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456'],
+  ['resolve: thread_ts query param match, normalized', resolveDraftThreadUrl(
+    { thread: '1700000000.123456' },
+    [{ text: 'Reply https://example.slack.com/archives/C01FAKECHAN/p1700000000999999?thread_ts=1700000000.123456&cid=C01FAKECHAN' }],
+  ), 'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456'],
+  ['resolve: same-channel fallback constructs /p from the timestamp', resolveDraftThreadUrl(
+    { thread: '1700000000.123456' },
+    [{ text: 'Earlier https://example.slack.com/archives/C01FAKECHAN/p1699999999000001' }],
+  ), 'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456'],
+  ['resolve: links array is scanned too', resolveDraftThreadUrl(
+    { thread: '1700000000.123456' },
+    [{ text: 'no url here', links: ['https://example.slack.com/archives/C01FAKECHAN/p1700000000123456'] }],
+  ), 'https://example.slack.com/archives/C01FAKECHAN/p1700000000123456'],
+  ['resolve: null when no Slack URL exists', resolveDraftThreadUrl({ thread: '1700000000.123456' }, [{ text: 'Just a chat with no permalink.' }]), null],
+  ['resolve: javascript url is ignored', resolveDraftThreadUrl({ url: 'javascript:alert(1)', thread: '1700000000.123456' }, [{ text: 'no slack link' }]), null],
   ['body kept exactly (blank lines, list, *bold*)', d.body, 'Hi team, the *export* fix ships Friday.\n\n- CSV first\n- XLSX next week'],
   ['rest drops the block, keeps the prose', one.rest, 'Here is the update for the channel:\n\nWant changes?'],
   ['destination: to in channel, thread', draftDestination(d), '@maria in #widget-team, in thread 1712345678.000100'],

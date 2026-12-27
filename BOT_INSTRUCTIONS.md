@@ -159,12 +159,14 @@ Here's the reply for the sample thread:
 to: @sample-user
 channel: #sample-channel
 thread: 1712345678.000100
+url: https://example.slack.com/archives/C01FAKECHAN/p1712345678000100
 
 Hi, the *export* fix ships Friday.
 ```
 ````
 
 - Header fields first, one per line: `to:`, `channel:`, `thread:` (all optional; give at least `to:` or `channel:`). The body follows and uses Slack formatting.
+- Optional `url:` (aliases `link:` and `thread_url:`) is the Slack thread permalink, `https://…`. The card's `thread <timestamp>` then opens that thread. If `url:` is omitted, the app also auto-links `thread:` from any Slack archive permalink already in the same conversation.
 - If the body contains a ```` ``` ```` line, use a longer fence (```` ````slack-draft ```` … ```` ```` ````).
 - For email or other channels use `message-draft` with a `via:` field (for example `via: Email`).
 - Never send a draft until the user presses Send. Send posts back `Send this exact Slack message to …:` with the body quoted line by line (`> `); send exactly that text, which is the user's edited version if they edited it. Discard posts `Discard this draft.`

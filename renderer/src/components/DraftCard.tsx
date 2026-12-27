@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { draftDestination, shareCommentAction, type DraftAction, type DraftEdit, type MessageDraft } from '../data/messageDrafts';
+import { draftWhere, shareCommentAction, type DraftAction, type DraftEdit, type MessageDraft } from '../data/messageDrafts';
 import { SlackMrkdwn } from './SlackMrkdwn';
 
 const AUTOSAVE_MS = 400;
@@ -14,9 +14,11 @@ interface DraftCardProps {
   onEdit: (text: string) => void;
   /** Shows Chief of Staff the edited text without sending it. */
   onShare: (text: string, comment: string) => void;
+  /** Resolved Slack thread URL; the header timestamp is a link only when this is set. */
+  threadUrl?: string | null;
 }
 
-export function DraftCard({ draft, done, edit, onAct, onEdit, onShare }: DraftCardProps) {
+export function DraftCard({ draft, done, edit, onAct, onEdit, onShare, threadUrl }: DraftCardProps) {
   const [text, setText] = useState(edit?.text ?? draft.body);
   const [editing, setEditing] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -59,7 +61,20 @@ export function DraftCard({ draft, done, edit, onAct, onEdit, onShare }: DraftCa
     <div className={`draft-card${done ? ` ${done.action}` : ''}`} onContextMenu={(e) => e.stopPropagation()}>
       <div className="draft-card-head">
         <span className="draft-card-title">{draft.via} draft</span>
-        <span className="draft-card-dest">to {draftDestination(draft)}</span>
+        <span className="draft-card-dest">
+          to {draftWhere(draft)}
+          {draft.thread &&
+            (threadUrl ? (
+              <>
+                , in{' '}
+                <a href={threadUrl} target="_blank" rel="noreferrer" className="draft-card-thread-link" title="Open thread in Slack">
+                  thread {draft.thread}
+                </a>
+              </>
+            ) : (
+              <>, in thread {draft.thread}</>
+            ))}
+        </span>
         {unsent ? (
           <span className="draft-card-edited">Edited, not sent</span>
         ) : (

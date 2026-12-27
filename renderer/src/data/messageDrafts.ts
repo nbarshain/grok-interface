@@ -9,6 +9,8 @@ export interface MessageDraft {
   to?: string;
   channel?: string;
   thread?: string;
+  /** Slack thread permalink from `url:`, `link:`, or `thread_url:`. */
+  url?: string;
   body: string;
 }
 
@@ -24,7 +26,20 @@ type DraftMessage = Pick<Message, 'text' | 'draftActions' | 'draftEdits' | 'notA
 
 // The closing fence must match the opening one exactly, so a body with ``` lines can use a ```` fence.
 const BLOCK = /^(`{3,}|~{3,})[ \t]*(slack|message)-draft[ \t]*\r?\n([\s\S]*?)^\1[ \t]*$\n?/gm;
-const FIELD = /^(to|channel|thread|via):[ \t]*(.*?)[ \t]*$/i;
+const FIELD = /^(to|channel|thread_url|thread|via|url|link):[ \t]*(.*?)[ \t]*$/i;
+const SLACK_TS = /^\d+\.\d+$/;
+const SLACK_ARCHIVE = /^\/archives\/([^/]+)\/p(\d+)\/?$/i;
+
+/** http(s) only; anything else (javascript:, relative, empty) is ignored. */
+export function httpUrl(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 function parseBlock(kind: string, content: string, key: string): MessageDraft {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
@@ -37,7 +52,16 @@ function parseBlock(kind: string, content: string, key: string): MessageDraft {
   }
   const body = lines.slice(i).join('\n').replace(/^\n+/, '').replace(/\s+$/, '');
   const via = kind === 'slack' ? 'Slack' : fields.via || 'outgoing';
-  return { key, via, body, ...(fields.to && { to: fields.to }), ...(fields.channel && { channel: fields.channel }), ...(fields.thread && { thread: fields.thread }) };
+  const url = httpUrl(fields.url || fields.link || fields.thread_url);
+  return {
+    key,
+    via,
+    body,
+    ...(fields.to && { to: fields.to }),
+    ...(fields.channel && { channel: fields.channel }),
+    ...(fields.thread && { thread: fields.thread }),
+    ...(url && { url }),
+  };
 }
 
 /** The message's drafts, and its text without the draft blocks (rendered as usual above the cards). */
@@ -56,10 +80,67 @@ export function draftPreviewText(text: string): string {
   return rest || drafts.map((d) => `${d.via} draft to ${draftDestination(d)}`).join('\n');
 }
 
+/** "@maria in #eng" or whatever of to/channel the block gave. */
+export function draftWhere(draft: Pick<MessageDraft, 'to' | 'channel'>): string {
+  return draft.to && draft.channel ? `${draft.to} in ${draft.channel}` : draft.to || draft.channel || 'an unspecified recipient';
+}
+
 /** "@maria in #eng, in thread 1712.33"; whatever of to/channel/thread the block gave. */
 export function draftDestination(draft: Pick<MessageDraft, 'to' | 'channel' | 'thread'>): string {
-  const where = draft.to && draft.channel ? `${draft.to} in ${draft.channel}` : draft.to || draft.channel || 'an unspecified recipient';
+  const where = draftWhere(draft);
   return draft.thread ? `${where}, in thread ${draft.thread}` : where;
+}
+
+type LinkSource = { text?: string; links?: unknown };
+
+function sourceTexts(source: LinkSource): string[] {
+  const texts = source.text ? [source.text] : [];
+  if (!Array.isArray(source.links)) return texts;
+  for (const link of source.links) {
+    if (typeof link === 'string') texts.push(link);
+    else if (link && typeof link === 'object' && 'url' in link && typeof link.url === 'string') texts.push(link.url);
+  }
+  return texts;
+}
+
+function slackArchives(text: string): { host: string; channel: string; p: string; threadTs: string | null }[] {
+  const found: { host: string; channel: string; p: string; threadTs: string | null }[] = [];
+  for (const raw of text.match(/https?:\/\/[^\s<>"'`]+/gi) ?? []) {
+    const cleaned = raw.replace(/[),.;]+$/, '');
+    let parsed: URL;
+    try {
+      parsed = new URL(cleaned);
+    } catch {
+      continue;
+    }
+    if (!parsed.hostname.toLowerCase().endsWith('.slack.com')) continue;
+    const path = parsed.pathname.match(SLACK_ARCHIVE);
+    if (!path) continue;
+    found.push({ host: parsed.hostname, channel: path[1], p: path[2], threadTs: parsed.searchParams.get('thread_ts') });
+  }
+  return found;
+}
+
+function threadPermalink(host: string, channel: string, ts: string): string {
+  return `https://${host}/archives/${channel}/p${ts.replace('.', '')}`;
+}
+
+/**
+ * Slack thread URL for a draft card: explicit url, thread-as-URL, then a Slack archive link in the same conversation.
+ * Never invents a workspace.
+ */
+export function resolveDraftThreadUrl(draft: Pick<MessageDraft, 'url' | 'thread'>, threadMessages: LinkSource[]): string | null {
+  const explicit = httpUrl(draft.url);
+  if (explicit) return explicit;
+  const threadAsUrl = httpUrl(draft.thread);
+  if (threadAsUrl) return threadAsUrl;
+  const ts = draft.thread && SLACK_TS.test(draft.thread) ? draft.thread : null;
+  if (!ts) return null;
+  const compact = ts.replace('.', '');
+  const archives = [...threadMessages].reverse().flatMap((source) => sourceTexts(source).flatMap(slackArchives));
+  const exact = archives.find((item) => item.p === compact || item.threadTs === ts);
+  const hit = exact ?? archives[0];
+  return hit ? threadPermalink(hit.host, hit.channel, ts) : null;
 }
 
 /** Every body line quoted with "> ", so stripping one "> " (or a bare ">") per line gives the exact text back. */

@@ -1879,6 +1879,17 @@ body {
   overflow-wrap: anywhere;
 }
 
+.draft-card-thread-link {
+  color: var(--link-on-bot);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.draft-card-thread-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .draft-card-edited {
   font-style: italic;
   opacity: 0.6;
