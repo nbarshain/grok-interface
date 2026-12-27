@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { draftDestination, type DraftAction, type DraftEdit, type MessageDraft } from '../data/messageDrafts';
+import { draftDestination, shareCommentAction, type DraftAction, type DraftEdit, type MessageDraft } from '../data/messageDrafts';
 import { SlackMrkdwn } from './SlackMrkdwn';
 
 const AUTOSAVE_MS = 400;
@@ -13,12 +13,14 @@ interface DraftCardProps {
   /** Saves the edited text with the message (debounced, and on blur or unmount). */
   onEdit: (text: string) => void;
   /** Shows Chief of Staff the edited text without sending it. */
-  onShare: (text: string) => void;
+  onShare: (text: string, comment: string) => void;
 }
 
 export function DraftCard({ draft, done, edit, onAct, onEdit, onShare }: DraftCardProps) {
   const [text, setText] = useState(edit?.text ?? draft.body);
   const [editing, setEditing] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [comment, setComment] = useState('');
   const shown = done?.action === 'send' ? done.text : text;
   const state = done && (done.action === 'send' ? 'Send requested' : 'Discarded');
   const unsent = done?.action !== 'send' && text !== draft.body;
@@ -27,6 +29,7 @@ export function DraftCard({ draft, done, edit, onAct, onEdit, onShare }: DraftCa
   const save = useRef(onEdit);
   save.current = onEdit;
   const pending = useRef<string | null>(null);
+  const commentRef = useRef<HTMLTextAreaElement>(null);
   const flush = () => {
     if (pending.current === null) return;
     save.current(pending.current);
@@ -38,6 +41,19 @@ export function DraftCard({ draft, done, edit, onAct, onEdit, onShare }: DraftCa
     return () => clearTimeout(timer);
   }, [text]);
   useEffect(() => flush, []);
+  useEffect(() => {
+    if (sharing) commentRef.current?.focus();
+  }, [sharing]);
+
+  const closeShare = () => {
+    setSharing(false);
+    setComment('');
+  };
+  const submitShare = () => {
+    pending.current = null;
+    onShare(text, comment);
+    closeShare();
+  };
 
   return (
     <div className={`draft-card${done ? ` ${done.action}` : ''}`} onContextMenu={(e) => e.stopPropagation()}>
@@ -100,14 +116,44 @@ export function DraftCard({ draft, done, edit, onAct, onEdit, onShare }: DraftCa
             className="draft-card-btn"
             title="Show Chief of Staff this version; it isn't sent"
             onClick={() => {
-              pending.current = null;
-              onShare(text);
+              flush();
+              setSharing(true);
             }}
           >
             Share edit
           </button>
         )}
       </div>
+      {sharing && unsent && !shared && !done && (
+        <div className="draft-card-share">
+          <textarea
+            ref={commentRef}
+            rows={2}
+            className="question-input"
+            aria-label="Share edit feedback"
+            placeholder="Explain what you want to change..."
+            autoFocus
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            onKeyDown={(e) => {
+              const action = shareCommentAction(e.key, e.metaKey, e.ctrlKey);
+              if (!action || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              e.stopPropagation();
+              if (action === 'cancel') closeShare();
+              else submitShare();
+            }}
+          />
+          <div className="draft-card-actions">
+            <button type="button" className="question-send" onClick={submitShare}>
+              Send and Share Edit
+            </button>
+            <button type="button" className="draft-card-btn" onClick={closeShare}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

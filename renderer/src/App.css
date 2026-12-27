@@ -1922,7 +1922,19 @@ body {
 
 .draft-card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.draft-card-share {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.draft-card-share .question-input {
+  width: 100%;
 }
 
 .draft-card-btn {
