@@ -119,7 +119,7 @@ export interface BotPayload {
   continues?: { message_ids: string[]; text: string };
   /** "todo-chat" / "followup-chat" on messages from the To-dos / Follow-ups tab's chat. */
   topic?: typeof TODO_CHAT_TOPIC | typeof FOLLOWUP_CHAT_TOPIC;
-  /** Every image in the POST's messages, oldest first: paths only, never image data. */
+  /** Every attachment in the POST's messages, oldest first: paths only, never file data. */
   attachments?: Pick<Attachment, 'path' | 'name' | 'mime'>[];
   /** Quick-win feedback (data/todoPane.ts quickFeedbackPayload). */
   feedback?: { type: 'quick-feedback'; todo_id: string; title: string; took_over_10: boolean };
@@ -153,6 +153,9 @@ export interface GrokApi {
   /** Writes the full replied-to message to attachments/ and returns its absolute path. */
   saveReplyContext: (messageId: string, markdown: string) => Promise<{ path: string } | { error: string }>;
   saveAttachment: (name: string, bytes: Uint8Array) => Promise<Pick<Attachment, 'path' | 'name' | 'mime'> | { error: string }>;
+  pathForFile: (file: File) => string;
+  saveAttachmentPath: (name: string, source: string) => Promise<Pick<Attachment, 'path' | 'name' | 'mime'> | { error: string }>;
+  openAttachment: (file: string) => Promise<{ ok: true } | { error: string }>;
   logError: (where: string, message: string) => void;
   /** false after repeated failed syncs, true after the next successful one. */
   onConnection: (callback: (ok: boolean) => void) => () => void;

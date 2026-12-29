@@ -21,7 +21,7 @@ import { SentSlackDraft } from './SlackMrkdwn';
 import type { KeyedAnswer } from '../data/questionItems';
 import { lastReplyTimes, questionCardShown, repliedSince } from '../data/needsReply';
 import { unsendText } from '../data/sendHold';
-import { attachFiles, IMAGE_TYPES, type Attachment } from '../data/attachments';
+import { attachFiles, looksAttachable, type Attachment } from '../data/attachments';
 import { MessageImages } from './MessageImages';
 import { SeeFilesButton, ThreadFilesPanel, useThreadFiles } from './ThreadFiles';
 
@@ -117,8 +117,9 @@ export function ThreadView({
   const [unseen, setUnseen] = useState(false);
   const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
   const [restore, setRestore] = useState<{ held: Message[]; seq: number } | null>(null);
-  /** Images attached in the composer, already copied into attachments/ by main. */
+  /** Files attached in the composer, already copied into attachments/ by main. */
   const [pending, setPending] = useState<Attachment[]>([]);
+  const [attachError, setAttachError] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
   const seenCountRef = useRef(messages.length);
   /** Bumped by each Cmd+F; null while the find bar is closed. */
@@ -203,11 +204,17 @@ export function ThreadView({
   };
 
   const attach = useStableCallback(async (files: File[]) => {
-    const saved = await attachFiles(files);
+    const { saved, errors } = await attachFiles(files);
     if (saved.length) setPending((prev) => [...prev, ...saved]);
+    setAttachError(errors[0] ?? null);
     inputRef.current?.focus();
   });
-  const hasImageFiles = (e: React.DragEvent) => [...e.dataTransfer.items].some((item) => item.kind === 'file' && IMAGE_TYPES.includes(item.type));
+  const hasAttachFiles = (e: React.DragEvent) =>
+    [...e.dataTransfer.items].some((item) => {
+      if (item.kind !== 'file') return false;
+      const file = item.getAsFile();
+      return file ? looksAttachable(file) : false;
+    });
 
   const unsend = useStableCallback((messageId: string) => {
     const held = onUnsend(messageId);
@@ -274,7 +281,7 @@ export function ThreadView({
       <div
         className={`thread-view${dropping ? ' dropping-images' : ''}`}
         onDragOver={(e) => {
-          if (!hasImageFiles(e)) return;
+          if (!hasAttachFiles(e)) return;
           e.preventDefault();
           setDropping(true);
         }}
@@ -283,7 +290,7 @@ export function ThreadView({
         }}
         onDrop={(e) => {
           setDropping(false);
-          if (!hasImageFiles(e)) return;
+          if (!hasAttachFiles(e)) return;
           e.preventDefault();
           void attach([...e.dataTransfer.files]);
         }}
@@ -408,6 +415,14 @@ export function ThreadView({
             <MessageImages images={pending} onRemove={(index) => setPending((prev) => prev.filter((_, i) => i !== index))} />
           </div>
         )}
+        {attachError && (
+          <div className="attach-error" role="status">
+            {attachError}
+            <button type="button" className="inline-notice-close" aria-label="Dismiss" onClick={() => setAttachError(null)}>
+              ×
+            </button>
+          </div>
+        )}
         <Composer
           key={threadId}
           threadId={threadId}
@@ -527,7 +542,7 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
           saveComposerHeight(null);
         }}
       />
-      <button type="button" className="composer-attach" title="Attach images (or paste or drop them)" aria-label="Attach images" onClick={() => fileRef.current?.click()}>
+      <button type="button" className="composer-attach" title="Attach images, PDFs, or videos (or paste or drop them)" aria-label="Attach files" onClick={() => fileRef.current?.click()}>
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
           <path
             d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"
@@ -542,7 +557,7 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
       <input
         ref={fileRef}
         type="file"
-        accept={IMAGE_TYPES.join(',')}
+        accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,video/mp4,video/quicktime,video/x-m4v,video/webm,.pdf,.mp4,.mov,.m4v,.webm"
         multiple
         hidden
         onChange={(e) => {
@@ -560,10 +575,10 @@ function Composer({ threadId, initialText, inputRef, onTextChange, onSend, onEsc
         onChange={(e) => update(e.target.value)}
         onKeyDown={handleKeyDown}
         onPaste={(e) => {
-          const images = [...e.clipboardData.files].filter((f) => IMAGE_TYPES.includes(f.type));
-          if (!images.length) return;
+          const files = [...e.clipboardData.files].filter(looksAttachable);
+          if (!files.length) return;
           e.preventDefault();
-          onAttach(images);
+          onAttach(files);
         }}
       />
       <button type="submit" className="composer-send">

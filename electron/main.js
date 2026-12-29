@@ -13,10 +13,11 @@ const { applyDoneUpdates, applyTodoUpdates, isSourceTitle, mergeFileStatuses, me
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 const { writeForkContext, writeReplyContext } = require('./forkContext');
-const { cleanAttachments, extOf, IMAGE_MIME, IMAGE_SCHEME, imagePathFromUrl, isInside, MAX_IMAGE_BYTES, sniffImage } = require('./attachments');
+const { Readable } = require('stream');
+const { ATTACH_MIME, byteRange, cleanAttachments, extOf, IMAGE_SCHEME, imagePathFromUrl, isInside, maxBytesFor, sniffAttachment } = require('./attachments');
 
-// Images reach the renderer only through this scheme, which serves files inside the attachments and inbox folders.
-protocol.registerSchemesAsPrivileged([{ scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } }]);
+// Attachments reach the renderer only through this scheme, which serves files inside the attachments and inbox folders.
+protocol.registerSchemesAsPrivileged([{ scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
 
 /**
  * The To-dos and Follow-ups tabs' chats: their messages have no thread record, so they never show in Chats. Same ids
@@ -220,7 +221,7 @@ async function sendToBot(payload) {
   if (payload && typeof payload === 'object' && 'replyMarkdown' in payload) delete payload.replyMarkdown;
   const { webhookUrl, webhookKey } = readConfig();
   const what = !('type' in payload)
-    ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}${'attachments' in payload && Array.isArray(payload.attachments) ? `, ${payload.attachments.length} image(s)` : ''}${'schedule' in payload ? `, schedule ${/** @type {any} */ (payload.schedule)?.scope} for ${/** @type {any} */ (payload.schedule)?.person} (${/** @type {any} */ (payload.schedule)?.followup_ids?.length} follow-up(s))` : ''}`
+    ? `send: thread ${payload.thread_id}${'topic' in payload ? ` (topic ${payload.topic})` : ''}${'feedback' in payload ? ' quick-feedback' : ''}${Array.isArray(payload.message_ids) ? `, ${payload.message_ids.length} message(s)` : ''}${'continues' in payload ? ', continues' : ''}${'attachments' in payload && Array.isArray(payload.attachments) ? `, ${payload.attachments.length} attachment(s)` : ''}${'schedule' in payload ? `, schedule ${/** @type {any} */ (payload.schedule)?.scope} for ${/** @type {any} */ (payload.schedule)?.person} (${/** @type {any} */ (payload.schedule)?.followup_ids?.length} follow-up(s))` : ''}`
     : payload.type === 'retitle' && 'thread_id' in payload
       ? `send: retitle (${payload.thread_id})`
       : 'reason' in payload
@@ -286,34 +287,106 @@ function attachmentsOf(r) {
   return attachments.length ? { attachments } : {};
 }
 
+/** @param {string} ext */
+function sizeError(ext) {
+  const mb = Math.round(maxBytesFor(ext) / (1024 * 1024));
+  if (ext === 'pdf') return `pdf is larger than ${mb} MB`;
+  if (ext === 'mp4' || ext === 'm4v' || ext === 'mov' || ext === 'webm') return `video is larger than ${mb} MB`;
+  return `image is larger than ${mb} MB`;
+}
+
 /**
- * Copies an image Noah attached into attachments/<uuid>.<ext>, typed by its bytes.
+ * @param {unknown} name
+ * @param {string} ext
+ * @param {number} bytes
+ * @param {(file: string) => void} write
+ */
+function storeAttachment(name, ext, bytes, write) {
+  fs.mkdirSync(attachmentsDir(), { recursive: true });
+  const file = path.join(attachmentsDir(), `${crypto.randomUUID()}.${ext}`);
+  write(file);
+  const label = typeof name === 'string' && name.trim() ? name.trim() : path.basename(file);
+  console.log(`[Electron] attach: saved ${label} as ${file} (${bytes} bytes)`);
+  return { path: file, name: label, mime: ATTACH_MIME[/** @type {keyof ATTACH_MIME} */ (ext)] };
+}
+
+/**
+ * Copies a file Noah attached into attachments/<uuid>.<ext>, typed by its bytes.
  * @param {unknown} name @param {unknown} bytes
  */
 function saveAttachment(name, bytes) {
-  if (!(bytes instanceof Uint8Array) || bytes.length === 0) return { error: 'no image data' };
-  if (bytes.length > MAX_IMAGE_BYTES) return { error: 'image is larger than 25 MB' };
-  const ext = sniffImage(bytes);
-  if (!ext) return { error: 'not a png, jpg, gif or webp image' };
-  fs.mkdirSync(attachmentsDir(), { recursive: true });
-  const file = path.join(attachmentsDir(), `${crypto.randomUUID()}.${ext}`);
-  fs.writeFileSync(file, bytes);
-  const label = typeof name === 'string' && name.trim() ? name.trim() : path.basename(file);
-  console.log(`[Electron] attach: saved ${label} as ${file} (${bytes.length} bytes)`);
-  return { path: file, name: label, mime: IMAGE_MIME[ext] };
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0) return { error: 'no file data' };
+  const ext = sniffAttachment(bytes);
+  if (!ext) return { error: 'not a png, jpg, gif, webp, pdf, mp4, mov, m4v or webm file' };
+  if (bytes.length > maxBytesFor(ext)) return { error: sizeError(ext) };
+  return storeAttachment(name, ext, bytes.length, (file) => fs.writeFileSync(file, bytes));
+}
+
+/**
+ * Copies from disk so a large video is not buffered through the renderer.
+ * @param {unknown} name @param {unknown} source
+ */
+function saveAttachmentPath(name, source) {
+  if (typeof source !== 'string' || !path.isAbsolute(source)) return { error: 'no file path' };
+  let fd;
+  try {
+    const stat = fs.statSync(source);
+    if (!stat.isFile() || stat.size === 0) return { error: 'no file data' };
+    const head = Buffer.alloc(Math.min(32, stat.size));
+    fd = fs.openSync(source, 'r');
+    fs.readSync(fd, head, 0, head.length, 0);
+    fs.closeSync(fd);
+    fd = undefined;
+    const ext = sniffAttachment(head);
+    if (!ext) return { error: 'not a png, jpg, gif, webp, pdf, mp4, mov, m4v or webm file' };
+    if (stat.size > maxBytesFor(ext)) return { error: sizeError(ext) };
+    return storeAttachment(name, ext, stat.size, (file) => fs.copyFileSync(source, file));
+  } catch {
+    if (fd !== undefined) fs.closeSync(fd);
+    return { error: 'could not read that file' };
+  }
+}
+
+/** @param {unknown} file */
+async function openAttachment(file) {
+  if (typeof file !== 'string') return { error: 'missing file' };
+  try {
+    const real = fs.realpathSync(file);
+    const dirs = imageDirs().map((d) => (fs.existsSync(d) ? fs.realpathSync(d) : d));
+    if (extOf(real) !== 'pdf' || !isInside(real, dirs)) {
+      console.log(`[Electron] open: refused ${real}`);
+      return { error: 'refused' };
+    }
+    const err = await shell.openPath(real);
+    return err ? { error: err } : { ok: true };
+  } catch {
+    return { error: 'file missing' };
+  }
 }
 
 /** @param {Request} req */
-async function serveImage(req) {
+async function serveAttachment(req) {
   try {
     const real = fs.realpathSync(imagePathFromUrl(req.url));
     const dirs = imageDirs().map((d) => (fs.existsSync(d) ? fs.realpathSync(d) : d));
-    const mime = IMAGE_MIME[/** @type {keyof IMAGE_MIME} */ (extOf(real))];
+    const mime = ATTACH_MIME[/** @type {keyof ATTACH_MIME} */ (extOf(real))];
     if (!mime || !isInside(real, dirs)) {
       console.log(`[Electron] image: refused ${real}`);
       return new Response(null, { status: 403 });
     }
-    return new Response(await fs.promises.readFile(real), { headers: { 'Content-Type': mime } });
+    const size = fs.statSync(real).size;
+    const range = byteRange(req.headers.get('range'), size);
+    if (!range) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+    const stream = fs.createReadStream(real, { start: range.start, end: range.end });
+    return new Response(Readable.toWeb(stream), {
+      status: range.partial ? 206 : 200,
+      headers: {
+        'Content-Type': mime,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(range.end - range.start + 1),
+        ...(range.partial ? { 'Content-Range': `bytes ${range.start}-${range.end}/${size}` } : {}),
+      },
+    });
   } catch {
     return new Response(null, { status: 404 });
   }
@@ -898,9 +971,11 @@ function start() {
   ipcMain.handle('save-markdown', (_event, fileName, text) => saveMarkdown(fileName, text));
 
   ipcMain.handle('save-attachment', (_event, name, bytes) => saveAttachment(name, bytes));
+  ipcMain.handle('save-attachment-path', (_event, name, source) => saveAttachmentPath(name, source));
+  ipcMain.handle('open-attachment', (_event, file) => openAttachment(file));
 
   app.whenReady().then(() => {
-    protocol.handle(IMAGE_SCHEME, serveImage);
+    protocol.handle(IMAGE_SCHEME, serveAttachment);
     loadStore();
     purgeDroppedItems();
     safeProcessInbox();

@@ -18,7 +18,7 @@ The app runs on your desktop. What you send goes out through Chief of Staff, and
 
 **Chats queue.** Threads that need you sit at the top. Unread replies are marked. You can search messages, start a new discussion, and rename a thread.
 
-**Conversation.** The open thread, with replies, decisions, question cards, and draft cards. Type a message, attach images, or reply to an earlier one.
+**Conversation.** The open thread, with replies, decisions, question cards, and draft cards. Type a message, attach images, PDFs, or videos, or reply to an earlier one.
 
 **Not addressed.** A panel beside the conversation lists the messages in this thread that still need you. Click one to jump to it.
 
@@ -32,7 +32,7 @@ The app runs on your desktop. What you send goes out through Chief of Staff, and
 
 Grok Interface is a desktop app. Electron runs the window and the main process. The screens are React, built with Vite.
 
-There is no app server and no cloud database. Threads, to-dos, follow-ups, settings, and images stay on this computer as files in the app's user data folder, mostly JSON.
+There is no app server and no cloud database. Threads, to-dos, follow-ups, settings, and attachments stay on this computer as files in the app's user data folder, mostly JSON.
 
 When you send a message, the app posts it to Chief of Staff's webhook. The bot writes replies as files in an inbox folder in that same data folder, and the app picks them up. If a reply never arrived, the app can ask Chief of Staff to send missed ones again.
 

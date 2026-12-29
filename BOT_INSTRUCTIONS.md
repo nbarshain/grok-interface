@@ -9,7 +9,7 @@ All examples use fake values. `<userData>` is the app's data folder: on macOS, `
 1. **Webhook routine.** Create a webhook routine on your bot. In the app, open Settings (the gear button) and save the routine's URL as **Webhook URL** and its secret as **Webhook key**; they're stored in `<userData>/config.json` (mode 600). Every POST carries `Authorization: Bearer <webhook key>` and `Content-Type: application/json`.
 2. **File access on the user's computer.** The bot needs:
    - read/write on `<userData>/inbox/`, where it drops replies (macOS: `~/Library/Application Support/Grok Interface/inbox/`);
-   - read on `<userData>/attachments/`, where the user's images are;
+   - read on `<userData>/attachments/`, where the user's images, PDFs, and videos are;
    - read/write on the folders for proposed files and plans (section 5), if it writes those.
 
 ## 2. What the webhook receives
@@ -39,13 +39,21 @@ Tell POSTs apart by their fields. A body with no `type` is a chat message. A bod
 - Answers to a decision card arrive as text like `Answer to "<question>": B) Label` (or `Other: <typed text>`). Answers to an Open Questions card arrive as `Answers to your questions:` (`Answer to your question:` for one) followed by a bold `**N.** <question>` label and the answer for each.
 - `thread_id: "todo-chat"` (with `topic: "todo-chat"`) is the To-dos tab's chat; `thread_id: "followup-chat"` (with `topic: "followup-chat"`) is the Follow-ups tab's chat. Both carry `context.items` (`open` and `recently_done`, with each item's `id`), so the bot can act on an item the user names. Reply with the same `thread_id`. A message that starts `Check progress on this to-do:` names one open item by title and id (and a source chat link when it has one); reply with whether it looks done or what its current status is.
 
-### Images
+### Attachments
 
-The webhook carries text only, never image data. When a POST has `attachments`, each entry is a file on the user's computer; read it from there:
+The webhook carries text only, never file data. When a POST has `attachments`, each entry is a file on the user's computer; read it from there:
 
 ```json
-"attachments": [{ "path": "<userData>/attachments/0b6c3f7e-fake.png", "name": "Fake chart.png", "mime": "image/png" }]
+"attachments": [
+  { "path": "<userData>/attachments/0b6c3f7e-fake.png", "name": "Fake chart.png", "mime": "image/png" },
+  { "path": "<userData>/attachments/1c2d3e4f-fake.pdf", "name": "Fake brief.pdf", "mime": "application/pdf" },
+  { "path": "<userData>/attachments/9a8b7c6d-fake.mp4", "name": "Fake clip.mp4", "mime": "video/mp4" }
+]
 ```
+
+- An image: open the path with Read, as before.
+- A PDF (`application/pdf`): open the path on the user's Mac with Read.
+- A video (`video/mp4`, `video/quicktime`, or `video/webm`): copy the file into `/workspace` on your own computer, then watch it with your video tool.
 
 ### Sync (`type: "sync"`)
 
@@ -113,7 +121,7 @@ Write one JSON file per reply into `<userData>/inbox/`: write `<id>.json.tmp`, t
 - `needs_reply: true`: any non-decision kind; the message counts as waiting on the user until they reply.
 - `status`: `"building"` or `"researching"` on interim progress updates; leave it off the final reply (that clears the indicator).
 - `title`: names a new thread, or renames one still called "New discussion" / "New thread". A title names the thread's subject: what the user is asking about or deciding, e.g. "Angelo's remote punch acknowledge ticket" or "Timecard acknowledge button". Keep it short (about 2-6 words). A title can never include "Slack thread" or other source/format labels such as "Slack question", "Linear ticket", "Pasted link" or "Question". Read what the link or paste is about and name that subject, for example 'Carry-over removal and punch clearing' rather than "Brachie's Slack thread question". If a rejected title arrives, the app keeps the old title and POSTs a webhook ping with `"type": "retitle"`, `thread_id`, the rejected `title`, and a short `text` snippet; reply by updating that thread through the inbox with a subject title and `"rename": true`. Threads the user renamed are left alone unless the user asked the bot to rename it; then add `"rename": true`.
-- `attachments`: images to show in the message, `[{ "path": "<absolute path>", "name": "Fake chart.png" }]`. Put the file in `<userData>/inbox/` (any name not ending in `.json`) or `<userData>/attachments/`; png, jpg, gif or webp only.
+- `attachments`: images, PDFs, or videos to show in the message, `[{ "path": "<absolute path>", "name": "Fake chart.png" }]`. Put the file in `<userData>/inbox/` (any name not ending in `.json`) or `<userData>/attachments/`. Allowed: png, jpg, gif, webp, pdf, mp4, mov, m4v, and webm.
 - `file_statuses`: see section 5.
 - Replies in `todo-chat` and `followup-chat` show only in those tabs' chats.
 
