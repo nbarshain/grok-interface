@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 import type { Message, Thread, ThreadActivity } from '../data/types';
 import { formatThreadTime } from '../data/formatThreadTime';
-import { orderThreads } from '../data/orderThreads';
+import { orderThreads, splitPinned, threadMenuLabels } from '../data/orderThreads';
 import { AppearanceButton } from './AppearanceButton';
 import { ThreadSearch } from './ThreadSearch';
 import { TicketCountBadge } from './TicketCountBadge';
@@ -38,6 +38,7 @@ interface ThreadListProps {
   hasDraft: (threadId: string) => boolean;
   isUnread: (threadId: string) => boolean;
   onSetUnread: (threadId: string, unread: boolean) => void;
+  onSetPinned: (threadId: string, pinned: boolean) => void;
   messages: Message[];
   onOpenResult: (threadId: string, messageId: string) => void;
 }
@@ -57,11 +58,12 @@ export function ThreadList({
   hasDraft,
   isUnread,
   onSetUnread,
+  onSetPinned,
   messages,
   onOpenResult,
 }: ThreadListProps) {
   const [menu, setMenu] = useState<{ threadId: string; at: MenuPosition } | null>(null);
-  const openMenu = (threadId: string, e: MouseEvent) => setMenu({ threadId, at: menuPosition(e, 1) });
+  const openMenu = (threadId: string, e: MouseEvent) => setMenu({ threadId, at: menuPosition(e, 2) });
   const closeMenu = useCallback(() => setMenu(null), []);
 
   // The timer only forces a re-render; reading the clock per render keeps labels exact when data changes.
@@ -74,8 +76,11 @@ export function ThreadList({
 
   const ordered = orderThreads(threads, getDecisionCount, getLastMessageAt);
   const needsAttention = (id: string) => getDecisionCount(id) > 0;
-  const threadsWithDecisions = ordered.filter((t) => needsAttention(t.id));
-  const threadsWithoutDecisions = ordered.filter((t) => !needsAttention(t.id));
+  const { pinned, rest } = splitPinned(ordered);
+  const threadsWithDecisions = rest.filter((t) => needsAttention(t.id));
+  const threadsWithoutDecisions = rest.filter((t) => !needsAttention(t.id));
+  const menuThread = menu ? threads.find((t) => t.id === menu.threadId) : undefined;
+  const menuLabels = menuThread ? threadMenuLabels(isUnread(menuThread.id), !!menuThread.pinned) : null;
 
   const renderItem = (thread: Thread) => (
     <ThreadItem
@@ -113,29 +118,40 @@ export function ThreadList({
           + New discussion
         </button>
         <div className="thread-items">
+          {pinned.length > 0 && (
+            <div className="thread-group">
+              <div className="thread-group-title">Pinned</div>
+              {pinned.map(renderItem)}
+            </div>
+          )}
           {threadsWithDecisions.length > 0 && (
             <div className="thread-group">
               <div className="thread-group-title">Needs attention</div>
               {threadsWithDecisions.map(renderItem)}
             </div>
           )}
-          {threadsWithoutDecisions.length > 0 && threadsWithDecisions.length > 0 && (
+          {threadsWithoutDecisions.length > 0 && (threadsWithDecisions.length > 0 || pinned.length > 0) && (
             <div className="thread-group">
               <div className="thread-group-title">Other threads</div>
               {threadsWithoutDecisions.map(renderItem)}
             </div>
           )}
-          {threadsWithDecisions.length === 0 && threadsWithoutDecisions.map(renderItem)}
+          {threadsWithDecisions.length === 0 && pinned.length === 0 && threadsWithoutDecisions.map(renderItem)}
         </div>
       </ThreadSearch>
-      {menu && (
+      {menu && menuLabels && menuThread && (
         <ContextMenu
           at={menu.at}
           onClose={closeMenu}
           items={[
-            isUnread(menu.threadId)
-              ? { label: 'Mark as read', onSelect: () => onSetUnread(menu.threadId, false) }
-              : { label: 'Mark as unread', onSelect: () => onSetUnread(menu.threadId, true) },
+            {
+              label: menuLabels[0],
+              onSelect: () => onSetUnread(menu.threadId, !isUnread(menu.threadId)),
+            },
+            {
+              label: menuLabels[1],
+              onSelect: () => onSetPinned(menu.threadId, !menuThread.pinned),
+            },
           ]}
         />
       )}

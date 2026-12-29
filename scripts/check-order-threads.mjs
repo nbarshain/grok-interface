@@ -1,5 +1,5 @@
 // Run: node scripts/check-order-threads.mjs
-import { orderThreads } from '../renderer/src/data/orderThreads.ts';
+import { keepLocalPin, orderThreads, splitPinned, threadMenuLabels } from '../renderer/src/data/orderThreads.ts';
 
 const MIN = 60_000;
 const now = 1_000 * MIN;
@@ -39,6 +39,27 @@ const cases = [
     (() => { const list = [thread('x', 1), thread('y', 2)]; orderThreads(list, () => 0, () => undefined); return ids(list); })(),
     ['x', 'y']],
   ['empty list', order([]), []],
+  ['pinned threads keep list order and leave the rest',
+    (() => {
+      const list = orderThreads(
+        [{ ...thread('a', 1), pinned: true }, thread('b', 2), { ...thread('c', 3), pinned: true }, thread('d', 4)],
+        (id) => (id === 'b' || id === 'c' ? 1 : 0),
+        (id) => ({ a: now - 10 * MIN, b: now - MIN, c: now - 40 * MIN, d: now - 5 * MIN })[id],
+      );
+      const split = splitPinned(list);
+      return [ids(split.pinned), ids(split.rest)];
+    })(),
+    [['c', 'a'], ['b', 'd']]],
+  ['nothing pinned leaves the rest unchanged',
+    ids(splitPinned(orderThreads([thread('a', 1), thread('b', 2)], () => 0, (id) => (id === 'b' ? 2 : 1))).rest),
+    ['b', 'a']],
+  ['pin menu label is last and flips when pinned',
+    [threadMenuLabels(false, false), threadMenuLabels(true, true)],
+    [['Mark as unread', 'Pin Conversation'], ['Mark as read', 'Unpin Conversation']]],
+  ['inbox copy keeps a local pin and does not restore an unpin',
+    [keepLocalPin({ ...thread('a', 1), pinned: true }, { ...thread('a', 1), title: 'renamed' }).pinned,
+      'pinned' in keepLocalPin(thread('a', 1), { ...thread('a', 1), pinned: true })],
+    [true, false]],
 ];
 
 let failures = 0;

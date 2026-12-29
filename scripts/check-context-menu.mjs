@@ -1,5 +1,6 @@
 // Run: node scripts/check-context-menu.mjs
 import { createRequire } from 'node:module';
+import { threadMenuLabels } from '../renderer/src/data/orderThreads.ts';
 
 const { contextMenuTemplate } = createRequire(import.meta.url)('../electron/contextMenu.js');
 
@@ -18,6 +19,8 @@ const cases = [
   ['selected text: Copy', shape(contextMenuTemplate({ ...base, selectionText: 'fake words' }, () => {})), ['copy']],
   ['selected link text: Copy link, then Copy', shape(contextMenuTemplate({ ...base, linkURL: 'https://example.com/x', selectionText: 'x' }, () => {})), ['Copy link', 'copy']],
   ['text field: Cut, Copy, Paste by edit flags', shape(contextMenuTemplate({ ...base, isEditable: true, selectionText: 'x' }, () => {})), ['cut (off)', 'copy', 'paste']],
+  ['conversation menu ends with Pin Conversation', threadMenuLabels(false, false).at(-1), 'Pin Conversation'],
+  ['pinned conversation menu ends with Unpin Conversation', threadMenuLabels(false, true).at(-1), 'Unpin Conversation'],
 ];
 
 let failures = 0;
