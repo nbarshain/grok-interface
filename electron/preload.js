@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('grok', {
   /** @param {number} count */
@@ -92,8 +92,23 @@ contextBridge.exposeInMainWorld('grok', {
   /** @param {string} fileName resolves to { before, after, approvedAt } (approved snapshot, file on disk) or null */
   approvalDiff: (fileName) => ipcRenderer.invoke('approval-diff', fileName),
 
-  /** @param {string} name @param {Uint8Array} bytes main copies the image into attachments/ and returns { path, name, mime } or { error } */
+  /** @param {string} name @param {Uint8Array} bytes main copies the file into attachments/ and returns { path, name, mime } or { error } */
   saveAttachment: (name, bytes) => ipcRenderer.invoke('save-attachment', name, bytes),
+
+  /** @param {File} file absolute path on disk, or '' when the file has none (a paste) */
+  pathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || '';
+    } catch {
+      return '';
+    }
+  },
+
+  /** @param {string} name @param {string} source main copies that file into attachments/ */
+  saveAttachmentPath: (name, source) => ipcRenderer.invoke('save-attachment-path', name, source),
+
+  /** @param {string} file opens a PDF already inside attachments/ or inbox/ */
+  openAttachment: (file) => ipcRenderer.invoke('open-attachment', file),
 
   /** @param {(items: object[], removed?: string[]) => void} callback bot to-dos main just added from the inbox, or ids it purged */
   onTodosUpdate: (callback) => {
