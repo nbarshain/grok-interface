@@ -14,6 +14,8 @@ export interface Thread {
   named?: boolean;
   /** Set by "Mark as unread"; cleared when Noah opens or clicks into the thread. */
   markedUnread?: boolean;
+  /** Pinned conversations stay in the sidebar's Pinned section across restarts. */
+  pinned?: boolean;
   /** Set on a thread made with "Fork thread": the history it was forked with, shown read-only above its own messages. */
   forkedFrom?: ForkOrigin;
   /** By canonical file name (data/diffFiles.ts); set by Chief of Staff's `file_statuses` or the header's status pills. */

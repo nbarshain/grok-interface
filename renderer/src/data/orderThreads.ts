@@ -15,3 +15,19 @@ export function orderThreads(
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
 }
+
+/** Pinned threads first, then the rest. Both keep the order they already have. */
+export function splitPinned(ordered: Thread[]): { pinned: Thread[]; rest: Thread[] } {
+  return { pinned: ordered.filter((t) => t.pinned), rest: ordered.filter((t) => !t.pinned) };
+}
+
+/** Sidebar menu labels; Pin is always last. */
+export function threadMenuLabels(unread: boolean, pinned: boolean): [string, string] {
+  return [unread ? 'Mark as read' : 'Mark as unread', pinned ? 'Unpin Conversation' : 'Pin Conversation'];
+}
+
+/** Inbox copies of a thread must not drop a local pin, or restore one after unpin. */
+export function keepLocalPin(local: Thread, incoming: Thread): Thread {
+  const { pinned: _, ...rest } = incoming;
+  return local.pinned ? { ...rest, pinned: true } : rest;
+}

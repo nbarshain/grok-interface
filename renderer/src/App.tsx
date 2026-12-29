@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ThreadList } from './components/ThreadList';
-import { orderThreads } from './data/orderThreads';
+import { keepLocalPin, orderThreads } from './data/orderThreads';
 import { ThreadView } from './components/ThreadView';
 import { SettingsPanel } from './components/SettingsPanel';
 import { MarkdownDrawer } from './components/MarkdownDrawer';
@@ -62,7 +62,7 @@ function upsertThreads(existing: Thread[], incoming: Thread[], renamed: string[]
     existing.map((t) => {
       const next = byId.get(t.id);
       if (!next || (t.named && !renamed.includes(t.id))) return t;
-      const merged = keepLocalUnread(t, next);
+      const merged = keepLocalPin(t, keepLocalUnread(t, next));
       return t.forkedFrom ? { ...merged, forkedFrom: t.forkedFrom } : merged;
     }),
     incoming
@@ -737,6 +737,18 @@ export function App() {
     }));
   });
 
+  const handleSetPinned = useStableCallback((threadId: string, pinned: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      threads: prev.threads.map((t) => {
+        if (t.id !== threadId) return t;
+        if (pinned) return { ...t, pinned: true };
+        const { pinned: _, ...rest } = t;
+        return rest;
+      }),
+    }));
+  });
+
   const handleSetFileStatus = useStableCallback((threadId: string, fileName: string, status: TicketFileStatus) => {
     setState((prev) => ({ ...prev, threads: prev.threads.map((t) => (t.id === threadId ? withFileStatus(t, fileName, status, Date.now()) : t)) }));
   });
@@ -800,6 +812,7 @@ export function App() {
         hasDraft={(threadId) => draftThreads.has(threadId)}
         isUnread={(threadId) => isThreadUnread(state, threadId)}
         onSetUnread={handleSetUnread}
+        onSetPinned={handleSetPinned}
         messages={chatMessages}
         onOpenResult={handleOpenResult}
       />

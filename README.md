@@ -16,7 +16,7 @@ The app runs on your desktop. What you send goes out through Chief of Staff, and
 
 **Left rail.** Three tabs: To-dos, Chats, and Follow-ups. A count on a tab means something there is waiting on you.
 
-**Chats queue.** Threads that need you sit at the top. Unread replies are marked. You can search messages, start a new discussion, and rename a thread.
+**Chats queue.** Threads that need you sit at the top. Unread replies are marked. You can search messages, start a new discussion, rename a thread, and pin a conversation so it stays in a Pinned section at the top.
 
 **Conversation.** The open thread, with replies, decisions, question cards, and draft cards. Type a message, attach images, PDFs, or videos, or reply to an earlier one.
 
