@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ContextMenu, menuPosition, type MenuPosition } from './ContextMenu';
 import type { Message, Thread, ThreadActivity } from '../data/types';
 import { formatThreadTime } from '../data/formatThreadTime';
@@ -6,6 +6,8 @@ import { orderThreads, splitPinned, threadMenuLabels } from '../data/orderThread
 import { AppearanceButton } from './AppearanceButton';
 import { ThreadSearch } from './ThreadSearch';
 import { TicketCountBadge } from './TicketCountBadge';
+import { CHATS_LIST, clampChatsListWidth, loadChatsListWidth, saveChatsListWidth } from '../data/todoPane';
+import { dragResize } from '../dragResize';
 
 const TIME_REFRESH_MS = 30_000;
 
@@ -63,6 +65,8 @@ export function ThreadList({
   onOpenResult,
 }: ThreadListProps) {
   const [menu, setMenu] = useState<{ threadId: string; at: MenuPosition } | null>(null);
+  const [width, setWidth] = useState(loadChatsListWidth);
+  const listRef = useRef<HTMLDivElement>(null);
   const openMenu = (threadId: string, e: MouseEvent) => setMenu({ threadId, at: menuPosition(e, 2) });
   const closeMenu = useCallback(() => setMenu(null), []);
 
@@ -101,7 +105,8 @@ export function ThreadList({
   );
 
   return (
-    <div className="thread-list">
+    <>
+    <div className="thread-list" ref={listRef} style={{ width }}>
       <div className="thread-list-header">
         <h2>Conversations</h2>
         <div className="thread-list-header-right">
@@ -156,6 +161,21 @@ export function ThreadList({
         />
       )}
     </div>
+    <div
+      className="todos-divider"
+      role="separator"
+      aria-orientation="vertical"
+      title="Drag to resize; double-click to reset"
+      onPointerDown={(e) => {
+        const left = listRef.current!.getBoundingClientRect().left;
+        dragResize(e, width, (x) => clampChatsListWidth(x - left), setWidth, saveChatsListWidth);
+      }}
+      onDoubleClick={() => {
+        setWidth(CHATS_LIST.initial);
+        saveChatsListWidth(CHATS_LIST.initial);
+      }}
+    />
+    </>
   );
 }
 

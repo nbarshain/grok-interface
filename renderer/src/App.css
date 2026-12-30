@@ -795,11 +795,16 @@ body {
 
 .thread-list {
   width: 300px;
+  flex: 0 0 auto;
   background: var(--bg-secondary);
-  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* The chats row can outgrow the window at the list's max width; scroll sideways instead of clipping. */
+.tab-panel:has(> .thread-list) {
+  overflow-x: auto;
 }
 
 .thread-list-header {
@@ -955,6 +960,7 @@ body {
 
 .thread-item-title {
   flex: 1;
+  min-width: 0;
   font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1072,7 +1078,7 @@ body {
 
 .thread-view {
   flex: 1;
-  min-width: 0;
+  min-width: 300px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3107,6 +3113,7 @@ button.approval-pill.approved:hover {
 }
 
 .tab-panel:has(> .markdown-drawer) .thread-list {
+  flex-shrink: 1;
   min-width: 180px;
 }
 

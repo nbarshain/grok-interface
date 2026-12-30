@@ -1,5 +1,5 @@
 // Run: node scripts/check-todos.mjs
-import { boldLabelLines, checkProgressText, clampColumnWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
+import { boldLabelLines, checkProgressText, clampChatsListWidth, clampColumnWidth, parseThreadHref, quickFeedbackPayload } from '../renderer/src/data/todoPane.ts';
 import { addComment, deleteComment, dropTodo, dueFlag, editComment, extraLinks, groupTodos, restoreTodo, isOverLimit, isStale, staleCount, STALE_MS, LATER_STALE_MS, localDate, newTodo, parseQuickAdd, parseTodos, priorityForKey, reorder, sourceBadge, threadLink, TODO_TITLE_MAX, todoFromMessage, todoTitleFromText, updateTodo } from '../renderer/src/data/todos.ts';
 
 const at = (min) => new Date(Date.UTC(2026, 11, 10, 12, min)).toISOString();
@@ -54,6 +54,7 @@ const cases = [
   ['body: label-like lines inside code fences, bullets, long lines and already bold are left alone', boldLabelLines(['```', 'Note:', '```', '- Item:', 'https:', 'Something much longer than a short heading would ever be:', '**Done:**'].join('\n')), ['```', 'Note:', '```', '- Item:', '**https:**', 'Something much longer than a short heading would ever be:', '**Done:**'].join('\n')],
   ['thread href: thread, thread + message, anything else none', [parseThreadHref('grok://thread/t1'), parseThreadHref('grok://thread/t%201/m2'), parseThreadHref('https://example.com'), parseThreadHref('grok://thread/')], [{ threadId: 't1' }, { threadId: 't 1', messageId: 'm2' }, null, null]],
   ['column widths: list at least 320px, Detail at least 380px, both at most 1400px, whole pixels', [clampColumnWidth('list', 440), clampColumnWidth('list', 100), clampColumnWidth('detail', 100), clampColumnWidth('detail', 5000), clampColumnWidth('detail', 500.4)], [440, 320, 380, 1400, 500]],
+  ['chats list width: at least 320px, at most 1400px, whole pixels', [clampChatsListWidth(300), clampChatsListWidth(100), clampChatsListWidth(5000), clampChatsListWidth(480.4)], [320, 320, 1400, 480]],
   ['quick: open quick wins only in Quick Wins; done ones stay until answered or skipped', (() => {
     const g = groupTodos([
       { ...newTodo('Fake open quick', 'urgent', new Date(0), 'q-open'), quick: true },
