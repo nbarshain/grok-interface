@@ -94,8 +94,8 @@ export function saveColumnWidth(column: Column, width: number) {
   localStorage.setItem(COLUMNS[column].key, String(width));
 }
 
-/** Chats' Conversations list. Same min and max as the To-dos list; the default stays the old 300px. */
-export const CHATS_LIST = { key: 'grok-chats-list-width', min: 320, initial: 300, max: 1400 };
+/** Chats' Conversations list. Min is below the 300px default so a drag can return to it. */
+export const CHATS_LIST = { key: 'grok-chats-list-width', min: 240, initial: 300, max: 1400 };
 
 export function clampChatsListWidth(width: number): number {
   return Math.round(Math.max(CHATS_LIST.min, Math.min(width, CHATS_LIST.max)));
