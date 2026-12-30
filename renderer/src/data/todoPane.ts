@@ -94,6 +94,22 @@ export function saveColumnWidth(column: Column, width: number) {
   localStorage.setItem(COLUMNS[column].key, String(width));
 }
 
+/** Chats' Conversations list. Same min and max as the To-dos list; the default stays the old 300px. */
+export const CHATS_LIST = { key: 'grok-chats-list-width', min: 320, initial: 300, max: 1400 };
+
+export function clampChatsListWidth(width: number): number {
+  return Math.round(Math.max(CHATS_LIST.min, Math.min(width, CHATS_LIST.max)));
+}
+
+export function loadChatsListWidth(): number {
+  const saved = Number(localStorage.getItem(CHATS_LIST.key));
+  return Number.isFinite(saved) && saved > 0 ? clampChatsListWidth(saved) : CHATS_LIST.initial;
+}
+
+export function saveChatsListWidth(width: number) {
+  localStorage.setItem(CHATS_LIST.key, String(width));
+}
+
 /** Whether Detail is folded into its strip, kept per tab. */
 const collapsedKey = (followups: boolean) => (followups ? 'grok-followup-detail-collapsed' : 'grok-todo-detail-collapsed');
 
