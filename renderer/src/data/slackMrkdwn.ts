@@ -1,6 +1,7 @@
 export type SlackInline =
   | { type: 'text'; text: string }
   | { type: 'link'; url: string; label: string }
+  | { type: 'mention'; id: string; label?: string }
   | { type: 'code'; text: string }
   | { type: 'bold' | 'italic' | 'strike'; children: SlackInline[] };
 
@@ -38,7 +39,9 @@ export function parseInline(text: string): SlackInline[] {
     at = m.index + m[0].length;
     const [all, code, slackUrl, slackLabel, mdLabel, mdUrl, bare, ...styled] = m;
     const url = slackUrl ?? mdUrl ?? bare;
+    const mention = slackUrl !== undefined ? /^@([UW][A-Z0-9]{6,})$/.exec(slackUrl) : null;
     if (code !== undefined) out.push({ type: 'code', text: code });
+    else if (mention) out.push({ type: 'mention', id: mention[1], ...(slackLabel ? { label: slackLabel } : {}) });
     else if (url !== undefined) {
       if (SAFE.test(url)) out.push({ type: 'link', url, label: slackLabel ?? mdLabel ?? url.replace(/^mailto:/i, '') });
       else push(all);

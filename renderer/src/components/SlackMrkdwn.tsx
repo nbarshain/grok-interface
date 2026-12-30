@@ -1,5 +1,6 @@
 import { parseSlack, type SlackInline } from '../data/slackMrkdwn';
 import { CodeBlock } from './CodeBlock';
+import { SlackMention } from './SlackMention';
 
 /** Slack mrkdwn as Slack shows it, for display only: draft cards and sent drafts keep their raw text. */
 export function SlackMrkdwn({ text }: { text: string }) {
@@ -26,6 +27,7 @@ function Inline({ nodes }: { nodes: SlackInline[] }) {
   return nodes.map((n, i) => {
     if (n.type === 'text') return n.text;
     if (n.type === 'code') return <code key={i}>{n.text}</code>;
+    if (n.type === 'mention') return <SlackMention key={i} id={n.id} label={n.label} />;
     if (n.type === 'link') {
       return (
         <a key={i} href={n.url} target="_blank" rel="noreferrer" title={n.url}>

@@ -10,6 +10,7 @@ const { restoreWindowState } = require('./windowState');
 const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = require('./sync');
 const { createRetitleGuard, requestRetitle } = require('./retitle');
 const { applyDoneUpdates, applyTodoUpdates, isSourceTitle, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, TODO_EDIT_FIELDS, UPDATE_KINDS, validateReply } = require('./inbox');
+const { mergeBotSlackUsers, readSlackUsers, setAppSlackUser, slackUserNames } = require('./slackUsers');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 const { writeForkContext, writeReplyContext } = require('./forkContext');
@@ -118,6 +119,30 @@ const backup = createBackup({
   everyMs: backupEveryMs,
   log: (line) => console.log(`[Electron] backup: ${line}`),
 });
+
+const slackUsersPath = () => path.join(app.getPath('userData'), 'slack-users.json');
+/** @type {Record<string, { name: string, source: 'app' | 'bot' }> | null} */
+let slackUsers = null;
+
+function loadSlackUsers() {
+  if (!slackUsers) slackUsers = readSlackUsers(readJson(slackUsersPath()));
+  return slackUsers;
+}
+
+/** @param {Record<string, { name: string, source: 'app' | 'bot' }>} next */
+function saveSlackUsers(next) {
+  slackUsers = next;
+  writeJsonAtomic(slackUsersPath(), next);
+  win?.webContents.send('slack-users-update', slackUserNames(next));
+}
+
+/** @param {unknown} incoming */
+function applyBotSlackUsers(incoming) {
+  if (incoming === undefined) return;
+  const merged = mergeBotSlackUsers(loadSlackUsers(), incoming);
+  if (merged.ignored) console.log(`[Electron] inbox: ignored ${merged.ignored} slack_users entr${merged.ignored === 1 ? 'y' : 'ies'}`);
+  if (merged.changed) saveSlackUsers(merged.users);
+}
 
 const storePath = () => path.join(app.getPath('userData'), 'store.json');
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
@@ -433,6 +458,7 @@ function processInbox() {
       rejectInboxFile(file, reason);
       continue;
     }
+    applyBotSlackUsers(reply.slack_users);
     if (UPDATE_KINDS.includes(reply.kind)) {
       doneUpdates.push({ file, reply });
       if (reply.thread_id) syncer.replyArrived(reply.thread_id);
@@ -859,6 +885,15 @@ function start() {
   ipcMain.on('renderer-error', (_event, where, message) => console.log(`[Renderer] error in ${String(where)}: ${String(message)}`));
 
   ipcMain.handle('load-state', () => store);
+
+  ipcMain.handle('load-slack-users', () => slackUserNames(loadSlackUsers()));
+
+  ipcMain.handle('save-slack-user', (_event, id, name) => {
+    const next = setAppSlackUser(loadSlackUsers(), id, name);
+    if (!next) return null;
+    saveSlackUsers(next);
+    return slackUserNames(next);
+  });
 
   /** @type {[string, ReturnType<typeof listFile>][]} */
   const lists = [['todos', todoList], ['followups', followupList]];

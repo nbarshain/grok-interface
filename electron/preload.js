@@ -6,6 +6,19 @@ contextBridge.exposeInMainWorld('grok', {
 
   loadState: () => ipcRenderer.invoke('load-state'),
 
+  loadSlackUsers: () => ipcRenderer.invoke('load-slack-users'),
+
+  /** @param {string} id @param {string} name */
+  saveSlackUser: (id, name) => ipcRenderer.invoke('save-slack-user', id, name),
+
+  /** @param {(users: Record<string, string>) => void} callback */
+  onSlackUsers: (callback) => {
+    /** @param {unknown} _event @param {Record<string, string>} users */
+    const listener = (_event, users) => callback(users);
+    ipcRenderer.on('slack-users-update', listener);
+    return () => ipcRenderer.removeListener('slack-users-update', listener);
+  },
+
   /** @param {object} data */
   saveState: (data) => ipcRenderer.invoke('save-state', data),
 
