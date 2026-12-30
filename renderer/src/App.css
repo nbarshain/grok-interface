@@ -1917,6 +1917,42 @@ body {
   margin: 4px 0;
 }
 
+.slack-mention {
+  display: inline;
+  margin: 0 1px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: color-mix(in srgb, #1d9bd1 22%, transparent);
+  color: #1d9bd1;
+  font: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  cursor: default;
+}
+
+.slack-mention.unknown {
+  background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.slack-mention-edit {
+  display: inline;
+}
+
+.slack-mention-input {
+  width: 10em;
+  max-width: 100%;
+  margin: 0 1px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
 .slack-line.bullet {
   display: flex;
   gap: 6px;

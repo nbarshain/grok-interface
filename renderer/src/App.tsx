@@ -32,6 +32,7 @@ import { OPEN_RESULT } from './data/diffFiles';
 import { fileWaits } from './data/fileWaits';
 import { fileExistence } from './useFileExists';
 import { fileApprovals } from './useFileApprovals';
+import { startSlackUsers } from './useSlackUsers';
 import { useStableCallback } from './useStableCallback';
 import { ticketStatus, withFileStatus, withInboxFileStatuses } from './data/threadFiles';
 import './App.css';
@@ -115,6 +116,8 @@ export function App() {
   const tickets = useMemo(() => ticketCounts(chatMessages, state.threads), [chatMessages, state.threads]);
   const totalDecisions = counts.total;
   const todoTabCount = useMemo(() => paneTabCount(state.messages.filter((m) => m.threadId === TODO_CHAT_ID)), [state.messages]);
+
+  useEffect(() => startSlackUsers(), []);
 
   useEffect(() => {
     if (!window.grok?.loadState) return;

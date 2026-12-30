@@ -9,7 +9,9 @@ import { isDrawerFile, type MarkdownDoc } from '../data/markdownDrawer';
 import { fileExistence, useFileState } from '../useFileExists';
 import { ContextMenu, copyItems, menuPosition, type MenuItem, type MenuPosition } from './ContextMenu';
 import { parseThreadHref } from '../data/todoPane';
+import { splitSlackMentions } from '../data/slackMentions';
 import { CodeBlock } from './CodeBlock';
+import { SlackMention } from './SlackMention';
 
 const ALLOWED_PROTOCOLS = ['http:', 'https:', 'mailto:'];
 
@@ -28,6 +30,33 @@ const diffLink = (fileName: string, ifExists: boolean, child: PhrasingContent): 
   children: [child],
   data: { hProperties: { dataDiffFile: fileName, ...(ifExists && { dataIfExists: true }) } },
 });
+
+/** Turns `<@U…>` tags in message text into mention nodes. Code stays raw. */
+function remarkSlackMentions() {
+  const visit = (node: Nodes) => {
+    if (!('children' in node) || node.type === 'link' || node.type === 'linkReference') return;
+    const children: Nodes[] = [];
+    for (const child of node.children as Nodes[]) {
+      if (child.type === 'text') {
+        for (const part of splitSlackMentions(child.value)) {
+          if (typeof part === 'string') children.push({ type: 'text', value: part });
+          else {
+            children.push({
+              type: 'slackMention',
+              data: { hName: 'span', hProperties: { dataSlackUser: part.id, ...(part.label ? { dataSlackLabel: part.label } : {}) } },
+              children: [{ type: 'text', value: part.raw }],
+            } as unknown as Nodes);
+          }
+        }
+      } else {
+        visit(child);
+        children.push(child);
+      }
+    }
+    (node as { children: Nodes[] }).children = children;
+  };
+  return (tree: Root) => visit(tree);
+}
 
 /** Turns ticket/PR and feature-plan file names in text and inline code into local file links. */
 function remarkDiffFiles() {
@@ -217,6 +246,12 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, on
       setMenu({ fileName, at: menuPosition(e, copy.length + 2), copy });
     };
     return {
+      span: ({ node, children }) => {
+        const id = node?.properties?.dataSlackUser;
+        if (typeof id !== 'string') return <span>{children}</span>;
+        const label = node?.properties?.dataSlackLabel;
+        return <SlackMention id={id} label={typeof label === 'string' ? label : undefined} />;
+      },
       a: ({ href, children, node }) => {
         const fileName = node?.properties?.dataDiffFile;
         if (typeof fileName === 'string') {
@@ -251,7 +286,7 @@ export function MessageText({ text, threadId, onDiffFallback, onOpenMarkdown, on
     <>
       <div className="message-text">
         <Markdown
-          remarkPlugins={[remarkGfm, remarkDiffFiles]}
+          remarkPlugins={[remarkGfm, remarkSlackMentions, remarkDiffFiles]}
           rehypePlugins={[rehypeTrimListItems]}
           skipHtml
           urlTransform={(url) => (onThreadLink && parseThreadHref(url) ? url : safeUrl(url))}

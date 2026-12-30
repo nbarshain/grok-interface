@@ -136,6 +136,9 @@ export interface BotPayload {
 export interface GrokApi {
   setBadge: (count: number) => void;
   loadState: () => Promise<StoredState | null>;
+  loadSlackUsers: () => Promise<Record<string, string>>;
+  saveSlackUser: (id: string, name: string) => Promise<Record<string, string> | null>;
+  onSlackUsers: (callback: (users: Record<string, string>) => void) => () => void;
   saveState: (data: StoredState) => Promise<void>;
   loadTodos: () => Promise<unknown>;
   saveTodos: (items: Todo[]) => Promise<void>;

@@ -123,6 +123,7 @@ Write one JSON file per reply into `<userData>/inbox/`: write `<id>.json.tmp`, t
 - `title`: names a new thread, or renames one still called "New discussion" / "New thread". A title names the thread's subject: what the user is asking about or deciding, e.g. "Angelo's remote punch acknowledge ticket" or "Timecard acknowledge button". Keep it short (about 2-6 words). A title can never include "Slack thread" or other source/format labels such as "Slack question", "Linear ticket", "Pasted link" or "Question". Read what the link or paste is about and name that subject, for example 'Carry-over removal and punch clearing' rather than "Brachie's Slack thread question". If a rejected title arrives, the app keeps the old title and POSTs a webhook ping with `"type": "retitle"`, `thread_id`, the rejected `title`, and a short `text` snippet; reply by updating that thread through the inbox with a subject title and `"rename": true`. Threads the user renamed are left alone unless the user asked the bot to rename it; then add `"rename": true`.
 - `attachments`: images, PDFs, or videos to show in the message, `[{ "path": "<absolute path>", "name": "Fake chart.png" }]`. Put the file in `<userData>/inbox/` (any name not ending in `.json`) or `<userData>/attachments/`. Allowed: png, jpg, gif, webp, pdf, mp4, mov, m4v, and webm.
 - `file_statuses`: see section 5.
+- `slack_users`: optional object of Slack user id to display name, e.g. `{ "U0FAKE123": "Alex Example" }`. On every reply whose `text` or `slack-draft` mentions a user as `<@U…>` or `<@U…|label>`, include `slack_users` for each of those ids, with the name from Slack's users lookup. Keys must match `^[UW][A-Z0-9]{6,}$`. Values must be non-empty names of at most 80 characters. Bad entries are ignored and the reply still arrives. The app stores the map in `<userData>/slack-users.json` and shows `@Name` in place of the raw tag. A name the user typed in the app is kept when a later reply sends a different one. Leave the raw `<@U…>` tags in the draft body: Send, Edit, and Share edit pass that text through unchanged so Slack still notifies the person.
 - Replies in `todo-chat` and `followup-chat` show only in those tabs' chats.
 
 ## 4. Formatting so the app's cards work
@@ -173,7 +174,7 @@ Hi, the *export* fix ships Friday.
 ```
 ````
 
-- Header fields first, one per line: `to:`, `channel:`, `thread:` (all optional; give at least `to:` or `channel:`). The body follows and uses Slack formatting.
+- Header fields first, one per line: `to:`, `channel:`, `thread:` (all optional; give at least `to:` or `channel:`). The body follows and uses Slack formatting. Mention people with raw Slack tags such as `<@U0FAKE123>`, and send their names in the reply's `slack_users`.
 - Optional `url:` (aliases `link:` and `thread_url:`) is the Slack thread permalink, `https://…`. The card's `thread <timestamp>` then opens that thread. If `url:` is omitted, the app also auto-links `thread:` from any Slack archive permalink already in the same conversation.
 - If the body contains a ```` ``` ```` line, use a longer fence (```` ````slack-draft ```` … ```` ```` ````).
 - For email or other channels use `message-draft` with a `via:` field (for example `via: Email`).
