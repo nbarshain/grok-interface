@@ -43,8 +43,38 @@ contextBridge.exposeInMainWorld('grok', {
 
   getConfig: () => ipcRenderer.invoke('get-config'),
 
-  /** @param {{ webhookUrl: string, webhookKey?: string }} config */
+  /** @param {{ webhookUrl: string, webhookKey?: string, slackAppToken?: string }} config */
   saveConfig: (config) => ipcRenderer.invoke('save-config', config),
+
+  resetSlackUser: () => ipcRenderer.invoke('reset-slack-user'),
+
+  /** @param {(status: object) => void} callback */
+  onSlackStatus: (callback) => {
+    /** @param {unknown} _event @param {object} status */
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on('slack-status', listener);
+    return () => ipcRenderer.removeListener('slack-status', listener);
+  },
+
+  /** @param {(user: object) => void} callback the Slack user the first shortcut click just claimed */
+  onSlackUser: (callback) => {
+    /** @param {unknown} _event @param {object} user */
+    const listener = (_event, user) => callback(user);
+    ipcRenderer.on('slack-user', listener);
+    return () => ipcRenderer.removeListener('slack-user', listener);
+  },
+
+  /**
+   * The callback gets each Slack shortcut link; registering tells main this page can open them, so queued ones arrive.
+   * @param {(link: string) => void} callback
+   */
+  onSlackShortcut: (callback) => {
+    /** @param {unknown} _event @param {string} link */
+    const listener = (_event, link) => callback(link);
+    ipcRenderer.on('slack-shortcut', listener);
+    void ipcRenderer.invoke('slack-shortcut-ready');
+    return () => ipcRenderer.removeListener('slack-shortcut', listener);
+  },
 
   /** @param {object} payload */
   sendToBot: (payload) => ipcRenderer.invoke('send-to-bot', payload),

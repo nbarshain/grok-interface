@@ -4,7 +4,7 @@
   "private": true,
   "main": "main.js",
   "scripts": {
-    "dev": "electron .",
+    "dev": "NODE_OPTIONS=--experimental-websocket electron .",
     "typecheck": "tsc --noEmit",
     "postinstall": "node ../scripts/rename-electron.js"
   },

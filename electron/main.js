@@ -11,6 +11,7 @@ const { createSyncer, SYNC_NO_REPLY_MS, SYNC_THROTTLE_MS, SYNC_TIMER_MS } = requ
 const { createRetitleGuard, requestRetitle } = require('./retitle');
 const { applyDoneUpdates, applyTodoUpdates, isSourceTitle, mergeFileStatuses, mergeInboxFollowups, purgeDropped, mergeInboxTodos, replyTitle, TODO_EDIT_FIELDS, UPDATE_KINDS, validateReply } = require('./inbox');
 const { mergeBotSlackUsers, readSlackUsers, setAppSlackUser, slackUserNames } = require('./slackUsers');
+const { checkOwner, createSlackSocket, slackPermalink } = require('./slackShortcut');
 const { BACKUP_CHECK_MS, BACKUP_EVERY_MS, createBackup } = require('./backup');
 const { watchTextFile } = require('./fileWatch');
 const { createApprovals } = require('./approvals');
@@ -26,6 +27,13 @@ protocol.registerSchemesAsPrivileged([{ scheme: IMAGE_SCHEME, privileges: { stan
  * as renderer/src/data/todoPane.ts.
  */
 const PANE_CHAT_IDS = ['todo-chat', 'followup-chat'];
+
+// The dev script sets --experimental-websocket for the Slack shortcut's socket (slackShortcut.js); child processes don't need it.
+if (process.env.NODE_OPTIONS) {
+  const rest = process.env.NODE_OPTIONS.replace('--experimental-websocket', '').trim();
+  if (rest) process.env.NODE_OPTIONS = rest;
+  else delete process.env.NODE_OPTIONS;
+}
 
 const isDev = !app.isPackaged;
 const RENDERER_PORT = process.env.RENDERER_PORT || 5173;
@@ -234,7 +242,75 @@ function readConfig() {
   return {
     webhookUrl: typeof c.webhookUrl === 'string' && c.webhookUrl ? c.webhookUrl : DEFAULT_WEBHOOK_URL,
     webhookKey: typeof c.webhookKey === 'string' ? c.webhookKey : '',
+    slackAppToken: typeof c.slackAppToken === 'string' ? c.slackAppToken : '',
+    /** @type {{ id: string, name: string } | null} */
+    slackUser: typeof c.slackUser?.id === 'string' ? { id: c.slackUser.id, name: typeof c.slackUser.name === 'string' ? c.slackUser.name : '' } : null,
   };
+}
+
+/** @param {ReturnType<typeof readConfig>} config */
+function writeConfig(config) {
+  writeJsonAtomic(configPath(), config, 0o600);
+}
+
+/** What Settings may see: never the key or token themselves. */
+function publicConfig() {
+  const { webhookUrl, webhookKey, slackAppToken, slackUser } = readConfig();
+  return { webhookUrl, hasKey: webhookKey !== '', hasSlackToken: slackAppToken !== '', slackUser, slackStatus: slackSocket.status() };
+}
+
+/** Shortcut links waiting for the renderer to say it can open them. */
+/** @type {string[]} */
+const pendingSlackLinks = [];
+let slackRendererReady = false;
+
+/** @param {string} channel @param {unknown} value */
+function sendToWindow(channel, value) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, value);
+}
+
+const slackSocket = createSlackSocket({
+  getToken: () => readConfig().slackAppToken,
+  onStatus: (status) => sendToWindow('slack-status', status),
+  onClick: handleSlackClick,
+});
+
+/** @param {any} payload */
+function handleSlackClick(payload) {
+  const config = readConfig();
+  const { action, owner } = checkOwner(config.slackUser, payload.user);
+  if (action === 'reject') {
+    console.log(`[Electron] slack: ignored shortcut from ${payload.user?.id ?? 'unknown user'} (not the accepted user)`);
+    return;
+  }
+  if (action === 'claim') {
+    writeConfig({ ...config, slackUser: owner });
+    console.log(`[Electron] slack: accepted user is now ${owner?.id}`);
+    sendToWindow('slack-user', owner);
+  }
+  const link = slackPermalink(payload);
+  if (!link) {
+    console.log('[Electron] slack: shortcut skipped (payload has no workspace domain)');
+    return;
+  }
+  console.log(`[Electron] slack: shortcut from channel ${payload.channel?.id}`);
+  pendingSlackLinks.push(link);
+  showWindow();
+  flushSlackLinks();
+}
+
+function flushSlackLinks() {
+  if (!win || win.isDestroyed() || !slackRendererReady) return;
+  for (const link of pendingSlackLinks.splice(0)) win.webContents.send('slack-shortcut', link);
+}
+
+function showWindow() {
+  if (!win || win.isDestroyed()) createWindow();
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  if (process.platform === 'darwin') app.focus({ steal: true });
 }
 
 /**
@@ -909,6 +985,11 @@ function createWindow() {
   });
 
   win.on('page-title-updated', (e) => e.preventDefault());
+  // Shortcut links wait until this page says it's ready (see slack-shortcut-ready).
+  slackRendererReady = false;
+  win.webContents.on('did-start-loading', () => {
+    slackRendererReady = false;
+  });
 
   // Only fires where the page didn't open its own menu (those add Copy and Copy link themselves).
   win.webContents.on('context-menu', (_event, params) => {
@@ -1009,24 +1090,38 @@ function start() {
     return { ok: true };
   });
 
-  ipcMain.handle('get-config', () => {
-    const { webhookUrl, webhookKey } = readConfig();
-    return { webhookUrl, hasKey: webhookKey !== '' };
-  });
+  ipcMain.handle('get-config', () => publicConfig());
 
   ipcMain.handle('save-config', (_event, input) => {
     const current = readConfig();
+    const slackAppToken = typeof input?.slackAppToken === 'string' && input.slackAppToken.trim()
+      ? input.slackAppToken.trim()
+      : current.slackAppToken;
     const next = {
+      ...current,
       webhookUrl: typeof input?.webhookUrl === 'string' && input.webhookUrl.trim()
         ? input.webhookUrl.trim()
         : DEFAULT_WEBHOOK_URL,
       webhookKey: typeof input?.webhookKey === 'string' && input.webhookKey
         ? input.webhookKey
         : current.webhookKey,
+      slackAppToken,
     };
-    writeJsonAtomic(configPath(), next, 0o600);
-    console.log(`[Electron] config: saved webhookUrl=${next.webhookUrl} hasKey=${next.webhookKey !== ''}`);
-    return { webhookUrl: next.webhookUrl, hasKey: next.webhookKey !== '' };
+    writeConfig(next);
+    console.log(`[Electron] config: saved webhookUrl=${next.webhookUrl} hasKey=${next.webhookKey !== ''} hasSlackToken=${slackAppToken !== ''}`);
+    if (slackAppToken !== current.slackAppToken) slackSocket.restart();
+    return publicConfig();
+  });
+
+  ipcMain.handle('reset-slack-user', () => {
+    writeConfig({ ...readConfig(), slackUser: null });
+    console.log('[Electron] slack: accepted user cleared');
+    return publicConfig();
+  });
+
+  ipcMain.handle('slack-shortcut-ready', () => {
+    slackRendererReady = true;
+    flushSlackLinks();
   });
 
   ipcMain.handle('save-fork-context', (_event, threadId, markdown) => writeForkContext(attachmentsDir(), threadId, markdown));
@@ -1086,6 +1181,11 @@ function start() {
     setInterval(() => syncer.request('timer'), syncMs('TIMER', SYNC_TIMER_MS));
     powerMonitor.on('resume', () => syncer.request('resume'));
     powerMonitor.on('unlock-screen', () => syncer.request('resume'));
+
+    slackSocket.restart();
+    // A connection that went quiet during sleep may never report closing; start a fresh one.
+    powerMonitor.on('resume', () => slackSocket.restart());
+    app.on('before-quit', () => slackSocket.stop());
 
     backup.check();
     setInterval(() => {

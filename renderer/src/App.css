@@ -2683,6 +2683,39 @@ body {
   color: white;
 }
 
+.settings-slack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: -6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.settings-slack-connected {
+  color: var(--success);
+}
+
+.settings-slack-error {
+  color: var(--danger);
+}
+
+.settings-slack-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-slack-reset {
+  padding: 2px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .delivery {
   margin-top: 4px;
   font-size: 11px;

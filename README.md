@@ -93,6 +93,8 @@ On a Mac, `npm run install-launcher` adds a Spotlight launcher that starts the a
 
 For the bot, create a webhook routine on Chief of Staff and save its URL and secret in the app's Settings. Copy [BOT_INSTRUCTIONS.md](BOT_INSTRUCTIONS.md) into the bot. The full setup is in [AGENTS.md](AGENTS.md).
 
+Optional: a Slack app made from [slack-app-manifest.json](slack-app-manifest.json) adds a **Send to Grok Interface** message shortcut. It opens a new discussion with a link to that message, over Socket Mode, so no server or public URL is needed. See [Slack message shortcut](AGENTS.md#slack-message-shortcut).
+
 ## For bots
 
 The full technical reference is [AGENTS.md](AGENTS.md). The copy-paste bot contract is [BOT_INSTRUCTIONS.md](BOT_INSTRUCTIONS.md).
