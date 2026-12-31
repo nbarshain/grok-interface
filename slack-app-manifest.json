@@ -1,0 +1,36 @@
+{
+  "_metadata": {
+    "major_version": 1
+  },
+  "display_information": {
+    "name": "Grok Interface",
+    "description": "Send a Slack message to Grok Interface."
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "Grok Interface",
+      "always_online": false
+    },
+    "shortcuts": [
+      {
+        "name": "Send to Grok Interface",
+        "type": "message",
+        "callback_id": "send_to_grok_interface",
+        "description": "Start a Grok Interface chat with this message"
+      }
+    ]
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": ["commands"]
+    }
+  },
+  "settings": {
+    "interactivity": {
+      "is_enabled": true
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": true,
+    "token_rotation_enabled": false
+  }
+}

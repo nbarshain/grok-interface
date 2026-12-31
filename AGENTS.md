@@ -123,13 +123,30 @@ Everything lives in the app's userData folder. On macOS that is `~/Library/Appli
 | `todos.json` | To-dos, as `{ "updated_at": "...", "items": [...], "received": [...] }`; written on every change. `received` lists the `{ id, at }` of bot to-dos from the last 30 days, kept even after you drop one and it's purged. A dropped item has `dropped_at` (ISO time); older files without it load as not dropped. Comments are on the item as `comments: [{ id, text, created_at, edited_at? }]`, absent on items without any |
 | `followups.json` | Follow-ups, the same shape as `todos.json` (items carry a `person`) |
 | `backup-state.json` | `{ "last_backup_at": "..." }`, the last successful [to-do backup](#to-do-backup) |
-| `config.json` | `{ "webhookUrl": "...", "webhookKey": "..." }`, edited with the gear button |
+| `config.json` | `{ "webhookUrl": "...", "webhookKey": "...", "slackAppToken": "...", "slackUser": { "id": "U0FAKE123", "name": "alex.example" } }`, edited with the gear button. The Slack fields are only there once set (see [Slack message shortcut](#slack-message-shortcut)) |
 | `window-state.json` | Window position and size, and whether it was maximized or full screen; saved half a second after a move or resize and on close. Saved bounds whose center isn't on a connected display (a monitor unplugged) open at the default 1280×860 centered on the main display instead |
 | `attachments/` | Files you attached, as `<uuid>.<ext>` (see [Attachments](#attachments)) |
 | `inbox/` | Incoming bot replies, one JSON file each, and any images, PDFs, or videos they show |
 | `inbox/rejected/` | Inbox files that failed validation |
 
-To reset threads and messages, quit the app and delete `store.json`; on first launch without it the app shows sample data. The webhook key is only stored in `config.json` (file mode 600). It is never logged or sent to the renderer.
+To reset threads and messages, quit the app and delete `store.json`; on first launch without it the app shows sample data. The webhook key and Slack app token are only stored in `config.json` (file mode 600). They are never logged or sent to the renderer.
+
+## Slack message shortcut
+
+Right-click (or the ⋯ menu) any Slack message, choose **Send to Grok Interface**, and the app comes to the front with a new discussion whose composer holds a link to that message, followed by a new line with the caret on it. Nothing is sent until you send it.
+
+Setup:
+
+1. At [api.slack.com/apps](https://api.slack.com/apps), create the app from [slack-app-manifest.json](slack-app-manifest.json), or paste it into an existing app's App Manifest page. Install it to the workspace.
+2. Under Basic Information > App-Level Tokens, generate a token with the `connections:write` scope. It starts with `xapp-`.
+3. Paste it into the app's Settings (gear button) as **Slack app token** and Save. The status below it should change to Connected.
+4. Use the shortcut once. That first click claims the shortcut for your Slack user, shown in Settings as the accepted user. Clicks from anyone else in the workspace are ignored and logged. Reset clears the accepted user, so the next click claims it again.
+
+How it works: there is no server, public URL, or tunnel. Electron's main process (`electron/slackShortcut.js`) calls `apps.connections.open` with the app token and opens the returned Socket Mode WebSocket, an outgoing connection. It acknowledges every envelope as soon as it arrives, before doing anything else, and ignores everything except `interactive` envelopes with a `message_action` payload and callback id `send_to_grok_interface`. On `disconnect` it reconnects with a fresh URL. On a dropped connection or network error it retries after 1, 2, 5, 10, 30, then 60 seconds at most. It also reconnects when the token changes and when the Mac wakes, and closes the socket when the app quits. Auth errors such as `invalid_auth` stop retries until a new token is saved. Log lines go through a redaction helper, so the token never appears in `dev.log`.
+
+The link is `https://<team.domain>.slack.com/archives/<channel id>/p<ts without the dot>`. A reply in a thread (with `thread_ts` different from `ts`) adds `?thread_ts=<thread_ts>&cid=<channel id>`. With no domain, it uses `team.enterprise_url` when present; otherwise the click is skipped and logged. Accepted clicks restore and focus the window, switch to Chats, and take the same path as Cmd+Shift+V with the link as the text. A click before the window or its saved threads have loaded waits until they have.
+
+Electron 33 runs Node 20, whose built-in WebSocket needs `--experimental-websocket`, so `electron/package.json`'s `dev` script sets it in `NODE_OPTIONS`. `main.js` then removes the flag from the environment, so child processes don't inherit it. Started any other way, Settings shows "Error (WebSocket unavailable)".
 
 ## To-dos
 

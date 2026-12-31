@@ -133,6 +133,26 @@ export interface BotPayload {
   reply_context_file?: string;
 }
 
+/** Slack Socket Mode connection for the message shortcut (electron/slackShortcut.js). */
+export interface SlackStatus {
+  state: 'unset' | 'connecting' | 'connected' | 'error';
+  error?: string;
+}
+
+export interface SlackOwner {
+  id: string;
+  name: string;
+}
+
+/** Settings as main shares them: the webhook key and Slack token only as "is set". */
+export interface AppConfig {
+  webhookUrl: string;
+  hasKey: boolean;
+  hasSlackToken: boolean;
+  slackUser: SlackOwner | null;
+  slackStatus: SlackStatus;
+}
+
 export interface GrokApi {
   setBadge: (count: number) => void;
   loadState: () => Promise<StoredState | null>;
@@ -150,8 +170,14 @@ export interface GrokApi {
   openCalendarWeek: (date: string | null) => Promise<void>;
   deleteThread: (threadId: string) => Promise<{ ok: boolean }>;
   unsendMessages: (ids: string[]) => Promise<void>;
-  getConfig: () => Promise<{ webhookUrl: string; hasKey: boolean }>;
-  saveConfig: (config: { webhookUrl: string; webhookKey?: string }) => Promise<{ webhookUrl: string; hasKey: boolean }>;
+  getConfig: () => Promise<AppConfig>;
+  saveConfig: (config: { webhookUrl: string; webhookKey?: string; slackAppToken?: string }) => Promise<AppConfig>;
+  /** Forgets the accepted Slack user, so the next shortcut click claims it again. */
+  resetSlackUser: () => Promise<AppConfig>;
+  onSlackStatus: (callback: (status: SlackStatus) => void) => () => void;
+  onSlackUser: (callback: (user: SlackOwner) => void) => () => void;
+  /** Links from the Slack message shortcut; registering also releases links main queued before the page was ready. */
+  onSlackShortcut: (callback: (link: string) => void) => () => void;
   sendToBot: (payload: BotPayload) => Promise<{ ok: boolean; error?: string }>;
   /** Writes the full fork history to attachments/ and returns its absolute path. */
   saveForkContext: (threadId: string, markdown: string) => Promise<{ path: string } | { error: string }>;

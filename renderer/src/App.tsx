@@ -457,6 +457,12 @@ export function App() {
     const clipboard = (await window.grok?.readClipboardText().catch(() => '')) ?? '';
     handleNewThread(pastedDraft(clipboard));
   });
+  // Slack's "Send to Grok Interface" shortcut: same as Cmd+Shift+V with the message link. Registered only once the
+  // saved threads are in, so loading them can't drop the new discussion.
+  useEffect(() => {
+    if (!loaded) return;
+    return window.grok?.onSlackShortcut((link) => handleNewThread(pastedDraft(link)));
+  }, [loaded, handleNewThread]);
 
   // Reopens the last file opened in the drawer (kept across restarts); does nothing if it's open or gone.
   const openLastFile = useStableCallback(async () => {
