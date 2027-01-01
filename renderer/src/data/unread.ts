@@ -23,22 +23,29 @@ export function readReplies<T extends Data>(data: T, threadId: string): T {
   return { ...data, messages: data.messages.map((m) => (m.threadId === threadId && m.unread ? withoutUnread(m) : m)) };
 }
 
-/** Marking unread only sets the thread flag; marking read also reads its FYIs, as opening the thread does. */
+/**
+ * Marking unread only sets the thread flag; marking read also reads its FYIs, as opening the thread does. Arrays
+ * with nothing to change stay the same objects (and so does data), so opening a read thread recomputes nothing.
+ */
 export function setThreadUnread<T extends Data>(data: T, threadId: string, unread: boolean): T {
   if (unread) {
     return { ...data, threads: data.threads.map((t) => (t.id === threadId ? { ...t, markedUnread: true } : t)) };
   }
-  const threads = data.threads.map((t) => {
-    if (t.id !== threadId || !t.markedUnread) return t;
-    const { markedUnread: _, ...rest } = t;
-    return rest;
-  });
-  const messages = data.messages.map((m) => {
-    if (m.threadId !== threadId) return m;
-    if (isUnreadFyi(m)) return { ...m, status: { type: 'fyi' as const, read: true } };
-    return m.unread ? withoutUnread(m) : m;
-  });
-  return { ...data, threads, messages };
+  const threads = data.threads.some((t) => t.id === threadId && t.markedUnread)
+    ? data.threads.map((t) => {
+        if (t.id !== threadId || !t.markedUnread) return t;
+        const { markedUnread: _, ...rest } = t;
+        return rest;
+      })
+    : data.threads;
+  const messages = data.messages.some((m) => m.threadId === threadId && (m.unread || isUnreadFyi(m)))
+    ? data.messages.map((m) => {
+        if (m.threadId !== threadId) return m;
+        if (isUnreadFyi(m)) return { ...m, status: { type: 'fyi' as const, read: true } };
+        return m.unread ? withoutUnread(m) : m;
+      })
+    : data.messages;
+  return threads === data.threads && messages === data.messages ? data : { ...data, threads, messages };
 }
 
 /** Inbox updates carry main's copy of a thread; the flag is set locally and may not be saved yet. */

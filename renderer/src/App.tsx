@@ -18,7 +18,7 @@ import { UrgentColumn } from './components/todos/UrgentColumn';
 import { TabRail } from './components/TabRail';
 import { TodosView } from './components/TodosView';
 import { useTodos } from './useTodos';
-import { attentionCounts, createInitialState, getThreadMessages, paneTabCount, ticketCounts } from './data/store';
+import { attentionCounts, createInitialState, getThreadMessages, paneTabCount, threadSummaries, ticketCounts } from './data/store';
 import type { AppState, BotPayload, Message, ReplyRef, Thread, ThreadActivity, TicketFileStatus } from './data/types';
 import { decisionAnswerText } from './data/decisions';
 import { loadDrafts, saveDrafts, withDraft, type Drafts } from './data/drafts';
@@ -112,6 +112,7 @@ export function App() {
   // The to-do and follow-up chats live in their tabs, so Chats' list, search and badge leave them out.
   const chatMessages = useMemo(() => state.messages.filter((m) => !PANE_CHATS[m.threadId]), [state.messages]);
   const counts = useMemo(() => attentionCounts(chatMessages), [chatMessages]);
+  const summaries = useMemo(() => threadSummaries(state.messages), [state.messages]);
   const tickets = useMemo(() => ticketCounts(chatMessages, state.threads), [chatMessages, state.threads]);
   const totalDecisions = counts.total;
   const todoTabCount = useMemo(() => paneTabCount(state.messages.filter((m) => m.threadId === TODO_CHAT_ID)), [state.messages]);
@@ -762,22 +763,17 @@ export function App() {
     setState((prev) => ({ ...prev, threads: prev.threads.map((t) => (t.id === threadId ? withFileStatus(t, fileName, status, Date.now()) : t)) }));
   });
 
-  const isThreadEmpty = (threadId: string) => !state.messages.some((m) => m.threadId === threadId);
+  const isThreadEmpty = (threadId: string) => !summaries.has(threadId);
   const decisionCount = (threadId: string) => counts.byThread.get(threadId) ?? 0;
   const ticketCount = (threadId: string) => tickets.byThread.get(threadId) ?? 0;
   const threadActivity = (threadId: string): ThreadActivity | undefined => {
-    const last = getThreadMessages(state, threadId).reduce<Message | undefined>(
-      (latest, m) => (latest === undefined || m.createdAt >= latest.createdAt ? m : latest),
-      undefined,
-    );
+    const last = summaries.get(threadId)?.last;
     if (last?.author === 'me') return last.delivery === 'held' || last.delivery === 'sending' || last.delivery === 'sent' ? 'waiting' : undefined;
     return last?.botStatus;
   };
-  const lastMessageAt = (threadId: string) =>
-    state.messages.reduce<number | undefined>(
-      (latest, m) => (m.threadId === threadId && (latest === undefined || m.createdAt > latest) ? m.createdAt : latest),
-      undefined,
-    );
+  const lastMessageAt = (threadId: string) => summaries.get(threadId)?.last.createdAt;
+  const isUnread = (threadId: string) =>
+    !!summaries.get(threadId)?.unreadMessages || state.threads.some((t) => t.id === threadId && t.markedUnread);
 
   const handleDeleteThread = useStableCallback((threadId: string) => {
     if (!isThreadEmpty(threadId)) return;
@@ -819,7 +815,7 @@ export function App() {
         getLastMessageAt={lastMessageAt}
         getActivity={threadActivity}
         hasDraft={(threadId) => draftThreads.has(threadId)}
-        isUnread={(threadId) => isThreadUnread(state, threadId)}
+        isUnread={isUnread}
         onSetUnread={handleSetUnread}
         onSetPinned={handleSetPinned}
         messages={chatMessages}

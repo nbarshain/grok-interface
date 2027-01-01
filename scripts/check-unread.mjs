@@ -42,6 +42,9 @@ const cases = [
   ['seen in place clears only that thread\'s replies', ['unread' in seenInPlace.messages[5], seenInPlace.messages[4].unread], [false, true]],
   ['seen in place keeps a manual mark and FYIs', [seenInPlace.threads[2].markedUnread, seenInPlace.messages[2].status.read], [true, false]],
   ['nothing to clear returns the same object', readReplies(data, 'a') === data, true],
+  ['opening a read thread returns the same object', setThreadUnread(data, 'a', false) === data, true],
+  ['opening an unread thread keeps untouched arrays', [bRead.threads === data.threads, bRead.messages === data.messages], [true, false]],
+  ['clearing only the flag keeps the messages array', cleared.messages === marked.messages, true],
 ];
 
 let failures = 0;

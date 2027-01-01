@@ -188,8 +188,10 @@ export function questionItems(text: string): QuestionItem[] {
   return cached;
 }
 
-// Counts and card visibility ask for every message on each change, and a markdown parse is the slow part.
-const CACHE_LIMIT = 2000;
+// Counts and card visibility ask for every message on each change, and a markdown parse is the slow part. The limit
+// must stay well above the number of bot messages in store.json: a full pass over more texts than it holds clears
+// the cache midway and re-parses every message, every time.
+const CACHE_LIMIT = 50_000;
 const parsed = new Map<string, QuestionItem[]>();
 
 const SECTION_NUMBER = /^(\d+)\.\s+/;

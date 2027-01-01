@@ -103,8 +103,24 @@ function sourceTexts(source: LinkSource): string[] {
   return texts;
 }
 
-function slackArchives(text: string): { host: string; channel: string; p: string; threadTs: string | null }[] {
-  const found: { host: string; channel: string; p: string; threadTs: string | null }[] = [];
+type SlackArchive = { host: string; channel: string; p: string; threadTs: string | null };
+
+// Every draft card scans its whole conversation, so a thread with many cards would re-parse the same URLs per card.
+const ARCHIVE_CACHE_LIMIT = 50_000;
+const archivesByText = new Map<string, SlackArchive[]>();
+
+function slackArchives(text: string): SlackArchive[] {
+  let cached = archivesByText.get(text);
+  if (!cached) {
+    if (archivesByText.size >= ARCHIVE_CACHE_LIMIT) archivesByText.clear();
+    cached = findSlackArchives(text);
+    archivesByText.set(text, cached);
+  }
+  return cached;
+}
+
+function findSlackArchives(text: string): SlackArchive[] {
+  const found: SlackArchive[] = [];
   for (const raw of text.match(/https?:\/\/[^\s<>"'`]+/gi) ?? []) {
     const cleaned = raw.replace(/[),.;]+$/, '');
     let parsed: URL;
