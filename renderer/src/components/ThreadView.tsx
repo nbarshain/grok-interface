@@ -24,6 +24,7 @@ import { unsendText } from '../data/sendHold';
 import { attachFiles, looksAttachable, type Attachment } from '../data/attachments';
 import { MessageImages } from './MessageImages';
 import { SeeFilesButton, ThreadFilesPanel, useThreadFiles } from './ThreadFiles';
+import { firstRenderStart, nextRenderStart } from '../data/renderWindow';
 
 const NEAR_BOTTOM_PX = 80;
 const FLASH_MS = 1600;
@@ -127,10 +128,60 @@ export function ThreadView({
   const [filesOpen, setFilesOpen] = useState(false);
   const closeFind = useCallback(() => setFindCount(null), []);
   const getFindRoot = useCallback(() => listRef.current, []);
+  // Newest messages first (data/renderWindow.ts). Reset in render, not an effect, so a switch never renders them all.
+  const [renderWindow, setRenderWindow] = useState(() => ({ threadId, start: firstRenderStart(messages.length) }));
+  let renderStart = renderWindow.start;
+  if (renderWindow.threadId !== threadId) {
+    renderStart = firstRenderStart(messages.length);
+    setRenderWindow({ threadId, start: renderStart });
+  }
+  const growRender = useCallback((start: (prev: number) => number) => {
+    setRenderWindow((w) => (w.start ? { ...w, start: start(w.start) } : w));
+  }, []);
+  const renderAll = useCallback(() => growRender(() => 0), [growRender]);
+  /** A jump to a message not rendered yet; done once they all are. */
+  const pendingJumpRef = useRef<string | null>(null);
 
   const scrollToBottom = () => {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
+  };
+
+  /**
+   * The message at the top of the view and how far it sits below the list's top, saved on each scroll. When content
+   * above it changes height (older messages rendering in, images or file links loading), it's put back in place.
+   * The browser's own scroll anchoring doesn't hold in this list.
+   */
+  const anchorRef = useRef<{ id: string; offset: number } | null>(null);
+  const restoredTopRef = useRef<number | null>(null);
+  const lastScrollTopRef = useRef(0);
+  const saveAnchor = () => {
+    const list = listRef.current;
+    if (!list) return;
+    const items = list.querySelectorAll<HTMLElement>('.message[data-message-id]');
+    const top = list.getBoundingClientRect().top;
+    let lo = 0;
+    let hi = items.length - 1;
+    let found: HTMLElement | null = null;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (items[mid].getBoundingClientRect().bottom > top) {
+        found = items[mid];
+        hi = mid - 1;
+      } else lo = mid + 1;
+    }
+    anchorRef.current = found ? { id: found.dataset.messageId!, offset: found.getBoundingClientRect().top - top } : null;
+  };
+  const restoreAnchor = () => {
+    const list = listRef.current;
+    const anchor = anchorRef.current;
+    if (!list || !anchor || nearBottomRef.current || Date.now() - jumpedAtRef.current <= FLASH_MS) return;
+    const el = list.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(anchor.id)}"]`);
+    if (!el) return;
+    const shift = el.getBoundingClientRect().top - list.getBoundingClientRect().top - anchor.offset;
+    if (Math.abs(shift) < 1) return;
+    list.scrollTop += shift;
+    restoredTopRef.current = list.scrollTop;
   };
 
   // ThreadView stays mounted across thread switches, so autoFocus alone would only fire once,
@@ -138,6 +189,8 @@ export function ThreadView({
   useLayoutEffect(() => {
     scrollToBottom();
     nearBottomRef.current = true;
+    anchorRef.current = null;
+    lastScrollTopRef.current = listRef.current?.scrollTop ?? 0;
     setShowJump(false);
     setUnseen(false);
     setReplyTo(null);
@@ -162,11 +215,22 @@ export function ThreadView({
     observer.observe(list);
     // An image loading (or turning into "image missing") after its message arrived changes the list's height without
     // resizing it; a frame later the placeholder is laid out too.
-    const onImage = () => nearBottomRef.current && requestAnimationFrame(scrollToBottom);
+    const onImage = () => nearBottomRef.current && Date.now() - jumpedAtRef.current > FLASH_MS && requestAnimationFrame(scrollToBottom);
     list.addEventListener('load', onImage, true);
     list.addEventListener('error', onImage, true);
+    // Every message, including ones rendered in later (videos grow without a load event); fires before paint.
+    const messageSizes = new ResizeObserver(() => {
+      if (!nearBottomRef.current) restoreAnchor();
+      else if (Date.now() - jumpedAtRef.current > FLASH_MS) scrollToBottom();
+    });
+    const observeMessages = () => list.querySelectorAll('.message').forEach((el) => messageSizes.observe(el));
+    observeMessages();
+    const added = new MutationObserver(observeMessages);
+    added.observe(list, { childList: true });
     return () => {
       observer.disconnect();
+      messageSizes.disconnect();
+      added.disconnect();
       list.removeEventListener('load', onImage, true);
       list.removeEventListener('error', onImage, true);
     };
@@ -183,11 +247,17 @@ export function ThreadView({
   const handleScroll = () => {
     const list = listRef.current;
     if (!list) return;
-    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight <= NEAR_BOTTOM_PX;
+    // Only scrolling up unpins: content below growing (a video's size arriving) in the same frame isn't him leaving.
+    const movedUp = list.scrollTop < lastScrollTopRef.current - 1;
+    lastScrollTopRef.current = list.scrollTop;
+    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight <= NEAR_BOTTOM_PX || (nearBottomRef.current && !movedUp);
     nearBottomRef.current = nearBottom;
     setShowJump(!nearBottom);
     setShowTop(list.scrollTop > NEAR_BOTTOM_PX);
     if (nearBottom) setUnseen(false);
+    // Our own restore keeps the same anchor; anything else (him, a jump) moves it to what's at the top now.
+    if (restoredTopRef.current !== null && Math.abs(list.scrollTop - restoredTopRef.current) < 1) restoredTopRef.current = null;
+    else saveAnchor();
   };
 
   const jumpToLatest = () => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
@@ -232,7 +302,13 @@ export function ThreadView({
 
   const jumpTo = useStableCallback((messageId: string) => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`);
-    if (!el) return;
+    if (!el) {
+      if (renderStart > 0) {
+        pendingJumpRef.current = messageId;
+        renderAll();
+      }
+      return;
+    }
     jumpedAtRef.current = Date.now();
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el.classList.remove('message-flash');
@@ -248,11 +324,38 @@ export function ThreadView({
       // Both tabs have a thread view; only the visible one finds.
       if (e.defaultPrevented || !isFindShortcut(e) || !listRef.current?.offsetParent) return;
       e.preventDefault();
+      // Find searches the rendered messages, so it needs them all.
+      renderAll();
       setFindCount((n) => (n ?? 0) + 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [threadId]);
+  }, [threadId, renderAll]);
+
+  // After the first paint, one more chunk of older messages per frame until they're all in.
+  useEffect(() => {
+    if (renderStart === 0) return;
+    let timer = 0;
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => growRender(nextRenderStart));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [renderStart, threadId, growRender]);
+
+  // Older messages go in above: stay at the bottom if he was there, otherwise keep what he's reading in place. Then
+  // do a jump that was waiting for them.
+  useLayoutEffect(() => {
+    if (nearBottomRef.current && Date.now() - jumpedAtRef.current > FLASH_MS) scrollToBottom();
+    else restoreAnchor();
+    const pending = pendingJumpRef.current;
+    if (renderStart === 0 && pending) {
+      pendingJumpRef.current = null;
+      jumpTo(pending);
+    }
+  }, [renderStart, jumpTo]);
 
   // After the thread-switch layout effect above, which scrolls to the bottom.
   useEffect(() => {
@@ -333,7 +436,7 @@ export function ThreadView({
             />
           )}
           <div className="messages" ref={listRef} onScroll={handleScroll}>
-            {fork && (
+            {fork && renderStart === 0 && (
               <>
                 {fork.messages.map((m) => (
                   <ForkedMessageItem key={m.id} message={m} threadId={thread.id} onDiffFallback={onDiffFallback} onOpenMarkdown={onOpenMarkdown} />
@@ -350,7 +453,7 @@ export function ThreadView({
               </>
             )}
             {hasMessages ? (
-              messages.map((msg) => (
+              messages.slice(renderStart).map((msg) => (
                 <MessageItem
                   key={msg.id}
                   message={msg}

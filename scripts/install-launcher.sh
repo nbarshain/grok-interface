@@ -1,7 +1,8 @@
 #!/bin/bash
 # Run: npm run install-launcher
-# macOS: installs "Grok Interface.app" (in /Applications, or ~/Applications when that isn't writable) that runs
-# `npm run dev` in this repo in the background, so Spotlight can start the app. Rerun it after moving the repo.
+# macOS: installs "Grok Interface.app" (in /Applications, or ~/Applications when that isn't writable). Opening it
+# (Spotlight, Dock, Logi Options+ "Open application") starts `npm run dev` in this repo in the background, or brings
+# the running window to the front. Rerun it after moving the repo; it upgrades the app in place.
 # --dest DIR builds the bundle in DIR instead (works on any OS, for checking what gets installed).
 set -euo pipefail
 
@@ -31,9 +32,12 @@ if ! command -v npm >/dev/null; then
 fi
 
 APP="$DEST/$NAME.app"
-mkdir -p "$DEST"
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+ELECTRON_ICON="$REPO/electron/node_modules/electron/dist/Electron.app/Contents/Resources/electron.icns"
+# Rebuild the contents but keep the bundle folder, so Dock items and Logi Options+ actions pointing at it keep working.
+mkdir -p "$APP"
+rm -rf "$APP/Contents"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+if [ -f "$ELECTRON_ICON" ]; then cp "$ELECTRON_ICON" "$APP/Contents/Resources/icon.icns"; fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -53,10 +57,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0</string>
-  <!-- No Dock icon for the launcher itself; Electron shows its own. -->
-  <key>LSUIElement</key>
-  <true/>
+  <string>2.0</string>
+  <key>CFBundleIconFile</key>
+  <string>icon</string>
 </dict>
 </plist>
 PLIST
@@ -70,7 +73,7 @@ export PATH=$(printf %q "$PATH")
 LOG_DIR="\$HOME/Library/Logs/Grok Interface"
 ELECTRON_APP="\$REPO/electron/node_modules/electron/dist/Electron.app"
 
-# Already running (started here or from a terminal): bring it forward instead of starting a second dev server.
+# Already running (started here or from a terminal): bring its window forward instead of starting a second dev server.
 # Only our Electron counts; something else listening on 5173 (e.g. a Docker container on *:5173) doesn't.
 if pgrep -f "\$ELECTRON_APP/Contents/MacOS/" >/dev/null 2>&1; then
   open -a "\$ELECTRON_APP" || true
@@ -80,12 +83,16 @@ fi
 mkdir -p "\$LOG_DIR"
 cd "\$REPO"
 echo "--- \$(date) npm run dev" >> "\$LOG_DIR/dev.log"
-# Stays in the foreground: quitting the app ends npm run dev, and a second launch only re-activates this one.
-exec npm run dev >> "\$LOG_DIR/dev.log" 2>&1
+# Detached, and the launcher exits right away, so every later open runs this script again and finds the window.
+# Quitting the app still ends npm run dev (concurrently --kill-others); a double launch loses Electron's single-instance lock.
+nohup npm run dev >> "\$LOG_DIR/dev.log" 2>&1 < /dev/null &
 LAUNCHER
 chmod +x "$APP/Contents/MacOS/$EXECUTABLE"
 
 if command -v plutil >/dev/null; then plutil -lint "$APP/Contents/Info.plist" >/dev/null; fi
+# Re-register so macOS picks up the new Info.plist (Dock icon, no longer background-only) at the same path.
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+if [ -x "$LSREGISTER" ]; then "$LSREGISTER" -f "$APP" 2>/dev/null || true; fi
 if command -v mdimport >/dev/null; then mdimport "$APP" 2>/dev/null || true; fi
 
 echo "[install-launcher] installed $APP (runs npm run dev in $REPO; logs in ~/Library/Logs/Grok Interface/dev.log)"

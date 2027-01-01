@@ -1343,6 +1343,8 @@ body {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
+  /* ThreadView keeps the reading position itself when older messages render in above. */
+  overflow-anchor: none;
   padding: 20px var(--chat-inset);
   display: flex;
   flex-direction: column;

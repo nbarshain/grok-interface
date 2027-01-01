@@ -104,6 +104,28 @@ export function getThreadMessages(state: AppState, threadId: string): Message[] 
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 
+export interface ThreadSummary {
+  /** Newest by createdAt; of equal times, the later one in the store (as getThreadMessages' last). */
+  last: Message;
+  /** Holds a reply or FYI Noah hasn't seen (isThreadUnread without the manual flag). */
+  unreadMessages: boolean;
+}
+
+/** One pass over the store for the sidebar rows, instead of scanning every message once per row. */
+export function threadSummaries(messages: Message[]): Map<string, ThreadSummary> {
+  const byThread = new Map<string, ThreadSummary>();
+  for (const m of messages) {
+    const unread = !!m.unread || (m.kind === 'fyi' && m.status.type === 'fyi' && !m.status.read);
+    const s = byThread.get(m.threadId);
+    if (!s) byThread.set(m.threadId, { last: m, unreadMessages: unread });
+    else {
+      if (m.createdAt >= s.last.createdAt) s.last = m;
+      if (unread) s.unreadMessages = true;
+    }
+  }
+  return byThread;
+}
+
 export interface AttentionCounts {
   byThread: Map<string, number>;
   total: number;
