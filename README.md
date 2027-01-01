@@ -88,7 +88,7 @@ npm run dev
 
 `npm run setup` installs dependencies and builds the UI. `npm run dev` starts the app. There is no script that packages a standalone app; `npm run build:renderer` only builds the UI.
 
-On a Mac, `npm run install-launcher` adds a Spotlight launcher that starts the app from this repo.
+On a Mac, `npm run install-launcher` adds a `Grok Interface.app` launcher. Opening it from Spotlight, the Dock or a Logi Options+ **Open application** action starts the app from this repo, or brings its window to the front if it's already running.
 
 For the bot, create a webhook routine on Chief of Staff and save its URL and secret in the app's Settings. Copy [BOT_INSTRUCTIONS.md](BOT_INSTRUCTIONS.md) into the bot. The full setup is in [AGENTS.md](AGENTS.md).
 

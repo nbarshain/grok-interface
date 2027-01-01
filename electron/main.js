@@ -962,6 +962,13 @@ function createWindow() {
 function start() {
   app.setName('Grok Interface');
 
+  // One app per data folder: a second launch (launcher, Spotlight, terminal) focuses this window and exits.
+  if (!app.requestSingleInstanceLock()) {
+    app.quit();
+    return;
+  }
+  app.on('second-instance', () => showWindow());
+
   ipcMain.on('set-badge', (_event, count) => setBadge(count));
   ipcMain.on('renderer-error', (_event, where, message) => console.log(`[Renderer] error in ${String(where)}: ${String(message)}`));
 
@@ -1128,11 +1135,8 @@ function start() {
       backup.check();
     }, Math.min(BACKUP_CHECK_MS, backupEveryMs));
 
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createWindow();
-      }
-    });
+    // Dock click, `open`, Logi "Bring to foreground": also restore a minimized or hidden window.
+    app.on('activate', () => showWindow());
   });
 
   app.on('window-all-closed', () => {
